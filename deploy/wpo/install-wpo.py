@@ -128,10 +128,10 @@ http {
     http += server(node, 2053, proxy("node:2053", "/panel/api/") + f" location = / {{ return 302 https://{node}/; }} location / {{ return 404; }}")
     mappings = ""
     if panel:
-        http += server(panel, 9443, f"location = /wpo-panel.css {{ root /sites/{sub}; try_files $uri =404; }}" + " location = /wpo-panel.js { root /sites/"+sub+"; try_files $uri =404; }" + proxy("panel:2053").rstrip()[:-1] + """
+        http += server(panel, 9443, f"location = /wpo-panel.css {{ root /sites/{sub}; try_files $uri =404; add_header Cache-Control no-store; }}" + " location = /wpo-panel.js { root /sites/"+sub+"; try_files $uri =404; add_header Cache-Control no-store; }" + proxy("panel:2053").rstrip()[:-1] + """
  proxy_set_header Accept-Encoding "";
  sub_filter_once on;
- sub_filter '</head>' '<link rel="stylesheet" href="/wpo-panel.css?v=2"><script defer src="/wpo-panel.js?v=1"></script></head>';
+ sub_filter '</head>' '<link rel="stylesheet" href="/wpo-panel.css?v=3"><script defer src="/wpo-panel.js?v=2"></script></head>';
  }""")
         http += server(sub, 9443, f"root /sites/{sub}; index index.html; location = / {{ try_files /index.html =404; }} location / {{ return 404; }}" + proxy("panel:2096","/assets/") + " location = /wpo-sub.css { try_files $uri =404; } location = /wpo-sub.js { try_files $uri =404; }" + subscription_proxy() + proxy("panel:2096","/json/") + proxy("panel:2096","/clash/"))
         mappings = f"{panel} nginx:9443; {sub} nginx:9443;"
@@ -562,22 +562,24 @@ def write_subscription_landing(domain):
     target.mkdir(parents=True,exist_ok=True)
     write(target/"wpo-panel.js", """(() => {
  const refresh=()=>{
- for(const a of document.querySelectorAll('a.address-visible,a.address-hidden')){
+ for(const a of document.querySelectorAll('a.address-visible:not(.egress-ip),a.address-hidden:not(.egress-ip)')){
   try {
    const u=new URL(a.getAttribute('href'));
-   if(!['http:','https:'].includes(u.protocol)||!u.port||a.textContent.trim()!==u.href)continue;
+   if(!['http:','https:'].includes(u.protocol))continue;
    if(!u.hostname.includes('.')||/^\\d+\\.\\d+\\.\\d+\\.\\d+$/.test(u.hostname))continue;
-   a.href='https://'+u.hostname+'/';
-   a.textContent=u.hostname;
+   const link='https://'+u.hostname+'/';
+   if(a.href!==link)a.href=link;
+   if(a.textContent!==u.hostname)a.textContent=u.hostname;
+   if(!a.classList.contains('wpo-node-address'))a.classList.add('wpo-node-address');
   }catch{}
  }
  };
  const observer=new MutationObserver(refresh);
- observer.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['href']});
+ observer.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['href','class']});
  refresh();
 })()
 """)
-    write(target/"wpo-panel.css", ".inbound-host-remarks{display:none!important}\n")
+    write(target/"wpo-panel.css", ".inbound-host-remarks{display:none!important}\na.address-hidden:not(.egress-ip),a.wpo-node-address{filter:none!important}\n.address-header .ip-toggle-icon,.card-stats .ip-toggle-icon{display:none!important}\n")
     write(target/"wpo-sub.css", """/* WPO subscription skin: only the existing personal page */
 .subscription-page,.subscription-page.is-dark,.subscription-page.is-dark.is-ultra {
  --bg-page:#0b1226; --bg-card:#14213d;

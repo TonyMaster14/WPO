@@ -222,7 +222,7 @@ class FastUpdateTests(unittest.TestCase):
 
     def test_panel_style_does_not_change_host_data(self):
         config=m.nginx_config("panel.example.com","fi.example.com","sub.example.com")
-        self.assertIn('href="/wpo-panel.css?v=2"',config)
+        self.assertIn('href="/wpo-panel.css?v=3"',config)
         self.assertIn('server nginx:9443 resolve backup',config)
 
     def test_distinct_reality_sni_routes_node_site(self):
