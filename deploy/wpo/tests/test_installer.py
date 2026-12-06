@@ -224,3 +224,9 @@ class FastUpdateTests(unittest.TestCase):
         config=m.nginx_config("panel.example.com","fi.example.com","sub.example.com")
         self.assertIn('href="/wpo-panel.css?v=2"',config)
         self.assertIn('server nginx:9443 resolve backup',config)
+
+    def test_distinct_reality_sni_routes_node_site(self):
+        conf=m.nginx_config("panel.example.com","fi.example.com","sub.example.com",node_site_direct=True)
+        self.assertIn("fi.example.com nginx:9443;",conf)
+        self.assertIn("default node_https;",conf)
+        self.assertNotIn("fi.example.com nginx:9443;",m.nginx_config("panel.example.com","fi.example.com","sub.example.com"))

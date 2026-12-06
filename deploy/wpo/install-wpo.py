@@ -105,7 +105,7 @@ def subscription_proxy():
  sub_filter '</head>' '<link rel="stylesheet" href="/wpo-sub.css?v=2"><script defer src="/wpo-sub.js?v=1"></script></head>';
  }"""
 
-def nginx_config(panel, node, sub, tls=True):
+def nginx_config(panel, node, sub, tls=True, node_site_direct=False):
     for domain in [x for x in (panel,node,sub) if x]:
         if sites.domain_name(domain) != domain: raise ValueError("Некорректный домен")
     http = """events {}
@@ -135,6 +135,7 @@ http {
  }""")
         http += server(sub, 9443, f"root /sites/{sub}; index index.html; location = / {{ try_files /index.html =404; }} location / {{ return 404; }}" + proxy("panel:2096","/assets/") + " location = /wpo-sub.css { try_files $uri =404; } location = /wpo-sub.js { try_files $uri =404; }" + subscription_proxy() + proxy("panel:2096","/json/") + proxy("panel:2096","/clash/"))
         mappings = f"{panel} nginx:9443; {sub} nginx:9443;"
+    if node_site_direct: mappings += f" {node} nginx:9443;"
     return http + "}\n" + f"""stream {{
  resolver 127.0.0.11 valid=10s ipv6=off;
  upstream node_https {{ zone node_https 64k; server node:443 resolve max_fails=1 fail_timeout=5s; server nginx:9443 resolve backup; }}
@@ -614,7 +615,17 @@ def repair_installation():
         write_subscription_landing(state["sub"])
     conf=ROOT/"nginx.conf"
     previous=conf.read_text()
-    updated=nginx_config(state.get("panel"),node,state.get("sub"))
+    # Direct HTTPS is safe only when no active Reality inbound uses the node domain.
+    direct=False
+    try:
+        runtime=json.loads(compose("exec","-T","node","cat","/app/bin/config.json",capture=True))
+        reality=[i.get("streamSettings",{}).get("realitySettings",{}) for i in runtime["inbounds"]
+                 if i.get("port")==443 and i.get("streamSettings",{}).get("security")=="reality"]
+        direct=bool(reality) and all(r.get("serverNames") and all(
+            n.lower().rstrip(".")!=node and "*" not in n for n in r["serverNames"]) for r in reality)
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError):
+        pass
+    updated=nginx_config(state.get("panel"),node,state.get("sub"),node_site_direct=direct)
     if previous!=updated:
         try:
             write(conf,updated)
