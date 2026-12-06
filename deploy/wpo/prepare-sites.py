@@ -2,6 +2,7 @@
 """Prepare domain web roots before WPO startup. No service management."""
 import argparse
 import ipaddress
+from html.parser import HTMLParser
 import json
 import os
 import re
@@ -59,6 +60,50 @@ def candidates(root):
     return sorted(p.parent for p in root.rglob("index.html") if p.is_file()
                   and p.parent != root and not any(x.startswith(".") for x in p.relative_to(root).parts))
 
+def complete_site(root):
+    class Assets(HTMLParser):
+        missing = False
+        def handle_starttag(self, tag, attrs):
+            attrs = dict(attrs)
+            value = attrs.get("src") if tag in ("script","img","source") else attrs.get("href") if tag == "link" else None
+            if not value: return
+            url = urllib.parse.urlsplit(value)
+            if url.scheme or url.netloc or not url.path: return
+            target = (root / urllib.parse.unquote(url.path).lstrip("/")).resolve()
+            if not target.is_relative_to(root.resolve()) or not target.is_file(): self.missing = True
+    parser = Assets()
+    parser.feed((root / "index.html").read_text(errors="replace"))
+    return not parser.missing
+
+def fallback_site(root):
+    root.mkdir(parents=True, exist_ok=True)
+    (root/"index.html").write_text("""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Northline — Digital journal</title><style>*{box-sizing:border-box}body{margin:0;background:#102638;color:#f3f7fa;font:16px system-ui}main{max-width:1100px;margin:auto;padding:40px 24px}nav{letter-spacing:.2em;font-weight:700}header{padding:100px 0 70px;background:radial-gradient(ellipse at 85% 20%,#367d91,transparent 55%)}h1{font-size:clamp(48px,9vw,100px);line-height:1;margin:20px 0}p{max-width:560px;color:#c3d9df;line-height:1.7}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:18px}article{padding:24px;background:#19384b;border:1px solid #315569;border-radius:18px}small{color:#91c8cf}footer{padding:40px 0;color:#a4becb}</style><main><nav>NORTHLINE / JOURNAL</nav><header><small>DESIGN · NATURE · EVERYDAY</small><h1>Find your<br>quiet space.</h1><p>A digital journal exploring thoughtful design, northern landscapes and the beauty of simple things.</p></header><section><article><small>01 / DESIGN</small><h2>Less, but better</h2><p>Ideas for intentional spaces.</p></article><article><small>02 / NATURE</small><h2>Northern light</h2><p>Inspired by the changing seasons.</p></article><article><small>03 / JOURNAL</small><h2>Slow moments</h2><p>A fresh look at everyday life.</p></article></section><footer>Northline · Digital journal</footer></main></html>""",encoding="utf-8")
+    (root/".wpo-template.json").write_text(json.dumps({"version":2,"template":"Northline"}))
+
+def ensure_node_site(domain, output, archive=None):
+    domain=domain_name(domain)
+    target=output/domain
+    marker=target/".wpo-template.json"
+    try:
+        if json.loads(marker.read_text()).get("version")==2 and complete_site(target): return
+    except (OSError, ValueError): pass
+    output.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output) as tmp:
+        staging=Path(tmp)
+        try:
+            prepare([domain],staging,archive)
+            if not complete_site(staging/domain): raise ValueError("Неполный шаблон")
+        except (OSError,ValueError):
+            shutil.rmtree(staging/domain,ignore_errors=True)
+            fallback_site(staging/domain)
+            print("Использован встроенный шаблон сайта",flush=True)
+        (staging/domain/".wpo-template.json").write_text(json.dumps({"version":2,"template":"validated"}))
+        if target.exists(): target.rename(staging/"previous")
+        try: (staging/domain).rename(target)
+        except Exception:
+            if (staging/"previous").exists(): (staging/"previous").rename(target)
+            raise
+
 def prepare_remote(domains, output, work):
     """Fetch only small complete sites from the pinned collection."""
     collection = json.loads(CATALOG.read_text())["collections"][0]
@@ -89,6 +134,7 @@ def prepare_remote(domains, output, work):
             choices.append((folder,group))
     if not choices:
         raise ValueError("В коллекции нет компактных шаблонов")
+    choices = [(f,g) for f,g in choices if not any(f != other and f.is_relative_to(other) for other,_ in choices)]
     secrets.SystemRandom().shuffle(choices)
     staged = []
     jobs = []

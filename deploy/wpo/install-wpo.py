@@ -122,7 +122,7 @@ http {
     mappings = ""
     if panel:
         http += server(panel, 9443, proxy("panel:2053"))
-        http += server(sub, 9443, f"root /sites/{sub}; index index.html; location / {{ try_files $uri $uri/ =404; }}" + proxy("panel:2096","/sub/") + proxy("panel:2096","/json/") + proxy("panel:2096","/clash/"))
+        http += server(sub, 9443, f"root /sites/{sub}; index index.html; location = / {{ try_files /index.html =404; }} location / {{ return 404; }}" + proxy("panel:2096","/assets/") + proxy("panel:2096","/sub/") + proxy("panel:2096","/json/") + proxy("panel:2096","/clash/"))
         mappings = f"{panel} nginx:9443; {sub} nginx:9443;"
     return http + "}\n" + f"""stream {{
  resolver 127.0.0.11 valid=10s ipv6=off;
@@ -381,7 +381,8 @@ def install_impl(args):
         (ROOT/"acme").mkdir()
         (ROOT/"node").mkdir()
         if panel: (ROOT/"panel").mkdir()
-        sites.prepare(domains,ROOT/"sites",args.archive)
+        sites.ensure_node_site(node,ROOT/"sites",args.archive)
+        if sub: write_subscription_landing(sub)
         print("Шаблон сайта установлен",flush=True)
         stage("Выпуск сертификатов ACME")
         # HTTP-only ACME listener. The same webroot is retained for renewals.
@@ -543,25 +544,31 @@ def download_app():
         (tmp/"x-ui").rename(binary)
     return binary
 
+def write_subscription_landing(domain):
+    target=ROOT/"sites"/sites.domain_name(domain)
+    target.mkdir(parents=True,exist_ok=True)
+    write(target/"index.html", """<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WPO — Подписка</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(ellipse at top,#243d79,#10182e 65%);color:#edf3ff;font:16px system-ui;padding:24px}main{width:min(100%,520px);background:#192743;border:1px solid #354972;border-radius:24px;padding:36px;box-shadow:0 18px 70px #080e2080}b{font-size:32px;color:#70a4ff;letter-spacing:.08em}h1{font-size:28px;margin:32px 0 12px}p{color:#b9c8e0;line-height:1.7}aside{margin-top:28px;padding:18px;border-radius:12px;background:#111e37;border:1px solid #354972}small{color:#9cb0d1}</style><main><b>WPO</b><h1>Ваша подписка</h1><p>Откройте персональную ссылку, полученную при подключении. На странице будут доступны ваши серверы, трафик, срок действия и настройки подключения.</p><aside>Персональная ссылка необходима для защиты данных подписки.</aside><p><small>Web Panel Online</small></p></main></html>""")
+
 def repair_installation():
     state=json.loads((ROOT/"state.json").read_text())
-    domains=[sites.domain_name(state[k]) for k in ("node","sub") if state.get(k)]
-    for domain in domains:
-        index=ROOT/"sites"/domain/"index.html"
-        if not index.is_file():
-            sites.prepare([domain],ROOT/"sites")
-            print("Шаблон сайта установлен: "+domain,flush=True)
-        else:
-            print("Шаблон сайта найден: "+domain,flush=True)
-        try:
-            with urllib.request.urlopen("https://"+domain+"/",timeout=10) as response:
-                body=response.read(index.stat().st_size+1)
-            if body!=index.read_bytes():
-                print("Проверка сайта: содержимое домена отличается от шаблона — "+domain,flush=True)
-            else:
-                print("Сайт доступен: "+domain,flush=True)
-        except (OSError,urllib.error.URLError):
-            print("Сайт пока недоступен: "+domain,flush=True)
+    node=sites.domain_name(state["node"])
+    sites.ensure_node_site(node,ROOT/"sites")
+    print("Шаблон сайта установлен: "+node,flush=True)
+    if state.get("sub"):
+        write_subscription_landing(state["sub"])
+        conf=ROOT/"nginx.conf"
+        previous=conf.read_text()
+        updated=nginx_config(state.get("panel"),node,state["sub"])
+        if previous!=updated:
+            try:
+                write(conf,updated)
+                compose("exec","-T","nginx","nginx","-t")
+                compose("exec","-T","nginx","nginx","-s","reload")
+            except Exception:
+                write(conf,previous)
+                compose("exec","-T","nginx","nginx","-s","reload")
+                raise
+        print("Страница подписки обновлена",flush=True)
     if not state.get("panel"):
         return
     base="http://127.0.0.1:12054"
