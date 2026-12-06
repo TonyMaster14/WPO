@@ -33,7 +33,15 @@ cat > /usr/local/bin/wpo <<'WPO'
 #!/usr/bin/env bash
 set -euo pipefail
 export WPO_RELEASE_IMAGE=ghcr.io/tonymaster14/wpo:wpo-0.4.29
+if [[ ${1:-} == update ]]; then
+  shift
+  f=$(mktemp)
+  trap 'rm -f "$f"' EXIT
+  curl -fsSL https://raw.githubusercontent.com/TonyMaster14/WPO/main/bootstrap-wpo.sh -o "$f"
+  bash "$f" --update "$@"
+  exit
+fi
 exec python3 /usr/local/lib/wpo-installer/install-wpo.py "$@"
 WPO
 chmod 0755 /usr/local/bin/wpo
-exec /usr/local/bin/wpo "$@"
+exec python3 "$install_dir/install-wpo.py" "$@"

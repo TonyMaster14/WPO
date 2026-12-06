@@ -590,6 +590,7 @@ def uninstall():
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--update",action="store_true",help="Обновить установленную WPO")
     p.add_argument("--mode",choices=["panel","node"])
     for field in ["panel","node","sub","email","manager","name"]: p.add_argument("--"+field)
     p.add_argument("--archive",type=Path)
@@ -598,6 +599,9 @@ def main():
     p.add_argument("--plan",action="store_true",help="Показать конфигурацию без установки")
     p.add_argument("--check",action="store_true",help="Проверить генератор, ничего не устанавливать")
     a=p.parse_args()
+    if a.update:
+        with install_logging(): update()
+        return
     if a.preflight or a.plan:
         if not a.mode: p.error("--preflight/--plan requires --mode")
         panel,node,sub,domains=collect_domains(a)
