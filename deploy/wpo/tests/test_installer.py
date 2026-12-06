@@ -77,7 +77,7 @@ class PreflightTests(unittest.TestCase):
         with patch.object(m,"api",side_effect=[{"privateKey":"private","publicKey":"public"},None,None,None]) as f:
             m.profiles("http://localhost","token","fi.example.com","🇫🇮 Финляндия")
         adds=[x.args[3] for x in f.call_args_list if x.args[2]=="inbounds/add"]
-        self.assertEqual([x["remark"] for x in adds],["🇫🇮 Финляндия · VLESS Reality","🇫🇮 Финляндия · Hysteria 2"])
+        self.assertEqual([x["remark"] for x in adds],["VLESS Reality","Hysteria 2"])
     def test_secret_not_in_error(self):
         from unittest.mock import patch
         from subprocess import CompletedProcess

@@ -159,8 +159,8 @@ def api(base, token, endpoint, data=None):
         raise RuntimeError("API отклонил запрос: "+endpoint)
     return result.get("obj")
 
-def get_token(name, scope):
-    out=compose("exec","-T",name,"/app/x-ui","setting","-getApiToken","-tokenName","wpo-installer","-tokenScope",scope,capture=True)
+def get_token(name, scope, token_name="wpo-installer"):
+    out=compose("exec","-T",name,"/app/x-ui","setting","-getApiToken","-tokenName",token_name,"-tokenScope",scope,capture=True)
     lines=[x.split(":",1)[1].strip() for x in out.splitlines() if x.startswith("apiToken:")]
     if len(lines)!=1 or not lines[0]:
         raise RuntimeError("Не удалось получить API-токен")
@@ -195,7 +195,7 @@ def profiles(base, token, node, label=None):
         settings={"clients":[]}
         if protocol=="vless": settings["decryption"]="none"
         else: settings["version"]=2
-        api(base,token,"inbounds/add",{"remark":f"{label} · {name}" if label else name,"enable":True,"listen":"0.0.0.0","port":443,
+        api(base,token,"inbounds/add",{"remark":name,"enable":True,"listen":"0.0.0.0","port":443,
             "protocol":protocol,"shareAddrStrategy":"custom","shareAddr":node,
             "settings":json.dumps(settings),"streamSettings":json.dumps(stream),
             "sniffing":json.dumps({"enabled":True,"destOverride":["http","tls","quic"]})})
@@ -539,8 +539,42 @@ def download_app():
         (tmp/"x-ui").rename(binary)
     return binary
 
+def repair_installation():
+    state=json.loads((ROOT/"state.json").read_text())
+    domains=[sites.domain_name(state[k]) for k in ("node","sub") if state.get(k)]
+    for domain in domains:
+        index=ROOT/"sites"/domain/"index.html"
+        if not index.is_file():
+            sites.prepare([domain],ROOT/"sites")
+            print("Шаблон сайта установлен: "+domain,flush=True)
+        else:
+            print("Шаблон сайта найден: "+domain,flush=True)
+        try:
+            with urllib.request.urlopen("https://"+domain+"/",timeout=10) as response:
+                body=response.read(index.stat().st_size+1)
+            if body!=index.read_bytes():
+                print("Проверка сайта: содержимое домена отличается от шаблона — "+domain,flush=True)
+            else:
+                print("Сайт доступен: "+domain,flush=True)
+        except (OSError,urllib.error.URLError):
+            print("Сайт пока недоступен: "+domain,flush=True)
+    if not state.get("panel"):
+        return
+    base="http://127.0.0.1:12054"
+    token=get_token("panel","admin","wpo-maintenance")
+    names={"vless":"VLESS Reality","hysteria":"Hysteria 2"}
+    for row in api(base,token,"inbounds/list") or []:
+        name=names.get(row.get("protocol"))
+        if not name or row.get("port")!=443 or row.get("shareAddr")!=state["node"] or not row.get("remark","").endswith(" · "+name):
+            continue
+        detail=api(base,token,"inbounds/get/"+str(row["id"]))
+        detail["remark"]=name
+        api(base,token,"inbounds/update/"+str(row["id"]),detail)
+        print("Название подключения: "+name,flush=True)
+
 def update():
     if not (ROOT/"state.json").is_file(): raise RuntimeError("WPO не установлена")
+    repair_installation()
     print("Загрузка обновления приложения...",flush=True)
     binary=download_app()
     current=(ROOT/"compose.json").read_text()
