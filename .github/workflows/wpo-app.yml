@@ -1,0 +1,39 @@
+name: WPO app
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - 'internal/**'
+      - 'main.go'
+      - 'go.mod'
+      - 'go.sum'
+      - 'Dockerfile'
+      - '.github/workflows/wpo-app.yml'
+permissions:
+  contents: write
+concurrency:
+  group: wpo-app-main
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: wpo-app
+          platforms: linux/amd64
+          outputs: type=local,dest=out
+          cache-from: type=gha,scope=wpo-app
+          cache-to: type=gha,scope=wpo-app,mode=max
+      - name: Publish app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gzip -n -9 -c out/x-ui > wpo-amd64.gz
+          sha256sum wpo-amd64.gz > wpo-amd64.gz.sha256
+          gh release create "wpo-app-${GITHUB_SHA}" wpo-amd64.gz wpo-amd64.gz.sha256 --target "$GITHUB_SHA" --title "WPO app" --notes "Application update" --latest

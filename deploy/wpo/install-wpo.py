@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """WPO experimental installer for fresh Ubuntu 24.04 / Debian hosts."""
 import argparse
+import gzip
+import hashlib
+import tempfile
 import platform
 from contextlib import contextmanager
 import getpass
@@ -494,27 +497,84 @@ def backup():
     finally: compose("up","-d")
     print("Резервная копия данных:",path)
 
+def download_app():
+    base = "https://api.github.com/repos/TonyMaster14/WPO/releases/latest"
+    with urllib.request.urlopen(urllib.request.Request(base, headers={"User-Agent":"WPO"}), timeout=30) as response:
+        release = json.load(response)
+    if not re.fullmatch(r"wpo-app-[a-f0-9]{40}", release.get("tag_name", "")):
+        raise RuntimeError("Готовое обновление приложения пока не опубликовано")
+    assets = {a["name"]:a for a in release["assets"]}
+    tag = release["tag_name"]
+    runtime = ROOT/"runtime"
+    runtime.mkdir(mode=0o700, exist_ok=True)
+    binary = runtime/tag
+    if binary.is_file():
+        return binary
+    with tempfile.TemporaryDirectory(dir=runtime) as tmp:
+        tmp=Path(tmp)
+        for name, limit in (("wpo-amd64.gz", 150*1024*1024), ("wpo-amd64.gz.sha256", 1024)):
+            url=assets[name]["browser_download_url"]
+            expected="https://github.com/TonyMaster14/WPO/releases/download/"+tag+"/"+name
+            if url != expected:
+                raise RuntimeError("Некорректная ссылка обновления")
+            with urllib.request.urlopen(url, timeout=60) as response, (tmp/name).open("wb") as out:
+                total=0
+                while chunk:=response.read(1024*1024):
+                    total+=len(chunk)
+                    if total>limit: raise RuntimeError("Слишком большой файл обновления")
+                    out.write(chunk)
+        digest=(tmp/"wpo-amd64.gz.sha256").read_text().split()[0]
+        with (tmp/"wpo-amd64.gz").open("rb") as f:
+            if hashlib.file_digest(f,"sha256").hexdigest()!=digest:
+                raise RuntimeError("Контрольная сумма обновления не совпадает")
+        with gzip.open(tmp/"wpo-amd64.gz","rb") as src, (tmp/"x-ui").open("wb") as out:
+            total=0
+            while chunk:=src.read(1024*1024):
+                total+=len(chunk)
+                if total>400*1024*1024: raise RuntimeError("Слишком большой бинарный файл")
+                out.write(chunk)
+        with (tmp/"x-ui").open("rb") as f:
+            if f.read(4)!=b"\x7fELF": raise RuntimeError("Некорректный бинарный файл")
+        (tmp/"x-ui").chmod(0o755)
+        (tmp/"x-ui").rename(binary)
+    return binary
+
 def update():
     if not (ROOT/"state.json").is_file(): raise RuntimeError("WPO не установлена")
-    print("Обновление из текущего комплекта исходников WPO")
+    print("Загрузка обновления приложения...",flush=True)
+    binary=download_app()
     current=(ROOT/"compose.json").read_text()
     cfg=json.loads(current)
-    previous=cfg["services"]["node"]["image"]
-    old=run("docker","image","inspect","--format","{{.Id}}",previous,capture=True).strip()
+    names=[name for name in ("node","panel") if name in cfg["services"]]
+    mount=str(binary)+":/app/x-ui:ro"
+    if all(mount in cfg["services"][name]["volumes"] for name in names):
+        print("Уже установлена актуальная версия.",flush=True)
+        return
     backup()
+    for name in names:
+        volumes=cfg["services"][name]["volumes"]
+        cfg["services"][name]["volumes"]=[v for v in volumes if ":/app/x-ui" not in v]+[mount]
     try:
-        build_image()
-        for name in ("node","panel"):
-            if name in cfg["services"]: cfg["services"][name]["image"]=IMAGE
         write(ROOT/"compose.json",json.dumps(cfg,indent=2))
         compose("config","--quiet")
-        compose("up","-d","--force-recreate")
+        compose("up","-d","--pull","never","--no-deps","--force-recreate",*names)
+        for name in names:
+            port=12053 if name=="node" else 12054
+            for _ in range(30):
+                try:
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/",timeout=2) as r:
+                        if r.status==200: break
+                except (OSError,urllib.error.URLError): pass
+                time.sleep(1)
+            else: raise RuntimeError("Служба не запустилась: "+name)
         compose("exec","-T","nginx","nginx","-t")
+        compose("exec","-T","nginx","nginx","-s","reload")
     except Exception:
-        run("docker","tag",old,previous)
         write(ROOT/"compose.json",current)
-        compose("up","-d","--force-recreate")
+        compose("up","-d","--pull","never","--no-deps","--force-recreate",*names)
+        compose("exec","-T","nginx","nginx","-s","reload")
         raise
+    print("Обновление установлено. Docker-образ не скачивался.",flush=True)
 
 def restore():
     if ROOT.exists(): raise RuntimeError("Восстановление разрешено только на чистый /opt/wpo; действующие данные не перезаписываются")

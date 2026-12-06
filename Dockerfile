@@ -12,7 +12,7 @@ RUN npm run build
 # ========================================================
 # Stage: Builder
 # ========================================================
-FROM golang:1.27-alpine AS builder
+FROM golang:1.27-alpine AS app-builder
 WORKDIR /app
 ARG TARGETARCH
 ARG TARGETVARIANT
@@ -29,6 +29,10 @@ COPY --from=frontend /src/internal/web/dist ./internal/web/dist
 ENV CGO_ENABLED=1
 ENV CGO_CFLAGS="-D_LARGEFILE64_SOURCE"
 RUN go build -ldflags "-w -s" -o build/x-ui main.go
+FROM scratch AS wpo-app
+COPY --from=app-builder /app/build/x-ui /x-ui
+
+FROM app-builder AS builder
 RUN ./DockerInit.sh "$TARGETARCH" "$TARGETVARIANT"
 
 # ========================================================
