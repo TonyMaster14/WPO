@@ -133,7 +133,8 @@ http {
         mappings = f"{panel} nginx:9443; {sub} nginx:9443;"
     return http + "}\n" + f"""stream {{
  resolver 127.0.0.11 valid=10s ipv6=off;
- map $ssl_preread_server_name $upstream {{ {mappings} default node:443; }}
+ upstream node_https {{ zone node_https 64k; server node:443 resolve max_fails=1 fail_timeout=5s; server nginx:9443 resolve backup; }}
+ map $ssl_preread_server_name $upstream {{ {mappings} default node_https; }}
  server {{ listen 443; ssl_preread on; proxy_pass $upstream; proxy_connect_timeout 10s; proxy_timeout 1h; }}
 }}\n"""
 
@@ -606,19 +607,27 @@ def repair_installation():
     print("Шаблон сайта установлен: "+node,flush=True)
     if state.get("sub"):
         write_subscription_landing(state["sub"])
-        conf=ROOT/"nginx.conf"
-        previous=conf.read_text()
-        updated=nginx_config(state.get("panel"),node,state["sub"])
-        if previous!=updated:
-            try:
-                write(conf,updated)
-                compose("exec","-T","nginx","nginx","-t")
-                compose("exec","-T","nginx","nginx","-s","reload")
-            except Exception:
-                write(conf,previous)
-                compose("exec","-T","nginx","nginx","-s","reload")
-                raise
-        print("Страница подписки обновлена",flush=True)
+    conf=ROOT/"nginx.conf"
+    previous=conf.read_text()
+    updated=nginx_config(state.get("panel"),node,state.get("sub"))
+    if previous!=updated:
+        try:
+            write(conf,updated)
+            compose("exec","-T","nginx","nginx","-t")
+            compose("exec","-T","nginx","nginx","-s","reload")
+        except Exception:
+            write(conf,previous)
+            compose("exec","-T","nginx","nginx","-s","reload")
+            raise
+    if state.get("sub"): print("Страница подписки обновлена",flush=True)
+    try:
+        index=ROOT/"sites"/node/"index.html"
+        with urllib.request.urlopen("https://"+node+"/",timeout=12) as response:
+            if response.read(index.stat().st_size+1)!=index.read_bytes():
+                raise RuntimeError("HTTPS возвращает другой сайт")
+        print("HTTPS сайта ноды проверен: "+node,flush=True)
+    except (OSError, RuntimeError) as error:
+        print("Сайт ноды не прошёл проверку HTTPS: "+str(error),flush=True)
     if not state.get("panel"):
         return
     base="http://127.0.0.1:12054"
