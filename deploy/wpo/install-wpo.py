@@ -499,8 +499,12 @@ def backup():
 
 def download_app():
     base = "https://api.github.com/repos/TonyMaster14/WPO/releases/latest"
-    with urllib.request.urlopen(urllib.request.Request(base, headers={"User-Agent":"WPO"}), timeout=30) as response:
-        release = json.load(response)
+    try:
+        with urllib.request.urlopen(urllib.request.Request(base, headers={"User-Agent":"WPO"}), timeout=30) as response:
+            release = json.load(response)
+    except urllib.error.HTTPError as e:
+        if e.code==404: return None
+        raise
     if not re.fullmatch(r"wpo-app-[a-f0-9]{40}", release.get("tag_name", "")):
         raise RuntimeError("Готовое обновление приложения пока не опубликовано")
     assets = {a["name"]:a for a in release["assets"]}
@@ -562,10 +566,11 @@ def repair_installation():
         return
     base="http://127.0.0.1:12054"
     token=get_token("panel","admin","wpo-maintenance")
+    nodes={n["id"]:n["name"] for n in (api(base,token,"nodes/list") or []) if n.get("address")==state["node"]}
     names={"vless":"VLESS Reality","hysteria":"Hysteria 2"}
     for row in api(base,token,"inbounds/list") or []:
         name=names.get(row.get("protocol"))
-        if not name or row.get("port")!=443 or row.get("shareAddr")!=state["node"] or not row.get("remark","").endswith(" · "+name):
+        if not name or row.get("port")!=443 or row.get("nodeId") not in nodes or row.get("remark")!=nodes[row["nodeId"]]+" · "+name:
             continue
         detail=api(base,token,"inbounds/get/"+str(row["id"]))
         detail["remark"]=name
@@ -577,6 +582,9 @@ def update():
     repair_installation()
     print("Загрузка обновления приложения...",flush=True)
     binary=download_app()
+    if binary is None:
+        print("Проверка и исправления завершены. Новое приложение ещё не опубликовано.",flush=True)
+        return
     current=(ROOT/"compose.json").read_text()
     cfg=json.loads(current)
     names=[name for name in ("node","panel") if name in cfg["services"]]
