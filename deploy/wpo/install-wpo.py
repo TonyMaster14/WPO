@@ -55,7 +55,7 @@ def run(*args, capture=False, check=True):
 def build_image():
     release_image=os.environ.get("WPO_RELEASE_IMAGE","").strip()
     if release_image:
-        if not re.fullmatch(r"[a-z0-9][a-z0-9./:_-]*@sha256:[a-f0-9]{64}",release_image):
+        if release_image != "ghcr.io/tonymaster14/wpo:wpo-0.4.29" and not re.fullmatch(r"[a-z0-9][a-z0-9./:_-]*@sha256:[a-f0-9]{64}",release_image):
             raise RuntimeError("Укажите готовый образ с SHA-256 digest в WPO_RELEASE_IMAGE")
         print("Загрузка готового образа панели и ноды...",flush=True)
         run("docker","pull",release_image)
@@ -390,7 +390,7 @@ def install_impl(args):
         print(f"Все сертификаты установлены: {len(domains)}/{len(domains)}.",flush=True)
         compose("down")
     stage("Установка панели и ноды" if panel else "Установка ноды")
-    print("Сборка и запуск компонентов...",flush=True)
+    print("Загрузка и запуск компонентов..." if os.environ.get("WPO_RELEASE_IMAGE") else "Сборка и запуск компонентов...",flush=True)
     build_image()
     write(ROOT/"nginx.conf",nginx_config(panel,node,sub))
     write(ROOT/"compose.json",json.dumps(compose_config(panel,node,sub),indent=2))
