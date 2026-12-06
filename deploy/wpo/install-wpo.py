@@ -1,0 +1,643 @@
+#!/usr/bin/env python3
+"""WPO experimental installer for fresh Ubuntu 24.04 / Debian hosts."""
+import argparse
+import platform
+from contextlib import contextmanager
+import getpass
+import ipaddress
+import socket
+import re
+import importlib.util
+import json
+import os
+import secrets
+import shutil
+import subprocess
+import sys
+import time
+import tarfile
+import urllib.request
+import urllib.error
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SOURCE = HERE.parents[1]
+spec = importlib.util.spec_from_file_location("sites", HERE / "prepare-sites.py")
+sites = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(sites)
+ROOT = Path("/opt/wpo")
+IMAGE = "wpo:0.4.29"
+COMPOSE = ["docker", "compose", "--project-name", "wpo", "-f", str(ROOT / "compose.json")]
+
+INSTALL_LOG = Path("/var/log/wpo-install.log")
+_install_log = None
+
+@contextmanager
+def install_logging():
+    global _install_log
+    fd = os.open(INSTALL_LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "a") as log:
+        os.fchmod(log.fileno(), 0o600)
+        _install_log = log
+        try:
+            yield
+        finally:
+            _install_log = None
+
+def run(*args, capture=False, check=True):
+    result = subprocess.run(args, check=False, text=True, stdout=subprocess.PIPE if capture else _install_log,
+                            stderr=subprocess.PIPE if capture else _install_log)
+    if check and result.returncode:
+        # Never print arguments: CLI initialization can include credentials.
+        raise RuntimeError(f"Команда {Path(args[0]).name} завершилась с кодом {result.returncode}")
+    return result.stdout
+
+def build_image():
+    release_image=os.environ.get("WPO_RELEASE_IMAGE","").strip()
+    if release_image:
+        if not re.fullmatch(r"[a-z0-9][a-z0-9./:_-]*@sha256:[a-f0-9]{64}",release_image):
+            raise RuntimeError("Укажите готовый образ с SHA-256 digest в WPO_RELEASE_IMAGE")
+        print("Загрузка готового образа панели и ноды...",flush=True)
+        run("docker","pull",release_image)
+        run("docker","tag",release_image,IMAGE)
+        print("Готовый образ загружен",flush=True)
+        return
+    machine=platform.machine().lower()
+    arch={"x86_64":"amd64","aarch64":"arm64","armv7l":"arm","armv6l":"arm","i686":"386"}.get(machine)
+    if not arch: raise RuntimeError("Неподдерживаемая архитектура: "+machine)
+    variant={"armv7l":"v7","armv6l":"v6"}.get(machine,"")
+    dockerfile=SOURCE/"Dockerfile.fast" if (SOURCE/"internal/web/dist/index.html").is_file() else SOURCE/"Dockerfile"
+    run("docker","build","-f",str(dockerfile),"--build-arg","TARGETARCH="+arch,"--build-arg","TARGETVARIANT="+variant,"-t",IMAGE,str(SOURCE))
+
+def write(path, content, mode=0o644):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Set permissions before writing, including for credentials.
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, mode)
+    try:
+        os.fchmod(fd, mode)
+        with os.fdopen(fd, "w") as out:
+            fd = -1
+            out.write(content)
+    finally:
+        if fd >= 0: os.close(fd)
+
+def compose(*args, **kwargs):
+    return run(*COMPOSE, *args, **kwargs)
+
+def proxy(port, path="/"):
+    return f"""location {path} {{
+ proxy_pass http://{port};
+ proxy_http_version 1.1;
+ proxy_set_header Host $host;
+ proxy_set_header X-Forwarded-Proto https;
+ proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+ proxy_set_header Upgrade $http_upgrade;
+ proxy_set_header Connection $connection_upgrade;
+ }}"""
+
+def nginx_config(panel, node, sub, tls=True):
+    for domain in [x for x in (panel,node,sub) if x]:
+        if sites.domain_name(domain) != domain: raise ValueError("Некорректный домен")
+    http = """events {}
+http {
+ include /etc/nginx/mime.types;
+ map $http_upgrade $connection_upgrade { default upgrade; '' close; }
+ server { listen 80; server_name _; location ^~ /.well-known/acme-challenge/ { root /acme; } location / { return 301 https://$host$request_uri; } }
+"""
+    if not tls:
+        return http + "}\n"
+    def server(domain, port, body):
+        return f"""server {{ listen {port} ssl; server_name {domain};
+ ssl_certificate /etc/letsencrypt/live/{domain}/fullchain.pem;
+ ssl_certificate_key /etc/letsencrypt/live/{domain}/privkey.pem;
+ ssl_protocols TLSv1.2 TLSv1.3;
+ http2 on;
+ {body}
+ }}\n"""
+    http += server(node, 9443, f"root /sites/{node}; index index.html; location ~ /\\. {{ deny all; }} location / {{ try_files $uri $uri/ =404; }}")
+    http += server(node, 2053, proxy("node:2053", "/panel/api/") + " location / { return 404; }")
+    mappings = ""
+    if panel:
+        http += server(panel, 9443, proxy("panel:2053"))
+        http += server(sub, 9443, f"root /sites/{sub}; index index.html; location / {{ try_files $uri $uri/ =404; }}" + proxy("panel:2096","/sub/") + proxy("panel:2096","/json/") + proxy("panel:2096","/clash/"))
+        mappings = f"{panel} nginx:9443; {sub} nginx:9443;"
+    return http + "}\n" + f"""stream {{
+ resolver 127.0.0.11 valid=10s ipv6=off;
+ map $ssl_preread_server_name $upstream {{ {mappings} default node:443; }}
+ server {{ listen 443; ssl_preread on; proxy_pass $upstream; proxy_connect_timeout 10s; proxy_timeout 1h; }}
+}}\n"""
+
+def compose_config(panel, node, sub, tls=True):
+    services = {"nginx": {"image":"nginx:1.28-alpine", "restart":"unless-stopped",
+        "ports":["80:80"] + (["443:443/tcp", "2053:2053/tcp"] if tls else []),
+        "volumes":[str(ROOT/"nginx.conf")+":/etc/nginx/nginx.conf:ro", str(ROOT/"sites")+":/sites:ro",
+                   str(ROOT/"acme")+":/acme:ro","/etc/letsencrypt:/etc/letsencrypt:ro"]}}
+    if tls:
+        def runtime(name, ports):
+            return {"image":IMAGE, "restart":"unless-stopped", "environment":{
+                "XUI_ENABLE_FAIL2BAN":"false","XUI_INIT_WEB_BASE_PATH":"/","XUI_PORT":"2053"},
+                "ports":ports, "volumes":[str(ROOT/name)+":/etc/x-ui","/etc/letsencrypt:/etc/letsencrypt:ro"]}
+        services["node"] = runtime("node", ["127.0.0.1:12053:2053","443:443/udp","999:999/tcp"])
+        if panel:
+            services["panel"] = runtime("panel", ["127.0.0.1:12054:2053"])
+    return {"services":services}
+
+def api(base, token, endpoint, data=None):
+    headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"}
+    req=urllib.request.Request(base.rstrip("/")+"/panel/api/"+endpoint,
+        data=None if data is None else json.dumps(data).encode(), headers=headers)
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            return None
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    with opener.open(req, timeout=20) as response:
+        result=json.load(response)
+    if not result.get("success"):
+        raise RuntimeError("API отклонил запрос: "+endpoint)
+    return result.get("obj")
+
+def get_token(name, scope):
+    out=compose("exec","-T",name,"/app/x-ui","setting","-getApiToken","-tokenName","wpo-installer","-tokenScope",scope,capture=True)
+    lines=[x.split(":",1)[1].strip() for x in out.splitlines() if x.startswith("apiToken:")]
+    if len(lines)!=1 or not lines[0]:
+        raise RuntimeError("Не удалось получить API-токен")
+    return lines[0]
+
+def wait_api(base, token):
+    for _ in range(45):
+        try: return api(base,token,"server/status")
+        except Exception: time.sleep(2)
+    raise RuntimeError("API не запустился")
+
+def register(base, token, node, node_token, name=None):
+    return api(base,token,"nodes/add",{"name":name or node,"address":node,"scheme":"https","port":2053,
+        "basePath":"/","apiToken":node_token,"enable":True,"tlsVerifyMode":"verify","inboundSyncMode":"all"})
+
+def node_label(name, country):
+    name=name.strip()
+    country=country.strip().upper()
+    if country and not re.fullmatch(r"[A-Z]{2}", country): raise ValueError("Код страны: две латинские буквы")
+    if not name or len(name)>100 or any(ord(c)<32 for c in name): raise ValueError("Некорректное название ноды")
+    return ("".join(chr(127397+ord(c)) for c in country)+" " if country else "")+name
+
+def profiles(base, token, node, label=None):
+    keys=api(base,token,"server/getNewX25519Cert")
+    reality={"network":"tcp","security":"reality","realitySettings":{"show":False,"target":"nginx:9443",
+        "serverNames":[node],"privateKey":keys["privateKey"],"shortIds":[secrets.token_hex(8)],"settings":{"publicKey":keys["publicKey"],"fingerprint":"chrome","serverName":node}}}
+    hysteria={"network":"hysteria","security":"tls","tlsSettings":{"serverName":node,"minVersion":"1.3","maxVersion":"1.3","alpn":["h3"],"settings":{"fingerprint":""},
+        "certificates":[{"certificateFile":f"/etc/letsencrypt/live/{node}/fullchain.pem",
+                         "keyFile":f"/etc/letsencrypt/live/{node}/privkey.pem"}]},
+        "hysteriaSettings":{"version":2,"udpIdleTimeout":60}}
+    for name,protocol,stream in [("VLESS Reality","vless",reality),("Hysteria 2","hysteria",hysteria)]:
+        settings={"clients":[]}
+        if protocol=="vless": settings["decryption"]="none"
+        else: settings["version"]=2
+        api(base,token,"inbounds/add",{"remark":f"{label} · {name}" if label else name,"enable":True,"listen":"0.0.0.0","port":443,
+            "protocol":protocol,"shareAddrStrategy":"custom","shareAddr":node,
+            "settings":json.dumps(settings),"streamSettings":json.dumps(stream),
+            "sniffing":json.dumps({"enabled":True,"destOverride":["http","tls","quic"]})})
+    api(base,token,"server/restartXrayService",{})
+
+def collect_domains(args):
+    panel=sites.domain_name(args.panel or input("Домен панели: ")) if args.mode=="panel" else None
+    sub=sites.domain_name(args.sub or input("Домен подписки: ")) if panel else None
+    node=sites.domain_name(args.node or input("Домен ноды: "))
+    domains=[x for x in [panel,node,sub] if x]
+    if len(set(domains))!=len(domains): raise RuntimeError("Домены должны различаться")
+    return panel,node,sub,domains
+
+def check_addresses(domains, expected_ips, resolver=socket.getaddrinfo):
+    expected={ipaddress.ip_address(ip) for ip in expected_ips}
+    for d in domains:
+        actual={ipaddress.ip_address(info[4][0]) for info in resolver(d,None)}
+        if not actual or any(not ip.is_global for ip in actual):
+            raise RuntimeError(f"Домен {d} не имеет корректного публичного DNS")
+        if expected and not actual.issubset(expected):
+            raise RuntimeError(f"Домен {d} указывает на другой IP: {', '.join(map(str, actual))}")
+    return True
+
+def preflight(domains, expected_ips, resume=False):
+    if os.geteuid()!=0: raise RuntimeError("Запустите от root")
+    if ROOT.exists() and not resume: raise RuntimeError("/opt/wpo уже существует; установка не перезаписывает данные")
+    osrelease={}
+    for line in Path("/etc/os-release").read_text().splitlines():
+        if "=" in line:
+            k,v=line.split("=",1); osrelease[k]=v.strip('"')
+    if osrelease.get("ID")!="ubuntu" or osrelease.get("VERSION_ID")!="24.04":
+        raise RuntimeError("Тестовый релиз рассчитан на Ubuntu 24.04 LTS")
+    if shutil.disk_usage("/opt").free < 10*1024**3:
+        raise RuntimeError("Нужно минимум 10 ГиБ свободного места для сборки")
+    check_addresses(domains, expected_ips)
+    # Check host ports across available IP families before any package changes.
+    for port,kind in [(80,socket.SOCK_STREAM),(443,socket.SOCK_STREAM),(443,socket.SOCK_DGRAM),
+                      (2053,socket.SOCK_STREAM),(999,socket.SOCK_STREAM),(12053,socket.SOCK_STREAM),(12054,socket.SOCK_STREAM)]:
+        for family,addr in [(socket.AF_INET,"0.0.0.0"),(socket.AF_INET6,"::")]:
+            try: sock=socket.socket(family,kind)
+            except OSError:
+                if family==socket.AF_INET6: continue
+                raise
+            with sock:
+                if family==socket.AF_INET6: sock.setsockopt(socket.IPPROTO_IPV6,socket.IPV6_V6ONLY,1)
+                try: sock.bind((addr,port))
+                except OSError as e:
+                    if family==socket.AF_INET6 and e.errno in (97,99): continue
+                    raise RuntimeError(f"Порт {port} занят или недоступен") from e
+    print("Проверка Ubuntu, DNS, места и портов: готово",flush=True)
+
+def stage(name):
+    write(ROOT/"install-stage",name+"\n",0o600)
+    print(name,flush=True)
+
+OWNERSHIP = Path("/var/lib/wpo-install/ownership.json")
+MANAGED_PACKAGES = ("docker.io", "docker-compose-v2", "certbot")
+
+def installed_packages():
+    return set(run("dpkg-query", "-W", "-f=${Package} ${db:Status-Abbrev}\n", capture=True).splitlines())
+
+def package_present(name, packages):
+    return any(row.startswith(name + " ii") for row in packages)
+
+def record_ownership():
+    if OWNERSHIP.exists():
+        return
+    packages = installed_packages()
+    nginx_present = bool(shutil.which("docker") and run("docker","image","inspect","--format","{{.Id}}","nginx:1.28-alpine",capture=True,check=False).strip())
+    write(OWNERSHIP, json.dumps({"packages":[p for p in MANAGED_PACKAGES if not package_present(p,packages)],"nginx":not nginx_present}),0o600)
+
+def cleanup_dependencies(ownership):
+    packages = set(ownership.get("packages", []))
+    if shutil.which("docker"):
+        other = any(run("docker",kind,"ls","-q",*extra,capture=True).strip() for kind,extra in (("container",["-a"]),("volume",[])))
+        # Standard networks do not imply another workload; custom ones do.
+        networks = run("docker","network","ls","--format","{{.Name}}",capture=True).splitlines()
+        other = other or bool(set(networks)-{"bridge","host","none"})
+        if ownership.get("nginx") and not other:
+            images = run("docker","image","ls","--format","{{.Repository}}:{{.Tag}}",capture=True).splitlines()
+            if "nginx:1.28-alpine" in images:
+                run("docker","image","rm","nginx:1.28-alpine")
+        remaining = run("docker","image","ls","-q",capture=True).strip()
+        if other or remaining:
+            packages.difference_update(("docker.io","docker-compose-v2"))
+        elif "docker.io" in packages:
+            run("docker","builder","prune","-a","-f")
+            run("systemctl","disable","--now","docker.service","docker.socket")
+    renewal = Path("/etc/letsencrypt/renewal")
+    if any(renewal.glob("*.conf")):
+        packages.discard("certbot")
+    elif "certbot" in packages:
+        run("systemctl","disable","--now","certbot.timer",check=False)
+    present = installed_packages()
+    remove = sorted(p for p in packages.intersection(MANAGED_PACKAGES) if package_present(p,present))
+    if remove:
+        run("apt-get","purge","-y",*remove)
+    return remove
+
+def collect_email(initial=None):
+    email = initial
+    while True:
+        if email is None:
+            email = input("Email ACME: ")
+        email = email.strip()
+        if (len(email) <= 254 and re.fullmatch(r"[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+@[A-Za-z0-9.-]+", email)):
+            local, domain = email.rsplit("@", 1)
+            if len(local) <= 64 and not local.startswith(".") and not local.endswith(".") and ".." not in local:
+                try:
+                    sites.domain_name(domain)
+                    return email
+                except ValueError:
+                    pass
+        print("Некорректный email. Введите действующий адрес латиницей.",flush=True)
+        email = None
+
+def issue_certificate(domain, email, index, total):
+    print(f"[{index}/{total}] Установка сертификата: {domain}",flush=True)
+    run("certbot","certonly","--webroot","-w",str(ROOT/"acme"),"-d",domain,"--cert-name",domain,"--email",email,
+        "--agree-tos","--non-interactive","--keep-until-expiring")
+    verify_certificate(domain)
+    print("Сертификат установлен",flush=True)
+
+def verify_certificate(domain):
+    certdir=Path("/etc/letsencrypt/live")/domain
+    cert=certdir/"fullchain.pem"
+    key=certdir/"privkey.pem"
+    if not all(p.is_file() and p.stat().st_size for p in (cert,key)):
+        raise RuntimeError(f"Сертификат или ключ не найден: {domain}")
+    run("openssl","x509","-in",str(cert),"-checkend","0","-noout",capture=True)
+
+
+def resumable_build(panel,node,sub,domains):
+    try:
+        return (not (ROOT/"state.json").exists() and not (ROOT/"credentials").exists()
+            and not (ROOT/"node-local-credentials").exists()
+            and (ROOT/"install-stage").read_text().strip()=="Установка панели и ноды"
+            and json.loads((ROOT/"compose.json").read_text())==compose_config(panel,node,sub,False)
+            and all((ROOT/"sites"/d/"index.html").is_file() for d in domains)
+            and {p.name for p in (ROOT/"sites").iterdir() if p.is_dir()}==set(domains))
+    except (OSError,ValueError):
+        return False
+
+def install(args):
+    with install_logging():
+        try:
+            install_impl(args)
+        except Exception:
+            print("Журнал установки: "+str(INSTALL_LOG),flush=True)
+            raise
+
+def install_impl(args):
+    panel,node,sub,domains=collect_domains(args)
+    label=node_label(args.name or input("Название ноды ["+node+"]: ").strip() or node,
+        "")
+    resume=bool(panel and resumable_build(panel,node,sub,domains))
+    preflight(domains,args.expected_ip,resume=resume)
+    os.umask(0o022)  # Nginx workers must read ACME webroot and public assets.
+    email=collect_email(args.email)
+    remote=None; remote_token=None
+    if not panel:
+        remote="https://"+sites.domain_name(args.manager or input("Домен панели: "))
+        remote_token=getpass.getpass("Ключ подключения из раздела Ноды → Добавить ноду: ")
+        if not remote_token: raise RuntimeError("Токен обязателен")
+        api(remote,remote_token,"server/status")
+    if resume:
+        print("Продолжение установки после ошибки сборки.",flush=True)
+        for i,d in enumerate(domains,1):
+            verify_certificate(d)
+            print(f"[{i}/{len(domains)}] Сертификат установлен: {d}",flush=True)
+        print(f"Все сертификаты установлены: {len(domains)}/{len(domains)}.",flush=True)
+    else:
+        print("Подготовка зависимостей для установки и сертификатов...",flush=True)
+        record_ownership()
+        required=("docker.io","docker-compose-v2","certbot","ca-certificates","python3","openssl")
+        present=installed_packages()
+        if not all(package_present(p,present) for p in required):
+            run("apt-get","update")
+            run("apt-get","install","-y",*required)
+        run("systemctl","enable","--now","docker")
+        ROOT.mkdir(mode=0o700)
+        stage("Установка шаблона сайта")
+        (ROOT/"acme").mkdir()
+        (ROOT/"node").mkdir()
+        if panel: (ROOT/"panel").mkdir()
+        sites.prepare(domains,ROOT/"sites",args.archive)
+        print("Шаблон сайта установлен",flush=True)
+        stage("Выпуск сертификатов ACME")
+        # HTTP-only ACME listener. The same webroot is retained for renewals.
+        write(ROOT/"nginx.conf",nginx_config(panel,node,sub,False))
+        write(ROOT/"compose.json",json.dumps(compose_config(panel,node,sub,False),indent=2))
+        compose("up","-d")
+        for i,d in enumerate(domains,1):
+            issue_certificate(d,email,i,len(domains))
+        print(f"Все сертификаты установлены: {len(domains)}/{len(domains)}.",flush=True)
+        compose("down")
+    stage("Установка панели и ноды" if panel else "Установка ноды")
+    print("Сборка и запуск компонентов...",flush=True)
+    build_image()
+    write(ROOT/"nginx.conf",nginx_config(panel,node,sub))
+    write(ROOT/"compose.json",json.dumps(compose_config(panel,node,sub),indent=2))
+    compose("up","-d","node",*(["panel"] if panel else []))
+    stage("Настройка учётных данных")
+    # Set credentials before exposing Nginx.
+    for port in ([12053,12054] if panel else [12053]):
+        for attempt in range(60):
+            try:
+                with socket.create_connection(("127.0.0.1",port),timeout=2): pass
+                break
+            except OSError: time.sleep(2)
+        else: raise RuntimeError("Служба не запустилась")
+    password=secrets.token_urlsafe(24)
+    if panel: write(ROOT/"credentials",f"https://{panel}\nadmin\n{password}\n",0o600)
+    node_password=secrets.token_urlsafe(32)
+    write(ROOT/"node-local-credentials",f"admin\n{node_password}\n",0o600)
+    for name in (["panel","node"] if panel else ["node"]):
+        pwd=password if name=="panel" else node_password
+        compose("exec","-T",name,"/app/x-ui","setting","-username","admin","-password",pwd,
+                "-port","2053","-webBasePath","/",capture=True)
+        compose("restart",name)
+    stage("Создание подключений")
+    time.sleep(3)
+    node_token=get_token("node","admin")
+    nodebase="http://127.0.0.1:12053"
+    wait_api(nodebase,node_token)
+    node_settings=api(nodebase,node_token,"setting/all",{})
+    node_settings["subEnable"]=False
+    api(nodebase,node_token,"setting/update",node_settings)
+    compose("restart","node")
+    wait_api(nodebase,node_token)
+    compose("run","--rm","--no-deps","nginx","nginx","-t")
+    compose("up","-d","nginx")
+    profiles(nodebase,node_token,node,label)
+    compose("exec","-T","nginx","nginx","-t")
+    if panel:
+        remote="http://127.0.0.1:12054"
+        remote_token=get_token("panel","admin")
+        wait_api(remote,remote_token)
+        settings=api(remote,remote_token,"setting/all",{})
+        settings.update({"subEnable":True,"subDomain":sub,"subTitle":"WPO VPN","remarkTemplate":"{{HOST}}","subInfoNodeEnable":False,"subHappNoLimit":False,"subPath":"/sub/","subJsonPath":"/json/","subClashPath":"/clash/",
+                         "subURI":"https://"+sub+"/sub/","subJsonURI":"https://"+sub+"/json/",
+                         "subClashURI":"https://"+sub+"/clash/"})
+        api(remote,remote_token,"setting/update",settings)
+        compose("restart","panel")
+        wait_api(remote,remote_token)
+    stage("Регистрация и проверка ноды")
+    # Rotate the bootstrap admin token into least-privilege node-sync.
+    node_token=get_token("node","node-sync")
+    registered=register(remote,remote_token,node,node_token,label)
+    # Verify the external node API and both public HTTPS endpoints; do not
+    # announce success if TLS or registration is not usable.
+    for _ in range(30):
+        node_status=wait_api("https://"+node+":2053",node_token)
+        if node_status.get("xray",{}).get("state")=="running": break
+        time.sleep(2)
+    else: raise RuntimeError("Xray не подтверждён как работающий")
+    installed=api("https://"+node+":2053",node_token,"inbounds/list")
+    if not isinstance(installed,list) or not {"vless","hysteria"}.issubset({i.get("protocol") for i in installed if i.get("enable") and i.get("port")==443}):
+        raise RuntimeError("Не подтверждены оба подключения на 443")
+    node_id=registered.get("id") if isinstance(registered,dict) else None
+    if not node_id: raise RuntimeError("Не подтверждён ID зарегистрированной ноды")
+    for _ in range(60):
+        synced=api(remote,remote_token,"inbounds/list")
+        if isinstance(synced,list) and {"vless","hysteria"}.issubset({i.get("protocol") for i in synced if i.get("nodeId")==node_id and i.get("enable") and i.get("port")==443}): break
+        time.sleep(2)
+    else: raise RuntimeError("Панель не подтвердила синхронизацию двух подключений")
+    with urllib.request.urlopen("https://"+node,timeout=20) as response:
+        if response.status!=200: raise RuntimeError("Сайт ноды недоступен")
+    if panel:
+        with urllib.request.urlopen("https://"+panel,timeout=20) as response:
+            if response.status != 200: raise RuntimeError("Панель недоступна")
+        with urllib.request.urlopen("https://"+sub+"/",timeout=20) as response:
+            if response.status != 200: raise RuntimeError("Домен подписок недоступен")
+
+    # Persist renewal hook and settings only after API registration succeeds.
+    write(Path("/etc/letsencrypt/renewal-hooks/deploy/wpo.sh"),
+          "#!/bin/sh\nset -eu\n"+ " ".join(COMPOSE)+" exec -T nginx nginx -s reload\n"+
+          " ".join(COMPOSE)+" restart node\n",0o755)
+    run("systemctl","enable","--now","certbot.timer")
+    run("systemctl","is-active","--quiet","certbot.timer")
+    print("Автоматическое продление сертификатов включено.",flush=True)
+    write(ROOT/"state.json",json.dumps({"panel":panel,"node":node,"sub":sub,"image":IMAGE}),0o600)
+    write(ROOT/"install-stage","complete\n",0o600)
+    if panel:
+        write(ROOT/"credentials",f"https://{panel}\nadmin\n{password}\n",0o600)
+        print(f"\nАдрес панели: https://{panel}\nЛогин: admin\nПароль: {password}")
+    else: print("Нода установлена и зарегистрирована")
+
+def backup():
+    if not (ROOT/"state.json").is_file(): raise RuntimeError("WPO не установлена")
+    dest=Path("/var/backups/wpo")
+    dest.mkdir(parents=True,exist_ok=True,mode=0o700)
+    path=dest/("wpo-"+time.strftime("%Y%m%d-%H%M%S")+".tar.gz")
+    compose("stop")
+    try:
+        fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+        with os.fdopen(fd,"wb") as f, tarfile.open(fileobj=f,mode="w:gz") as t:
+            t.add(ROOT,arcname="wpo",recursive=True)
+    finally: compose("up","-d")
+    print("Резервная копия данных:",path)
+
+def update():
+    if not (ROOT/"state.json").is_file(): raise RuntimeError("WPO не установлена")
+    print("Обновление из текущего комплекта исходников WPO")
+    current=(ROOT/"compose.json").read_text()
+    cfg=json.loads(current)
+    previous=cfg["services"]["node"]["image"]
+    old=run("docker","image","inspect","--format","{{.Id}}",previous,capture=True).strip()
+    backup()
+    try:
+        build_image()
+        for name in ("node","panel"):
+            if name in cfg["services"]: cfg["services"][name]["image"]=IMAGE
+        write(ROOT/"compose.json",json.dumps(cfg,indent=2))
+        compose("config","--quiet")
+        compose("up","-d","--force-recreate")
+        compose("exec","-T","nginx","nginx","-t")
+    except Exception:
+        run("docker","tag",old,previous)
+        write(ROOT/"compose.json",current)
+        compose("up","-d","--force-recreate")
+        raise
+
+def restore():
+    if ROOT.exists(): raise RuntimeError("Восстановление разрешено только на чистый /opt/wpo; действующие данные не перезаписываются")
+    path=Path(input("Путь к доверенной резервной копии: ")).expanduser()
+    with tarfile.open(path,"r:gz") as t:
+        members=t.getmembers()
+        if any(not m.name.startswith("wpo/") and m.name!="wpo" or
+               ".." in Path(m.name).parts or not (m.isfile() or m.isdir()) for m in members):
+            raise RuntimeError("Небезопасный архив")
+        if not any(m.name=="wpo/state.json" for m in members): raise RuntimeError("Не архив WPO")
+        t.extractall(ROOT.parent,filter="data")
+    ROOT.chmod(0o700)
+    print("Данные восстановлены. Требуются действующие сертификаты и образ WPO на этом VPS.")
+    compose("up","-d")
+    compose("exec","-T","nginx","nginx","-t")
+
+def uninstall():
+    if os.geteuid()!=0: raise RuntimeError("Запустите от root")
+    print("Будут удалены все локальные данные: панель, нода, клиенты, настройки, резервные копии и сертификаты.")
+    print("Будут удалены установленные компоненты, не используемые другими проектами. Ubuntu и SSH останутся.")
+    if input("Для удаления введите y, если n вернемся в меню обратно: ").strip().lower() != "y":
+        return
+    print("\nНачалось удаление...",flush=True)
+    print("[1/4] Удаление контейнеров, сетей, томов и образов...",flush=True)
+    ownership=json.loads(OWNERSHIP.read_text()) if OWNERSHIP.is_file() else {}
+    removed = 0
+    if shutil.which("docker"):
+        # Labels also identify resources from interrupted installs without compose.json.
+        label="label=com.docker.compose.project=wpo"
+        for kind,action in [("container",("rm","-f")),("network",("rm",)),("volume",("rm",))]:
+            ids=run("docker",kind,"ls","-q",*(["-a"] if kind=="container" else []),"--filter",label,capture=True).split()
+            if ids:
+                run("docker",kind,*action,*ids)
+                removed += len(ids)
+        images=run("docker","image","ls","--format","{{.Repository}}:{{.Tag}}",capture=True).splitlines()
+        for image in images:
+            if re.fullmatch(r"wpo:[0-9]+(?:\.[0-9]+)+",image):
+                run("docker","image","rm",image)
+                removed += 1
+    print(f"Готово. Удалено ресурсов: {removed}.",flush=True)
+    print("[2/4] Удаление сертификатов и автообновления...",flush=True)
+    # Delete only lineages demonstrably using the dedicated WPO webroot.
+    renewal=Path("/etc/letsencrypt/renewal")
+    certs=[]
+    if renewal.is_dir():
+        for conf in renewal.glob("*.conf"):
+            body=conf.read_text()
+            if re.search(r"(?m)^\s*(?:webroot_path|[^=\n]+)\s*=\s*/opt/wpo/acme/?\s*,?\s*$",body):
+                certs.append(conf.stem)
+    if certs and not shutil.which("certbot"):
+        raise RuntimeError("Certbot отсутствует; невозможно безопасно удалить сертификаты WPO")
+    Path("/etc/letsencrypt/renewal-hooks/deploy/wpo.sh").unlink(missing_ok=True)
+    for cert in certs:
+        run("certbot","delete","--cert-name",cert,"--non-interactive")
+    print(f"Готово. Удалено сертификатов: {len(certs)}.",flush=True)
+    print("[3/4] Удаление установленных зависимостей...",flush=True)
+    packages=cleanup_dependencies(ownership)
+    print("Готово. Удалено пакетов: "+(", ".join(packages) if packages else "нет"),flush=True)
+    print("[4/4] Удаление данных, настроек и резервных копий...",flush=True)
+    removed_paths=0
+    for path in (ROOT,Path("/var/backups/wpo"),OWNERSHIP.parent):
+        if path.is_symlink():
+            path.unlink()
+            removed_paths+=1
+        elif path.exists():
+            shutil.rmtree(path)
+            removed_paths+=1
+    print(f"Готово. Удалено каталогов: {removed_paths}.",flush=True)
+    if not ownership:
+        print("Компоненты без сведений об их установке сохранены, чтобы не удалить сторонние службы.")
+    print("\nУдаление завершено успешно. Можно установить панель или ноду заново.",flush=True)
+    input("Нажмите Enter для возврата в меню: ")
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--mode",choices=["panel","node"])
+    for field in ["panel","node","sub","email","manager","name"]: p.add_argument("--"+field)
+    p.add_argument("--archive",type=Path)
+    p.add_argument("--expected-ip",action="append",default=[],help="Ожидаемый публичный IP VPS (можно повторить)")
+    p.add_argument("--preflight",action="store_true",help="Только проверки, без установки и изменений")
+    p.add_argument("--plan",action="store_true",help="Показать конфигурацию без установки")
+    p.add_argument("--check",action="store_true",help="Проверить генератор, ничего не устанавливать")
+    a=p.parse_args()
+    if a.preflight or a.plan:
+        if not a.mode: p.error("--preflight/--plan requires --mode")
+        panel,node,sub,domains=collect_domains(a)
+        if a.preflight:
+            preflight(domains,a.expected_ip)
+        else:
+            print(json.dumps(compose_config(panel,node,sub),indent=2))
+            print(nginx_config(panel,node,sub))
+        return
+    if a.check:
+        print(nginx_config("panel.example.com","node.example.com","sub.example.com"))
+        return
+    if not a.mode:
+        while True:
+            print("Установка Web Panel Online\n1. Установить панель + ноду\n2. Установить только ноду\n3. Состояние служб\n4. Сертификаты\n5. Обновить\n6. Резервное копирование\n7. Восстановление\n8. Диагностика\n9. Удалить всё\n0. Выход")
+            choice=input("Выберите пункт: ")
+            if choice=="0": return
+            if choice=="9":
+                try:
+                    uninstall()
+                except Exception as e:
+                    print(f"Удаление не завершено: {e}",flush=True)
+                    input("Нажмите Enter для возврата в меню: ")
+                continue
+            break
+        if choice=="3": compose("ps"); return
+        if choice=="4":
+            run("certbot","certificates")
+            if input("Проверить продление сейчас? [y/N]: ").lower()=="y": run("certbot","renew")
+            return
+        if choice=="5": update(); return
+        if choice=="6": backup(); return
+        if choice=="7": restore(); return
+        if choice=="8": compose("config","--quiet"); compose("exec","-T","nginx","nginx","-t"); compose("ps"); return
+        if choice not in ("1","2"): raise RuntimeError("Неверный пункт")
+        a.mode="panel" if choice=="1" else "node"
+    install(a)
+
+if __name__=="__main__":
+    try: main()
+    except (Exception,KeyboardInterrupt) as e:
+        print("Установка не завершена:",e,file=sys.stderr)
+        sys.exit(1)

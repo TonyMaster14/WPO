@@ -2,6 +2,7 @@ name: WPO release image
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     tags: ['wpo-v*']
 permissions:
   contents: read

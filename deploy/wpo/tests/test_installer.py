@@ -1,0 +1,207 @@
+import importlib.util
+import unittest
+from pathlib import Path
+
+spec=importlib.util.spec_from_file_location("installer",Path(__file__).resolve().parents[1]/"install-wpo.py")
+m=importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+
+class InstallerTests(unittest.TestCase):
+    def test_panel_and_node(self):
+        c=m.compose_config("panel.example.com","fi.example.com","sub.example.com")
+        self.assertEqual(set(c["services"]),{"nginx","panel","node"})
+        n=c["services"]["node"]
+        self.assertIn("443:443/udp",n["ports"])
+        self.assertNotIn("443:443/tcp",n["ports"])
+        self.assertIn("443:443/tcp",c["services"]["nginx"]["ports"])
+        self.assertNotEqual(n["volumes"][0],c["services"]["panel"]["volumes"][0])
+    def test_node_only(self):
+        c=m.compose_config(None,"msk.example.com",None)
+        self.assertEqual(set(c["services"]),{"nginx","node"})
+        config=m.nginx_config(None,"msk.example.com",None)
+        self.assertIn("default node:443",config)
+        self.assertNotIn("panel:2053",config)
+        self.assertIn("location /panel/api/",config)
+        self.assertIn("return 404",config)
+    def test_bootstrap(self):
+        c=m.compose_config("panel.example.com","fi.example.com","sub.example.com",False)
+        self.assertEqual(set(c["services"]),{"nginx"})
+        self.assertEqual(c["services"]["nginx"]["ports"],["80:80"])
+        conf=m.nginx_config("panel.example.com","fi.example.com","sub.example.com",False)
+        self.assertIn("/.well-known/acme-challenge/",conf)
+        self.assertNotIn("ssl_certificate",conf)
+    def test_public_port_and_subscription(self):
+        conf=m.nginx_config("panel.example.com","fi.example.com","sub.example.com")
+        self.assertIn("panel.example.com nginx:9443",conf)
+        self.assertIn("sub.example.com nginx:9443",conf)
+        self.assertIn("proxy_pass http://panel:2096",conf)
+        self.assertIn("listen 443;",conf)
+
+
+class PreflightTests(unittest.TestCase):
+    def resolver(self, ips):
+        return lambda name,port:[(2,1,6,"",(ip,0)) for ip in ips]
+    def test_public_dns(self):
+        self.assertTrue(m.check_addresses(["a.example.com"],["87.58.213.245"],self.resolver(["87.58.213.245"])))
+    def test_wrong_dns(self):
+        with self.assertRaises(RuntimeError):
+            m.check_addresses(["a.example.com"],["87.58.213.245"],self.resolver(["109.61.108.114"]))
+    def test_private_dns(self):
+        with self.assertRaises(RuntimeError):
+            m.check_addresses(["a.example.com"],[],self.resolver(["127.0.0.1"]))
+    def test_profile_requests(self):
+        from unittest.mock import patch
+        import json
+        with patch.object(m,"api",side_effect=[{"privateKey":"private","publicKey":"public"},None,None,None]) as f:
+            m.profiles("http://localhost","test-token","fi.example.com")
+        adds=[x.args[3] for x in f.call_args_list if x.args[2]=="inbounds/add"]
+        self.assertEqual([x["protocol"] for x in adds],["vless","hysteria"])
+        self.assertTrue(all(x["port"]==443 and x["shareAddr"]=="fi.example.com" for x in adds))
+        self.assertEqual(json.loads(adds[0]["streamSettings"])["security"],"reality")
+        self.assertEqual(json.loads(adds[1]["streamSettings"])["security"],"tls")
+        self.assertEqual(json.loads(adds[1]["settings"])["version"],2)
+        tls=json.loads(adds[1]["streamSettings"])["tlsSettings"]
+        self.assertEqual(tls["alpn"],["h3"])
+        self.assertEqual(tls["minVersion"],"1.3")
+        self.assertEqual(tls["certificates"][0]["keyFile"],"/etc/letsencrypt/live/fi.example.com/privkey.pem")
+        reality=json.loads(adds[0]["streamSettings"])["realitySettings"]
+        self.assertEqual(reality["target"],"nginx:9443")
+        self.assertEqual(reality["serverNames"],["fi.example.com"])
+    def test_country_label(self):
+        self.assertEqual(m.node_label("Финляндия","fi"),"🇫🇮 Финляндия")
+        self.assertEqual(m.node_label("Москва","RU"),"🇷🇺 Москва")
+        self.assertEqual(m.node_label("Нода",""),"Нода")
+        with self.assertRaises(ValueError): m.node_label("Нода","FIN")
+    def test_named_profiles(self):
+        from unittest.mock import patch
+        with patch.object(m,"api",side_effect=[{"privateKey":"private","publicKey":"public"},None,None,None]) as f:
+            m.profiles("http://localhost","token","fi.example.com","🇫🇮 Финляндия")
+        adds=[x.args[3] for x in f.call_args_list if x.args[2]=="inbounds/add"]
+        self.assertEqual([x["remark"] for x in adds],["🇫🇮 Финляндия · VLESS Reality","🇫🇮 Финляндия · Hysteria 2"])
+    def test_secret_not_in_error(self):
+        from unittest.mock import patch
+        from subprocess import CompletedProcess
+        with patch.object(m.subprocess,"run",return_value=CompletedProcess(["cmd"],1,"","")):
+            with self.assertRaisesRegex(RuntimeError,"Команда cmd") as e:
+                m.run("cmd","secret",capture=True)
+            self.assertNotIn("secret",str(e.exception))
+    def test_valid_nginx_domains(self):
+        with self.assertRaises(ValueError):
+            m.nginx_config("panel.example.com; bad","fi.example.com","sub.example.com")
+
+if __name__=="__main__": unittest.main()
+
+class PromptOrderTests(unittest.TestCase):
+    def test_panel_domain_order(self):
+        from unittest.mock import patch, call
+        from types import SimpleNamespace
+        args=SimpleNamespace(mode="panel",panel=None,sub=None,node=None)
+        with patch("builtins.input",side_effect=["panel.example.com","sub.example.com","fi.example.com"]) as prompt:
+            panel,node,sub,domains=m.collect_domains(args)
+        self.assertEqual(prompt.call_args_list,[call("Домен панели: "),call("Домен подписки: "),call("Домен ноды: ")])
+        self.assertEqual((panel,node,sub),("panel.example.com","fi.example.com","sub.example.com"))
+
+class UninstallTests(unittest.TestCase):
+    def test_cancel_no_changes(self):
+        from unittest.mock import patch
+        with patch.object(m.os,"geteuid",return_value=0), patch("builtins.input",return_value="no"), patch.object(m,"run") as run, patch.object(m.shutil,"rmtree") as rm:
+            m.uninstall()
+            run.assert_not_called()
+            rm.assert_not_called()
+
+    def test_n_returns_to_menu(self):
+        from unittest.mock import patch
+        import io
+        from contextlib import redirect_stdout
+        output=io.StringIO()
+        with patch.object(m.os,"geteuid",return_value=0), patch.object(m.sys,"argv",["installer"]), patch("builtins.input",side_effect=["9","n","0"]) as prompt, patch.object(m,"run") as run, patch.object(m.shutil,"rmtree") as rm, redirect_stdout(output):
+            m.main()
+        self.assertEqual(output.getvalue().count("Установка Web Panel Online"),2)
+        self.assertEqual(prompt.call_count,3)
+        run.assert_not_called()
+        rm.assert_not_called()
+
+    def test_dependency_cleanup_owned_only(self):
+        from unittest.mock import patch
+        with patch.object(m.shutil,"which",return_value=None), patch.object(m,"installed_packages",return_value={"docker.io ii ","certbot ii ","python3 ii "}), patch.object(m,"run") as run, patch.object(m.Path,"glob",return_value=[]):
+            m.cleanup_dependencies({"packages":["certbot"]})
+            run.assert_any_call("apt-get","purge","-y","certbot")
+            self.assertFalse(any("docker.io" in c.args for c in run.call_args_list))
+
+    def test_dependency_cleanup_preserves_shared_docker(self):
+        from unittest.mock import patch
+        with patch.object(m.shutil,"which",return_value="/usr/bin/docker"), patch.object(m,"installed_packages",return_value={"docker.io ii ","docker-compose-v2 ii "}), patch.object(m,"run",return_value="other\n") as run, patch.object(m.Path,"glob",return_value=[]):
+            m.cleanup_dependencies({"packages":["docker.io","docker-compose-v2"],"nginx":True})
+            self.assertFalse(any(c.args[:2]==("apt-get","purge") or c.args[:2]==("systemctl","disable") for c in run.call_args_list))
+
+    def test_progress_on_success_and_pause(self):
+        from unittest.mock import patch
+        import io
+        from contextlib import redirect_stdout
+        output=io.StringIO()
+        with patch.object(m.os,"geteuid",return_value=0), patch("builtins.input",side_effect=["y",""]) as prompt, patch.object(m.shutil,"which",return_value=None), patch.object(m.Path,"is_file",return_value=False), patch.object(m.Path,"is_dir",return_value=False), patch.object(m.Path,"is_symlink",return_value=False), patch.object(m.Path,"exists",return_value=False), patch.object(m.Path,"unlink"), patch.object(m,"cleanup_dependencies",return_value=[]), redirect_stdout(output):
+            m.uninstall()
+        for step in range(1,5):
+            self.assertIn(f"[{step}/4]",output.getvalue())
+        self.assertIn("Удаление завершено успешно",output.getvalue())
+        self.assertEqual(prompt.call_count,2)
+
+    def test_node_name_is_not_domain(self):
+        from unittest.mock import patch
+        with patch.object(m,"api") as api:
+            m.register("https://panel.example.com","token","fi.example.com","node-token","Finland")
+        payload=api.call_args.args[3]
+        self.assertEqual(payload["name"],"Finland")
+        self.assertEqual(payload["address"],"fi.example.com")
+
+    def test_certificate_missing_is_not_success(self):
+        from unittest.mock import patch
+        import io
+        from contextlib import redirect_stdout
+        output=io.StringIO()
+        with patch.object(m,"run"), patch.object(m.Path,"is_file",return_value=False), redirect_stdout(output):
+            with self.assertRaisesRegex(RuntimeError,"Сертификат или ключ не найден"):
+                m.issue_certificate("fi.example.com","test@example.com",1,3)
+        self.assertNotIn("Сертификат установлен:",output.getvalue())
+
+    def test_email_retry(self):
+        from unittest.mock import patch
+        with patch("builtins.input",side_effect=["ьmail@gmail.com","bad@","mail@gmail.com"]) as prompt:
+            self.assertEqual(m.collect_email(),"mail@gmail.com")
+        self.assertEqual(prompt.call_count,3)
+
+    def test_native_build_has_explicit_arch(self):
+        from unittest.mock import patch
+        with patch.object(m.platform,"machine",return_value="x86_64"), patch.object(m,"run") as run:
+            m.build_image()
+        self.assertIn("TARGETARCH=amd64",run.call_args.args)
+        self.assertNotIn("BUILDPLATFORM", (m.SOURCE/"Dockerfile").read_text())
+
+    def test_resume_only_bootstrap(self):
+        from unittest.mock import patch
+        import tempfile, json
+        with tempfile.TemporaryDirectory() as d, patch.object(m,"ROOT",Path(d)):
+            domains=["panel.example.com","fi.example.com","sub.example.com"]
+            for domain in domains:
+                p=Path(d)/"sites"/domain
+                p.mkdir(parents=True)
+                (p/"index.html").write_text("ok")
+            (Path(d)/"install-stage").write_text("Установка панели и ноды\n")
+            (Path(d)/"compose.json").write_text(json.dumps(m.compose_config(*domains,False)))
+            self.assertTrue(m.resumable_build(*domains,domains))
+            (Path(d)/"credentials").write_text("existing")
+            self.assertFalse(m.resumable_build(*domains,domains))
+
+    def test_prebuilt_image_skips_build(self):
+        from unittest.mock import patch
+        image="ghcr.io/example/wpo@sha256:"+"a"*64
+        with patch.dict(m.os.environ,{"WPO_RELEASE_IMAGE":image}), patch.object(m,"run") as run:
+            m.build_image()
+        self.assertEqual([c.args[:2] for c in run.call_args_list],[("docker","pull"),("docker","tag")])
+
+    def test_fast_build_uses_bundled_frontend(self):
+        from unittest.mock import patch
+        with patch.dict(m.os.environ,{"WPO_RELEASE_IMAGE":""}), patch.object(m.platform,"machine",return_value="x86_64"), patch.object(m.Path,"is_file",return_value=True), patch.object(m,"run") as run:
+            m.build_image()
+        self.assertIn(str(m.SOURCE/"Dockerfile.fast"),run.call_args.args)
+        self.assertNotIn("npm ci",(m.SOURCE/"Dockerfile.fast").read_text())

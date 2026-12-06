@@ -1,0 +1,9 @@
+.git
+**/node_modules
+build
+db
+cert
+pgdata
+x-ui/
+*.db
+*.dump
