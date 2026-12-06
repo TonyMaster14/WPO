@@ -125,7 +125,7 @@ http {
  {body}
  }}\n"""
     http += server(node, 9443, f"root /sites/{node}; index index.html; location ~ /\\. {{ deny all; }} location / {{ try_files $uri $uri/ =404; }}")
-    http += server(node, 2053, proxy("node:2053", "/panel/api/") + " location / { return 404; }")
+    http += server(node, 2053, proxy("node:2053", "/panel/api/") + f" location = / {{ return 302 https://{node}/; }} location / {{ return 404; }}")
     mappings = ""
     if panel:
         http += server(panel, 9443, f"location = /wpo-panel.css {{ root /sites/{sub}; try_files $uri =404; }}" + proxy("panel:2053").rstrip()[:-1] + """
