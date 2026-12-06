@@ -98,6 +98,13 @@ def proxy(port, path="/"):
  proxy_set_header Connection $connection_upgrade;
  }}"""
 
+def subscription_proxy():
+    return proxy("panel:2096","/sub/").rstrip()[:-1] + """
+ proxy_set_header Accept-Encoding "";
+ sub_filter_once on;
+ sub_filter '</head>' '<link rel="stylesheet" href="/wpo-sub.css?v=1"><script defer src="/wpo-sub.js?v=1"></script></head>';
+ }"""
+
 def nginx_config(panel, node, sub, tls=True):
     for domain in [x for x in (panel,node,sub) if x]:
         if sites.domain_name(domain) != domain: raise ValueError("Некорректный домен")
@@ -122,7 +129,7 @@ http {
     mappings = ""
     if panel:
         http += server(panel, 9443, proxy("panel:2053"))
-        http += server(sub, 9443, f"root /sites/{sub}; index index.html; location = / {{ try_files /index.html =404; }} location / {{ return 404; }}" + proxy("panel:2096","/assets/") + proxy("panel:2096","/sub/") + proxy("panel:2096","/json/") + proxy("panel:2096","/clash/"))
+        http += server(sub, 9443, f"root /sites/{sub}; index index.html; location = / {{ try_files /index.html =404; }} location / {{ return 404; }}" + proxy("panel:2096","/assets/") + " location = /wpo-sub.css { try_files $uri =404; } location = /wpo-sub.js { try_files $uri =404; }" + subscription_proxy() + proxy("panel:2096","/json/") + proxy("panel:2096","/clash/"))
         mappings = f"{panel} nginx:9443; {sub} nginx:9443;"
     return http + "}\n" + f"""stream {{
  resolver 127.0.0.11 valid=10s ipv6=off;
@@ -547,6 +554,49 @@ def download_app():
 def write_subscription_landing(domain):
     target=ROOT/"sites"/sites.domain_name(domain)
     target.mkdir(parents=True,exist_ok=True)
+    write(target/"wpo-sub.css", """/* WPO subscription skin: only the existing personal page */
+.subscription-page,.subscription-page.is-dark,.subscription-page.is-dark.is-ultra {
+ --bg-page:#0b1226; --bg-card:#14213d;
+ background:radial-gradient(ellipse at 20% 0%,#233c73 0%,transparent 48%),radial-gradient(ellipse at 100% 0%,#33235c 0%,transparent 45%),#0b1226;
+ --ant-color-text:#edf3ff;--ant-color-text-secondary:#b6c5e5;--ant-color-text-tertiary:#a6b8d8;--ant-color-border-secondary:#34466e;--ant-color-fill-quaternary:#192947;--ant-color-primary:#81aaff;
+}
+.subscription-page .sub-card {max-width:790px;background:#14213d;border:1px solid #34466e;border-radius:24px;box-shadow:0 24px 80px #050b1b80;color:#edf3ff}
+.subscription-page .sub-brand-mark{background:linear-gradient(135deg,#478dff,#8264ed);border-radius:15px;width:52px;height:52px}
+.subscription-page .sub-brand-title{font-size:23px;color:#edf3ff}
+.subscription-page .sub-brand-id,.subscription-page .sub-label,.subscription-page .sub-muted,.subscription-page .sub-ring-label{color:#a6b8d8}
+.subscription-page .sub-header{margin-bottom:22px}
+.subscription-page .sub-hero{padding:20px;border:1px solid #34466e;border-radius:20px;background:linear-gradient(135deg,#1d3159,#171f3c)}
+.subscription-page .sub-big-num,.subscription-page .sub-stat-value,.subscription-page .sub-ring-value,.subscription-page .sub-row-title,.subscription-page .sub-qr-title,.subscription-page .sub-app-name{color:#edf3ff}
+.subscription-page .sub-big-unit,.subscription-page .sub-row-url,.subscription-page .sub-footer{color:#a6b8d8}
+.subscription-page .sub-stat,.subscription-page .sub-row,.subscription-page .sub-qr-card{background:#192947;border-color:#34466e}
+.subscription-page .ant-tabs-tab{color:#a6b8d8}
+.subscription-page .ant-tabs-tab-active .ant-tabs-tab-btn{color:#91b4ff!important}
+.subscription-page .ant-tabs-ink-bar{background:#8177ff}
+.subscription-page .ant-progress-circle-trail{stroke:#34466e}
+.subscription-page .ant-btn,.wpo-happ-actions a{transition:transform .16s,background .16s}
+@media(hover:hover){.subscription-page .ant-btn:hover,.wpo-happ-actions a:hover{transform:translateY(-2px)}}
+.wpo-happ-card{margin:20px 0 4px;padding:18px;border:1px solid #5263a3;border-radius:18px;background:linear-gradient(115deg,#20365e,#30264f);display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.wpo-happ-mark{display:grid;place-items:center;width:44px;height:44px;border-radius:13px;background:#6459d6;color:white;font-weight:800;font-size:21px}
+.wpo-happ-info{flex:1;min-width:160px;color:#edf3ff}.wpo-happ-info strong{display:block;font-size:16px}.wpo-happ-info small{color:#b6c5e5}
+.wpo-happ-actions{display:flex;gap:8px;flex-wrap:wrap}.wpo-happ-actions a{padding:10px 14px;border-radius:10px;text-decoration:none;font-weight:600;color:#fff;background:#465ed0}.wpo-happ-actions a:last-child{background:transparent;border:1px solid #8295d0;color:#cddaff}
+@media(max-width:576px){.subscription-page .sub-hero{padding:14px;gap:14px}.wpo-happ-actions{width:100%}.wpo-happ-actions a{flex:1;text-align:center}.subscription-page .sub-card{border-radius:18px}}
+@media(prefers-reduced-motion:reduce){.subscription-page .ant-btn,.wpo-happ-actions a{transition:none}}
+""")
+    write(target/"wpo-sub.js", """(() => {
+ const data=window.__SUB_PAGE_DATA__;
+ if(!data || !data.subUrl) return;
+ let url; try {url=new URL(data.subUrl);if(url.protocol!=='https:'&&url.protocol!=='http:')return;}catch{return;}
+ const add=()=>{
+ const hero=document.querySelector('.sub-hero');
+ if(!hero || document.querySelector('.wpo-happ-card'))return;
+ const card=document.createElement('section');card.className='wpo-happ-card';
+ card.innerHTML='<span class="wpo-happ-mark" aria-hidden="true">H</span><div class="wpo-happ-info"><strong>Happ</strong><small>Подключение в одно нажатие</small></div><div class="wpo-happ-actions"><a>Открыть в Happ</a><a href="https://happ.su/" target="_blank" rel="noopener noreferrer">Скачать Happ</a></div>';
+ card.querySelector('a').href='happ://add/'+url.href;
+ hero.after(card);
+ };
+ const observer=new MutationObserver(add);observer.observe(document.body,{childList:true,subtree:true});add();
+})()
+""")
     write(target/"index.html", """<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WPO — Подписка</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(ellipse at top,#243d79,#10182e 65%);color:#edf3ff;font:16px system-ui;padding:24px}main{width:min(100%,520px);background:#192743;border:1px solid #354972;border-radius:24px;padding:36px;box-shadow:0 18px 70px #080e2080}b{font-size:32px;color:#70a4ff;letter-spacing:.08em}h1{font-size:28px;margin:32px 0 12px}p{color:#b9c8e0;line-height:1.7}aside{margin-top:28px;padding:18px;border-radius:12px;background:#111e37;border:1px solid #354972}small{color:#9cb0d1}</style><main><b>WPO</b><h1>Ваша подписка</h1><p>Откройте персональную ссылку, полученную при подключении. На странице будут доступны ваши серверы, трафик, срок действия и настройки подключения.</p><aside>Персональная ссылка необходима для защиты данных подписки.</aside><p><small>Web Panel Online</small></p></main></html>""")
 
 def repair_installation():
