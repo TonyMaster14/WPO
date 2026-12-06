@@ -22,7 +22,7 @@ base="https://raw.githubusercontent.com/TonyMaster14/WPO/main/deploy/wpo/"
 for name in ("install-wpo.py", "prepare-sites.py", "templates/catalog.json"):
     target=root/name
     target.parent.mkdir(parents=True, exist_ok=True)
-    with urllib.request.urlopen(base+name,timeout=30) as response:
+    with urllib.request.urlopen(urllib.request.Request(base+name+'?v='+str(__import__('time').time_ns()), headers={'Cache-Control':'no-cache'}),timeout=30) as response:
         data=response.read(2_000_000)
     fd,tmp=tempfile.mkstemp(dir=target.parent)
     with os.fdopen(fd,"wb") as f:
@@ -37,7 +37,7 @@ if [[ ${1:-} == update ]]; then
   shift
   f=$(mktemp)
   trap 'rm -f "$f"' EXIT
-  curl -fsSL https://raw.githubusercontent.com/TonyMaster14/WPO/main/bootstrap-wpo.sh -o "$f"
+  curl -fsSL "https://raw.githubusercontent.com/TonyMaster14/WPO/main/bootstrap-wpo.sh?v=$(date +%s)" -o "$f"
   bash "$f" --update "$@"
   exit
 fi
