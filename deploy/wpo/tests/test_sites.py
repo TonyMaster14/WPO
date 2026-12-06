@@ -58,3 +58,26 @@ class ArchiveLimitTests(unittest.TestCase):
             with patch.object(sites,"UNPACK_LIMIT",512):
                 with self.assertRaisesRegex(ValueError,"Распакованный архив"):
                     sites.prepare(["other.example.com"],dest,archive)
+
+class RemoteTemplateTests(unittest.TestCase):
+    def test_fetch_only_selected_files(self):
+        import io, json
+        from unittest.mock import patch
+        tree={"tree":[{"path":"site/index.html","type":"blob","mode":"100644","size":2},
+                      {"path":"site/style.css","type":"blob","mode":"100644","size":3},
+                      {"path":"large/index.html","type":"blob","mode":"100644","size":2},
+                      {"path":"large/video.mp4","type":"blob","mode":"100644","size":100000000}]}
+        urls=[]
+        def fetch(request,timeout):
+            url=request.full_url if hasattr(request,"full_url") else request
+            urls.append(url)
+            if "api.github.com" in url:
+                return io.BytesIO(json.dumps(tree).encode())
+            return io.BytesIO(b"ok" if url.endswith("index.html") else b"css")
+        with tempfile.TemporaryDirectory() as d, patch.object(sites.urllib.request,"urlopen",side_effect=fetch):
+            dest=Path(d)/"www"
+            sites.prepare(["one.example.com"],dest)
+            self.assertEqual((dest/"one.example.com/index.html").read_text(),"ok")
+            self.assertEqual((dest/"one.example.com/style.css").read_text(),"css")
+            self.assertEqual(len(urls),3)
+            self.assertFalse(any("large/" in url for url in urls))

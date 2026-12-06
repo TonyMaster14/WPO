@@ -10,6 +10,8 @@ import shutil
 import stat
 import tempfile
 import urllib.request
+import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 import zipfile
 from pathlib import Path, PurePosixPath
 
@@ -57,6 +59,66 @@ def candidates(root):
     return sorted(p.parent for p in root.rglob("index.html") if p.is_file()
                   and p.parent != root and not any(x.startswith(".") for x in p.relative_to(root).parts))
 
+def prepare_remote(domains, output, work):
+    """Fetch only small complete sites from the pinned collection."""
+    collection = json.loads(CATALOG.read_text())["collections"][0]
+    repo = collection["repository"].removeprefix("https://github.com/")
+    rev = collection["revision"]
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) or not re.fullmatch(r"[a-f0-9]{40}", rev):
+        raise ValueError("Некорректный каталог шаблонов")
+    url = f"https://api.github.com/repos/{repo}/git/trees/{rev}?recursive=1"
+    request = urllib.request.Request(url, headers={"User-Agent":"WPO-installer"})
+    with urllib.request.urlopen(request, timeout=20) as response:
+        payload = json.loads(response.read(16 * 1024 * 1024))
+    if payload.get("truncated"):
+        raise ValueError("Неполный каталог шаблонов")
+    files = []
+    for entry in payload["tree"]:
+        path = PurePosixPath(entry["path"])
+        if path.is_absolute() or ".." in path.parts or "\\" in entry["path"]:
+            raise ValueError("Небезопасный путь шаблона")
+        if entry.get("type") == "blob" and entry.get("mode") in ("100644", "100755"):
+            files.append((path, int(entry["size"])))
+    choices = []
+    for path, size in files:
+        if path.name != "index.html" or len(path.parts) < 2 or not size:
+            continue
+        folder = path.parent
+        group = [(p,n) for p,n in files if p.is_relative_to(folder)]
+        if len(group) <= 100 and sum(n for _,n in group) <= 8 * 1024 * 1024:
+            choices.append((folder,group))
+    if not choices:
+        raise ValueError("В коллекции нет компактных шаблонов")
+    secrets.SystemRandom().shuffle(choices)
+    staged = []
+    jobs = []
+    for i, domain in enumerate(domains):
+        folder, group = choices[i % len(choices)]
+        target = work / ("site-" + str(i))
+        target.mkdir()
+        for path, size in group:
+            dest = target.joinpath(*path.relative_to(folder).parts)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            jobs.append((path,dest,size))
+        (target / ".wpo-template.json").write_text(json.dumps({"template":str(folder),"revision":rev}))
+        staged.append((domain,target))
+    def download(job):
+        path, dest, size = job
+        url = f"https://raw.githubusercontent.com/{repo}/{rev}/" + urllib.parse.quote(str(path))
+        with urllib.request.urlopen(url, timeout=20) as response:
+            data = response.read(size + 1)
+        if len(data) != size:
+            raise ValueError("Повреждённый файл шаблона")
+        dest.write_bytes(data)
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        list(executor.map(download, jobs))
+    for domain, target in staged:
+        if not (target / "index.html").stat().st_size:
+            raise ValueError("Пустой шаблон")
+        if (output / domain).exists():
+            raise ValueError("Каталог создан параллельно: " + domain)
+        target.rename(output / domain)
+
 def prepare(domains, output, archive=None):
     domains = list(dict.fromkeys(domain_name(d) for d in domains))
     output.mkdir(parents=True, exist_ok=True)
@@ -77,20 +139,8 @@ def prepare(domains, output, archive=None):
         source = work / "source"
         source.mkdir()
         if archive is None:
-            # The exact Simple collection used by eGames; fetch on the
-            # owner's VPS rather than redistributing its assets in WPO.
-            collection = json.loads(CATALOG.read_text())["collections"][0]
-            url = collection["repository"] + "/archive/" + collection["revision"] + ".zip"
-            archive = work / "source.zip"
-            with urllib.request.urlopen(url, timeout=45) as response, archive.open("wb") as f:
-                size = 0
-                while chunk := response.read(1024 * 1024):
-                    size += len(chunk)
-                    if size > DOWNLOAD_LIMIT:
-                        raise ValueError("Архив шаблонов превышает 2 ГБ")
-                    if shutil.disk_usage(work).free < len(chunk) + RESERVE:
-                        raise ValueError("Недостаточно места для загрузки шаблонов")
-                    f.write(chunk)
+            prepare_remote(pending, output, work)
+            return
         # Read the ZIP directory and extract only the selected sites, not the whole collection.
         staged=[]
         with zipfile.ZipFile(archive) as z:
