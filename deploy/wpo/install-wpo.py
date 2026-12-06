@@ -102,7 +102,7 @@ def subscription_proxy():
     return proxy("panel:2096","/sub/").rstrip()[:-1] + """
  proxy_set_header Accept-Encoding "";
  sub_filter_once on;
- sub_filter '</head>' '<link rel="stylesheet" href="/wpo-sub.css?v=1"><script defer src="/wpo-sub.js?v=1"></script></head>';
+ sub_filter '</head>' '<link rel="stylesheet" href="/wpo-sub.css?v=2"><script defer src="/wpo-sub.js?v=1"></script></head>';
  }"""
 
 def nginx_config(panel, node, sub, tls=True):
@@ -128,7 +128,11 @@ http {
     http += server(node, 2053, proxy("node:2053", "/panel/api/") + " location / { return 404; }")
     mappings = ""
     if panel:
-        http += server(panel, 9443, proxy("panel:2053"))
+        http += server(panel, 9443, f"location = /wpo-panel.css {{ root /sites/{sub}; try_files $uri =404; }}" + proxy("panel:2053").rstrip()[:-1] + """
+ proxy_set_header Accept-Encoding "";
+ sub_filter_once on;
+ sub_filter '</head>' '<link rel="stylesheet" href="/wpo-panel.css?v=2"></head>';
+ }""")
         http += server(sub, 9443, f"root /sites/{sub}; index index.html; location = / {{ try_files /index.html =404; }} location / {{ return 404; }}" + proxy("panel:2096","/assets/") + " location = /wpo-sub.css { try_files $uri =404; } location = /wpo-sub.js { try_files $uri =404; }" + subscription_proxy() + proxy("panel:2096","/json/") + proxy("panel:2096","/clash/"))
         mappings = f"{panel} nginx:9443; {sub} nginx:9443;"
     return http + "}\n" + f"""stream {{
@@ -555,6 +559,7 @@ def download_app():
 def write_subscription_landing(domain):
     target=ROOT/"sites"/sites.domain_name(domain)
     target.mkdir(parents=True,exist_ok=True)
+    write(target/"wpo-panel.css", ".inbound-host-remarks{display:none!important}\n")
     write(target/"wpo-sub.css", """/* WPO subscription skin: only the existing personal page */
 .subscription-page,.subscription-page.is-dark,.subscription-page.is-dark.is-ultra {
  --bg-page:#0b1226; --bg-card:#14213d;
@@ -563,7 +568,7 @@ def write_subscription_landing(domain):
 }
 .subscription-page .sub-card {max-width:790px;background:#14213d;border:1px solid #34466e;border-radius:24px;box-shadow:0 24px 80px #050b1b80;color:#edf3ff}
 .subscription-page .sub-brand-mark{background:linear-gradient(135deg,#478dff,#8264ed);border-radius:15px;width:52px;height:52px}
-.subscription-page .sub-brand-title{font-size:23px;color:#edf3ff}
+.subscription-page .sub-brand-title{font-size:23px;color:#edf3ff;font-style:italic}
 .subscription-page .sub-brand-id,.subscription-page .sub-label,.subscription-page .sub-muted,.subscription-page .sub-ring-label{color:#a6b8d8}
 .subscription-page .sub-header{margin-bottom:22px}
 .subscription-page .sub-hero{padding:20px;border:1px solid #34466e;border-radius:20px;background:linear-gradient(135deg,#1d3159,#171f3c)}
@@ -646,6 +651,10 @@ def repair_installation():
 def update():
     if not (ROOT/"state.json").is_file(): raise RuntimeError("WPO не установлена")
     repair_installation()
+    print("Обновление завершено. Без загрузки образа и приложения.",flush=True)
+
+def update_app():
+    if not (ROOT/"state.json").is_file(): raise RuntimeError("WPO не установлена")
     print("Загрузка обновления приложения...",flush=True)
     binary=download_app()
     if binary is None:
@@ -758,6 +767,7 @@ def uninstall():
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--update-app",action="store_true",help="Отдельное обновление приложения")
     p.add_argument("--update",action="store_true",help="Обновить установленную WPO")
     p.add_argument("--mode",choices=["panel","node"])
     for field in ["panel","node","sub","email","manager","name"]: p.add_argument("--"+field)
@@ -767,6 +777,9 @@ def main():
     p.add_argument("--plan",action="store_true",help="Показать конфигурацию без установки")
     p.add_argument("--check",action="store_true",help="Проверить генератор, ничего не устанавливать")
     a=p.parse_args()
+    if a.update_app:
+        with install_logging(): update_app()
+        return
     if a.update:
         with install_logging(): update()
         return

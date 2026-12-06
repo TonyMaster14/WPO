@@ -207,3 +207,20 @@ class UninstallTests(unittest.TestCase):
             m.build_image()
         self.assertIn(str(m.SOURCE/"Dockerfile.fast"),run.call_args.args)
         self.assertNotIn("npm ci",(m.SOURCE/"Dockerfile.fast").read_text())
+
+class FastUpdateTests(unittest.TestCase):
+    def test_update_does_not_download_application(self):
+        from unittest.mock import patch
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            (root/"state.json").write_text("{}")
+            with patch.object(m,"ROOT",root), patch.object(m,"repair_installation") as repair, patch.object(m,"download_app") as download:
+                m.update()
+                repair.assert_called_once()
+                download.assert_not_called()
+
+    def test_panel_style_does_not_change_host_data(self):
+        config=m.nginx_config("panel.example.com","fi.example.com","sub.example.com")
+        self.assertIn('href="/wpo-panel.css?v=2"',config)
+        self.assertIn('server nginx:9443 resolve backup',config)

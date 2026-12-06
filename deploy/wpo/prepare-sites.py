@@ -85,19 +85,22 @@ def ensure_node_site(domain, output, archive=None):
     target=output/domain
     marker=target/".wpo-template.json"
     try:
-        if json.loads(marker.read_text()).get("version")==2 and complete_site(target): return
+        if json.loads(marker.read_text()).get("version")==3 and complete_site(target): return
     except (OSError, ValueError): pass
     output.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output) as tmp:
         staging=Path(tmp)
         try:
-            prepare([domain],staging,archive)
+            if target.exists() and archive is None:
+                fallback_site(staging/domain)
+            else:
+                prepare([domain],staging,archive)
             if not complete_site(staging/domain): raise ValueError("Неполный шаблон")
         except (OSError,ValueError):
             shutil.rmtree(staging/domain,ignore_errors=True)
             fallback_site(staging/domain)
             print("Использован встроенный шаблон сайта",flush=True)
-        (staging/domain/".wpo-template.json").write_text(json.dumps({"version":2,"template":"validated"}))
+        (staging/domain/".wpo-template.json").write_text(json.dumps({"version":3,"template":"validated"}))
         if target.exists(): target.rename(staging/"previous")
         try: (staging/domain).rename(target)
         except Exception:
