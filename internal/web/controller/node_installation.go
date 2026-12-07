@@ -54,7 +54,6 @@ func (a *NodeController) updateInstallation(c *gin.Context) {
  switch req.Status {
  case "dismiss":
   if !exists { jsonObj(c, nil, nil); return }
-  if old.Status != "installationFailed" { jsonObj(c, nil, errors.New("installation is not failed")); return }
   delete(installations.rows, req.Address)
   jsonObj(c, nil, nil); return
  case "installing":
