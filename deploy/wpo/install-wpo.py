@@ -56,6 +56,29 @@ def run(*args, capture=False, check=True):
         raise RuntimeError(f"Команда {Path(args[0]).name} завершилась с кодом {result.returncode}")
     return result.stdout
 
+def ensure_nginx_image():
+    image="nginx:1.28-alpine"
+    if run("docker","image","inspect","--format","{{.Id}}",image,capture=True,check=False).strip():
+        return
+    print("Загрузка Nginx из GitHub...",flush=True)
+    base="https://github.com/TonyMaster14/WPO/releases/download/wpo-nginx-1.28-alpine/"
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp=Path(tmp)
+        for name,limit in (("nginx-amd64.tar.gz",100*1024*1024),("nginx-amd64.tar.gz.sha256",1024)):
+            with urllib.request.urlopen(base+name,timeout=30) as response, (tmp/name).open("wb") as out:
+                total=0
+                while chunk:=response.read(1024*1024):
+                    total+=len(chunk)
+                    if total>limit: raise RuntimeError("Слишком большой пакет Nginx")
+                    out.write(chunk)
+        expected=(tmp/"nginx-amd64.tar.gz.sha256").read_text().split()[0]
+        with (tmp/"nginx-amd64.tar.gz").open("rb") as f:
+            if hashlib.file_digest(f,"sha256").hexdigest()!=expected:
+                raise RuntimeError("Контрольная сумма Nginx не совпадает")
+        run("docker","load","-i",str(tmp/"nginx-amd64.tar.gz"))
+        run("docker","image","inspect",image,capture=True)
+    print("Nginx готов",flush=True)
+
 def build_image():
     release_image=os.environ.get("WPO_RELEASE_IMAGE","").strip()
     if release_image:
@@ -357,7 +380,7 @@ def resumable_build(panel,node,sub,domains):
     try:
         return (not (ROOT/"state.json").exists() and not (ROOT/"credentials").exists()
             and not (ROOT/"node-local-credentials").exists()
-            and (ROOT/"install-stage").read_text().strip()=="Установка панели и ноды"
+            and (ROOT/"install-stage").read_text().strip() in ("Установка панели и ноды" if panel else "Установка ноды", "Выпуск сертификатов ACME")
             and json.loads((ROOT/"compose.json").read_text())==compose_config(panel,node,sub,False)
             and all((ROOT/"sites"/d/"index.html").is_file() for d in domains)
             and {p.name for p in (ROOT/"sites").iterdir() if p.is_dir()}==set(domains))
@@ -388,7 +411,8 @@ def install_impl(args):
     panel,node,sub,domains=collect_domains(args)
     label=node_label(args.name or input("Название ноды ["+node+"]: ").strip() or node,
         "")
-    resume=bool(panel and resumable_build(panel,node,sub,domains))
+    resume=resumable_build(panel,node,sub,domains)
+    resume_acme=resume and (ROOT/"install-stage").read_text().strip()=="Выпуск сертификатов ACME"
     preflight(domains,args.expected_ip,resume=resume)
     os.umask(0o022)  # Nginx workers must read ACME webroot and public assets.
     email=collect_email(args.email)
@@ -400,7 +424,14 @@ def install_impl(args):
         api(remote,remote_token,"server/status")
         args.installation_report=(remote,remote_token,node,label)
         report_node_installation(args,"installing")
-    if resume:
+    if resume_acme:
+        print("Продолжение установки с выпуска сертификатов.",flush=True)
+        ensure_nginx_image()
+        compose("up","-d","--pull","never")
+        for i,d in enumerate(domains,1):
+            issue_certificate(d,email,i,len(domains))
+        compose("down")
+    elif resume:
         print("Продолжение установки после ошибки сборки.",flush=True)
         for i,d in enumerate(domains,1):
             verify_certificate(d)
@@ -427,7 +458,8 @@ def install_impl(args):
         # HTTP-only ACME listener. The same webroot is retained for renewals.
         write(ROOT/"nginx.conf",nginx_config(panel,node,sub,False))
         write(ROOT/"compose.json",json.dumps(compose_config(panel,node,sub,False),indent=2))
-        compose("up","-d")
+        ensure_nginx_image()
+        compose("up","-d","--pull","never")
         for i,d in enumerate(domains,1):
             issue_certificate(d,email,i,len(domains))
         print(f"Все сертификаты установлены: {len(domains)}/{len(domains)}.",flush=True)
