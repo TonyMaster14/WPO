@@ -138,7 +138,10 @@ http {
         http += server(panel, 9443, f"location = /wpo-panel.css {{ root /sites/{sub}; try_files $uri =404; add_header Cache-Control no-store; }}" + " location = /wpo-panel.js { root /sites/"+sub+"; try_files $uri =404; add_header Cache-Control no-store; }" + proxy("panel:2053").rstrip()[:-1] + """
  proxy_set_header Accept-Encoding "";
  sub_filter_once on;
- sub_filter '</head>' '<link rel="stylesheet" href="/wpo-panel.css?v=9"><script defer src="/wpo-panel.js?v=9"></script></head>';
+ proxy_hide_header Cache-Control;
+ proxy_hide_header Expires;
+ add_header Cache-Control "no-store, no-cache, must-revalidate" always;
+ sub_filter '</head>' '<link rel="stylesheet" href="/wpo-panel.css?v=10"><script defer src="/wpo-panel.js?v=10"></script></head>';
  }""")
         http += server(sub, 9443, f"root /sites/{sub}; index index.html; location = / {{ try_files /index.html =404; }} location / {{ return 404; }}" + proxy("panel:2096","/assets/") + " location = /wpo-sub.css { try_files $uri =404; } location = /wpo-sub.js { try_files $uri =404; }" + subscription_proxy() + subscription_title_proxy("panel:2096","/json/") + subscription_title_proxy("panel:2096","/clash/"))
         mappings = f"{panel} nginx:9443; {sub} nginx:9443;"
@@ -602,16 +605,18 @@ def repair_installation():
             compose("exec","-T","nginx","nginx","-s","reload")
             raise
     if state.get("panel"):
+        compose("exec","-T","nginx","nginx","-t",capture=True)
+        compose("exec","-T","nginx","nginx","-s","reload",capture=True)
         try:
             time.sleep(1)
             with urllib.request.urlopen("https://"+state["panel"]+"/",timeout=8) as response:
                 html=response.read(2_000_000)
-            with urllib.request.urlopen("https://"+state["panel"]+"/wpo-panel.js?v=9",timeout=8) as response:
+            with urllib.request.urlopen("https://"+state["panel"]+"/wpo-panel.js?v=10",timeout=8) as response:
                 js=response.read(100_000)
-            if b'/wpo-panel.js?v=9' not in html or b'wpo-node-address' not in js or b'wpo-expiry-presets' not in js:
+            if b'/wpo-panel.js?v=10' not in html or js != (ROOT/'sites'/state['sub']/'wpo-panel.js').read_bytes() or b'openCalendar' not in js:
                 raise RuntimeError("файлы интерфейса не доставлены браузеру")
         except (OSError,RuntimeError) as error:
-            print("Проверка интерфейса: "+str(error),flush=True)
+            raise RuntimeError("Проверка интерфейса: "+str(error)) from error
     try:
         index=ROOT/"sites"/node/"index.html"
         with urllib.request.urlopen("https://"+node+"/",timeout=12) as response:
