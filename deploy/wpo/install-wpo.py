@@ -364,11 +364,23 @@ def resumable_build(panel,node,sub,domains):
     except (OSError,ValueError):
         return False
 
+def report_node_installation(args, status):
+    info=getattr(args,"installation_report",None)
+    if not info: return
+    base,token,node,label=info
+    try:
+        api(base,token,"nodes/installation",{"name":label,"address":node,"status":status})
+    except Exception:
+        # Status reporting must not prevent installation on older panels.
+        if status=="installing":
+            print("Панель пока не поддерживает отображение этапов установки.",flush=True)
+
 def install(args):
     with install_logging():
         try:
             install_impl(args)
-        except Exception:
+        except (Exception, KeyboardInterrupt):
+            report_node_installation(args,"installationFailed")
             print("Журнал установки: "+str(INSTALL_LOG),flush=True)
             raise
 
@@ -386,6 +398,8 @@ def install_impl(args):
         remote_token=input("Ключ подключения из раздела Ноды → Добавить ноду: ").strip()
         if not remote_token: raise RuntimeError("Токен обязателен")
         api(remote,remote_token,"server/status")
+        args.installation_report=(remote,remote_token,node,label)
+        report_node_installation(args,"installing")
     if resume:
         print("Продолжение установки после ошибки сборки.",flush=True)
         for i,d in enumerate(domains,1):
@@ -468,6 +482,7 @@ def install_impl(args):
         compose("restart","panel")
         wait_api(remote,remote_token)
     stage("Регистрация и проверка ноды")
+    report_node_installation(args,"registering")
     # Rotate the bootstrap admin token into least-privilege node-sync.
     node_token=get_token("node","node-sync")
     registered=register(remote,remote_token,node,node_token,label)
@@ -508,7 +523,9 @@ def install_impl(args):
     if panel:
         write(ROOT/"credentials",f"https://{panel}\nadmin\n{password}\n",0o600)
         print(f"\nАдрес панели: https://{panel}\nЛогин: admin\nПароль: {password}")
-    else: print("Нода установлена и зарегистрирована")
+    else:
+        report_node_installation(args,"complete")
+        print("Нода установлена и зарегистрирована")
 
 def backup():
     if not (ROOT/"state.json").is_file(): raise RuntimeError("WPO не установлена")

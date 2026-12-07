@@ -13,6 +13,7 @@ export const NodeRecordSchema = z
     hasApiToken: z.boolean().optional(),
     enable: z.boolean().optional(),
     status: z.string().optional(),
+    installationPending: z.boolean().optional(),
     latencyMs: z.number().optional(),
     cpuPct: z.number().optional(),
     memPct: z.number().optional(),

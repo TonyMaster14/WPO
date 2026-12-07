@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
   Button,
@@ -44,6 +45,32 @@ export default function NodesPage() {
   }, [messageApi]);
 
   const { nodes, loading, fetched, fetchError, refetch, totals } = useNodesQuery();
+  const installationQuery = useQuery({
+    queryKey: ['node-installations'],
+    queryFn: async () => {
+      const msg = await HttpUtil.get<NodeRecord[]>('/panel/api/nodes/installation', undefined, { silent: true });
+      return msg?.success && Array.isArray(msg.obj) ? msg.obj : [];
+    },
+    refetchInterval: 3000,
+  });
+  const installing = installationQuery.data;
+  const displayNodes = useMemo(() => {
+    const pending = installing ?? [];
+    const addresses = new Set(nodes.map(n => n.address?.toLowerCase()));
+    return [
+      ...nodes.map(n => {
+        const stage = pending.find(p => p.address === n.address?.toLowerCase());
+        return stage ? { ...n, status: stage.status, installationPending: true } : n;
+      }),
+      ...pending.filter(p => !addresses.has(p.address)).map(p => ({
+        ...p, scheme: 'https', port: 2053, enable: false, installationPending: true,
+      })),
+    ];
+  }, [nodes, installing]);
+  useEffect(() => {
+    if (installing !== undefined) void refetch();
+  }, [installing, refetch]);
+
   const {
     create,
     update,
@@ -200,14 +227,14 @@ export default function NodesPage() {
                         <Col xs={12} sm={12} md={6}>
                           <Statistic
                             title={t('pages.nodes.totalNodes')}
-                            value={String(totals.total)}
+                            value={String(displayNodes.length)}
                             prefix={<CloudServerOutlined aria-hidden />}
                           />
                         </Col>
                         <Col xs={12} sm={12} md={6}>
                           <Statistic
                             title={t('pages.nodes.onlineNodes')}
-                            value={String(totals.online)}
+                            value={String(displayNodes.filter(n => n.enable && n.status === "online").length)}
                             prefix={
                               <CheckCircleOutlined
                                 aria-hidden
@@ -219,7 +246,7 @@ export default function NodesPage() {
                         <Col xs={12} sm={12} md={6}>
                           <Statistic
                             title={t('pages.nodes.offlineNodes')}
-                            value={String(totals.offline)}
+                            value={String(displayNodes.filter(n => n.enable && n.status === "offline").length)}
                             prefix={
                               <CloseCircleOutlined
                                 aria-hidden
@@ -241,7 +268,7 @@ export default function NodesPage() {
 
                   <Col span={24}>
                     <NodeList
-                      nodes={nodes}
+                      nodes={displayNodes}
                       loading={loading}
                       isMobile={isMobile}
                       onAdd={onAdd}

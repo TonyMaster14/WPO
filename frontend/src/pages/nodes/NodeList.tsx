@@ -90,7 +90,11 @@ function statusIssue(record: Pick<NodeRecord, 'status' | 'xrayState' | 'xrayErro
   return { tip, iconColor };
 }
 
+const installationLabels: Record<string, string> = {
+  installing: 'Установка', registering: 'Регистрация', installationFailed: 'Ошибка установки',
+};
 function StatusDot({ status, xrayState }: HealthProps) {
+  if (status && installationLabels[status]) return <span className={`installation-dot ${status}`} />;
   if (status === 'online') {
     return hasXrayProblem(status, xrayState) ? (
       <span className="xray-error-dot" />
@@ -103,6 +107,7 @@ function StatusDot({ status, xrayState }: HealthProps) {
 
 function StatusLabel({ status, xrayState }: HealthProps) {
   const { t } = useTranslation();
+  if (status && installationLabels[status]) return <span className={`installation-label ${status}`}>{installationLabels[status]}</span>;
   if (status === 'online') {
     const xs = (xrayState || '').toLowerCase().trim();
     if (xs === 'error' || xs === 'stop') {
@@ -238,7 +243,7 @@ export default function NodeList({
         align: 'center',
         width: 190,
         render: (_value, record) =>
-          record.transitive ? (
+          record.installationPending ? <span>—</span> : record.transitive ? (
             <Tooltip
               title={t('pages.nodes.subNodeTip', {
                 parent: record.parentGuid ? nameByGuid.get(record.parentGuid) || '-' : '-',
@@ -290,7 +295,7 @@ export default function NodeList({
         align: 'center',
         width: 80,
         render: (_value, record) =>
-          record.transitive ? (
+          record.installationPending || record.transitive ? (
             <span style={{ opacity: 0.4 }}>—</span>
           ) : (
             <Switch
@@ -364,6 +369,7 @@ export default function NodeList({
         title: t('pages.nodes.status'),
         dataIndex: 'status',
         align: 'center',
+        width: 170,
         render: (_value, record) => {
           const { tip, iconColor } = statusIssue(record);
           return (
@@ -385,14 +391,14 @@ export default function NodeList({
         align: 'center',
         width: 90,
         render: (_value, record) =>
-          formatPct(record.cpuPct, !record.unavailableMetrics?.includes('cpu')),
+          record.installationPending ? "—" : formatPct(record.cpuPct, !record.unavailableMetrics?.includes('cpu')),
       },
       {
         title: t('pages.nodes.mem'),
         dataIndex: 'memPct',
         align: 'center',
         width: 90,
-        render: (_value, record) => formatPct(record.memPct),
+        render: (_value, record) => record.installationPending ? "—" : formatPct(record.memPct),
       },
       {
         title: t('pages.nodes.xrayVersion'),
@@ -411,13 +417,13 @@ export default function NodeList({
         dataIndex: 'uptimeSecs',
         align: 'center',
         render: (_value, record) =>
-          formatUptime(record.uptimeSecs, !record.unavailableMetrics?.includes('uptime')),
+          record.installationPending ? "—" : formatUptime(record.uptimeSecs, !record.unavailableMetrics?.includes('uptime')),
       },
       {
         title: t('clients'),
         align: 'center',
         width: 180,
-        render: (_value, record) => (
+        render: (_value, record) => record.installationPending ? "—" : (
           <Space size={2}>
             <Tag className="client-count-tag" style={{ margin: 0, padding: '0 2px' }}>
               <TeamOutlined aria-hidden /> {record.clientCount || 0}
@@ -515,7 +521,7 @@ export default function NodeList({
         }}
         expandable={{
           expandedRowRender: (record) => <NodeHistoryPanel node={record} />,
-          rowExpandable: (record) => !record.transitive,
+          rowExpandable: (record) => !record.transitive && !record.installationPending,
         }}
       />
     ),
@@ -543,7 +549,16 @@ export default function NodeList({
               </div>
             ) : (
               dataSource.map((record) =>
-                record.transitive ? (
+                record.installationPending ? (
+                  <div key={record.key} className="node-card">
+                    <div className="card-head">
+                      <StatusDot status={record.status} />
+                      <span className="node-name">{record.name}</span>
+                      <StatusLabel status={record.status} />
+                    </div>
+                    <div className="installation-address">{record.address}</div>
+                  </div>
+                ) : record.transitive ? (
                   <div
                     key={String(record.key)}
                     className="node-card"
