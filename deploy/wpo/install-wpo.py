@@ -383,7 +383,7 @@ def install_impl(args):
     remote=None; remote_token=None
     if not panel:
         remote="https://"+sites.domain_name(args.manager or input("Домен панели: "))
-        remote_token=getpass.getpass("Ключ подключения из раздела Ноды → Добавить ноду: ")
+        remote_token=input("Ключ подключения из раздела Ноды → Добавить ноду: ").strip()
         if not remote_token: raise RuntimeError("Токен обязателен")
         api(remote,remote_token,"server/status")
     if resume:
