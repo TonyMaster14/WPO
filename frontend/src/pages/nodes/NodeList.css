@@ -148,7 +148,7 @@
 .installation-label.registering, .installation-dot.registering { --installation-color: #38bdf8; }
 .installation-label.installationFailed, .installation-dot.installationFailed { --installation-color: #ef4444; }
 .installation-label { color: var(--installation-color); white-space: nowrap; font-weight: 500; }
-.installation-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: 0 0 8px; background: var(--installation-color); animation: wpo-installation-pulse 1.6s ease-in-out infinite; }
+.installation-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex: 0 0 7px; margin-inline-end: 5px; vertical-align: middle; background: var(--installation-color); animation: wpo-installation-pulse 1.6s ease-in-out infinite; }
 .installation-dot.installationFailed { animation: none; }
 .installation-address { padding: 0 12px 10px; opacity: .72; overflow-wrap: anywhere; }
 @keyframes wpo-installation-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
