@@ -7,6 +7,10 @@ import hashlib
 import tempfile
 import platform
 from contextlib import contextmanager
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from threading import Thread
 import getpass
 import ipaddress
 import socket
@@ -367,6 +371,25 @@ def issue_certificate(domain, email, index, total):
     verify_certificate(domain)
     print("Сертификат установлен",flush=True)
 
+def prepare_node_components(node,email):
+    # Serve only the ACME webroot while the two images download. No Nginx
+    # download or container startup is required before certificate issuance.
+    handler=partial(SimpleHTTPRequestHandler,directory=str(ROOT/"acme"))
+    with ThreadingHTTPServer(("0.0.0.0",80),handler) as listener:
+        worker=Thread(target=listener.serve_forever,daemon=True)
+        worker.start()
+        try:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                nginx=pool.submit(ensure_nginx_image)
+                runtime=pool.submit(build_image)
+                issue_certificate(node,email,1,1)
+                nginx.result()
+                runtime.result()
+        finally:
+            listener.shutdown()
+            worker.join()
+
+
 def verify_certificate(domain):
     certdir=Path("/etc/letsencrypt/live")/domain
     cert=certdir/"fullchain.pem"
@@ -424,7 +447,12 @@ def install_impl(args):
         api(remote,remote_token,"server/status")
         args.installation_report=(remote,remote_token,node,label)
         report_node_installation(args,"installing")
-    if resume_acme:
+    components_ready=False
+    if resume_acme and not panel:
+        print("Продолжение установки ноды.",flush=True)
+        prepare_node_components(node,email)
+        components_ready=True
+    elif resume_acme:
         print("Продолжение установки с выпуска сертификатов.",flush=True)
         ensure_nginx_image()
         compose("up","-d","--pull","never")
@@ -444,7 +472,7 @@ def install_impl(args):
         present=installed_packages()
         if not all(package_present(p,present) for p in required):
             run("apt-get","update")
-            run("apt-get","install","-y",*required)
+            run("apt-get","install","-y",*(("--no-install-recommends",) if not panel else ()),*required)
         run("systemctl","enable","--now","docker")
         ROOT.mkdir(mode=0o700)
         stage("Установка шаблона сайта")
@@ -458,15 +486,19 @@ def install_impl(args):
         # HTTP-only ACME listener. The same webroot is retained for renewals.
         write(ROOT/"nginx.conf",nginx_config(panel,node,sub,False))
         write(ROOT/"compose.json",json.dumps(compose_config(panel,node,sub,False),indent=2))
-        ensure_nginx_image()
-        compose("up","-d","--pull","never")
-        for i,d in enumerate(domains,1):
-            issue_certificate(d,email,i,len(domains))
-        print(f"Все сертификаты установлены: {len(domains)}/{len(domains)}.",flush=True)
-        compose("down")
+        if not panel:
+            prepare_node_components(node,email)
+            components_ready=True
+        else:
+            ensure_nginx_image()
+            compose("up","-d","--pull","never")
+            for i,d in enumerate(domains,1):
+                issue_certificate(d,email,i,len(domains))
+            print(f"Все сертификаты установлены: {len(domains)}/{len(domains)}.",flush=True)
+            compose("down")
     stage("Установка панели и ноды" if panel else "Установка ноды")
     print("Загрузка и запуск компонентов..." if os.environ.get("WPO_RELEASE_IMAGE") else "Сборка и запуск компонентов...",flush=True)
-    build_image()
+    if not components_ready: build_image()
     write(ROOT/"nginx.conf",nginx_config(panel,node,sub))
     write(ROOT/"compose.json",json.dumps(compose_config(panel,node,sub),indent=2))
     compose("up","-d","node",*(["panel"] if panel else []))
@@ -489,7 +521,7 @@ def install_impl(args):
                 "-port","2053","-webBasePath","/",capture=True)
         compose("restart",name)
     stage("Создание подключений")
-    time.sleep(3)
+    if panel: time.sleep(3)
     node_token=get_token("node","admin")
     nodebase="http://127.0.0.1:12053"
     wait_api(nodebase,node_token)
@@ -498,7 +530,7 @@ def install_impl(args):
     api(nodebase,node_token,"setting/update",node_settings)
     compose("restart","node")
     wait_api(nodebase,node_token)
-    compose("run","--rm","--no-deps","nginx","nginx","-t")
+    if panel: compose("run","--rm","--no-deps","nginx","nginx","-t")
     compose("up","-d","nginx")
     profiles(nodebase,node_token,node,label)
     compose("exec","-T","nginx","nginx","-t")
