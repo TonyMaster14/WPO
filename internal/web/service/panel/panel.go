@@ -126,24 +126,10 @@ func (s *PanelService) RestartPanel(delay time.Duration) error {
 	return nil
 }
 
-// GetUpdateInfo checks GitHub for the latest 3x-ui release. When the dev channel
-// is enabled on a dev build it compares commits against the rolling dev release;
-// otherwise it compares versions against the latest stable tag.
+// GetUpdateInfo reports the installed WPO version; updates are managed externally.
 func (s *PanelService) GetUpdateInfo() (*PanelUpdateInfo, error) {
-	if devChannelActive() {
-		return getDevUpdateInfo()
-	}
-	latest, err := fetchLatestPanelVersion()
-	if err != nil {
-		return nil, err
-	}
 	current := config.GetBaseVersion()
-	return &PanelUpdateInfo{
-		Channel:         "stable",
-		CurrentVersion:  current,
-		LatestVersion:   latest,
-		UpdateAvailable: isNewerVersion(latest, current),
-	}, nil
+	return &PanelUpdateInfo{Channel: "stable", CurrentVersion: current, LatestVersion: current, UpdateAvailable: false}, nil
 }
 
 // devChannelActive reports whether self-update should track the rolling dev
@@ -182,14 +168,14 @@ func getDevUpdateInfo() (*PanelUpdateInfo, error) {
 // setting. Returns the run ID to pass to GetUpdateStatus so the caller can
 // tell this run's result apart from a stale one.
 func (s *PanelService) StartUpdate() (int64, error) {
-	return s.startUpdate(devChannelActive())
+	return 0, fmt.Errorf("WPO updates are managed via sudo wpo update")
 }
 
 // StartUpdateChannel runs the updater against an explicitly chosen channel,
 // overriding the local dev-channel setting. Used by the master node updater so
 // a node can be moved to the dev channel from the central panel.
 func (s *PanelService) StartUpdateChannel(dev bool) (int64, error) {
-	return s.startUpdate(dev)
+	return 0, fmt.Errorf("WPO updates are managed via sudo wpo update")
 }
 
 // GetUpdateStatus reports the outcome of the most recently launched panel

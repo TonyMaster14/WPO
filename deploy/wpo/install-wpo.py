@@ -641,6 +641,7 @@ def repair_installation():
 def update():
     if not (ROOT/"state.json").is_file(): raise RuntimeError("WPO не установлена")
     repair_installation()
+    update_app()
     print("Обновление завершено.",flush=True)
 
 def update_app():

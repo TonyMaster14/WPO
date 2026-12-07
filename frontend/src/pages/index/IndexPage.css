@@ -485,3 +485,5 @@
 .index-page .ip-hidden {
   filter: blur(6px);
 }
+
+.ov-wpo-version { color: #48c879; font-weight: 600; white-space: nowrap; }

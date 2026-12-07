@@ -373,3 +373,9 @@ body.dark .ant-drawer-body .drawer-menu .ant-menu-item-group-list {
 /* WPO navigation treatment */
 .dark .sider-nav .ant-menu-item-selected { border-inline-start: 3px solid #408bfa; border-radius: 8px; }
 .sider-brand .brand-text { font-weight: 750; letter-spacing: -0.03em; }
+
+/* WPO navigation controls */
+.brand-actions { gap: 4px; }
+.brand-actions .sidebar-pin, .brand-actions .sidebar-theme-cycle, .drawer-header-actions .sidebar-theme-cycle { width: 32px; height: 32px; border-radius: 8px; }
+.sidebar-pin .anticon, .sidebar-theme-cycle .anticon { font-size: 19px; }
+.sider-nav .ant-menu-item .anticon, .sider-nav .ant-menu-submenu-title .anticon, .drawer-menu .ant-menu-item .anticon, .sider-utility .ant-menu-item .anticon { font-size: 18px; }
