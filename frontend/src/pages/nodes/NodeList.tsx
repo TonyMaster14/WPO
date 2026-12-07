@@ -243,7 +243,15 @@ export default function NodeList({
         align: 'center',
         width: 190,
         render: (_value, record) =>
-          record.installationPending ? <span>—</span> : record.transitive ? (
+          record.installationPending ? (
+            record.status === 'installationFailed' ? (
+              <Tooltip title={t('delete')}>
+                <Button type="text" size="small" danger style={{ fontSize: 16 }}
+                  icon={<DeleteOutlined aria-hidden />} aria-label={t('delete')}
+                  onClick={() => onDelete(record)} />
+              </Tooltip>
+            ) : <span>—</span>
+          ) : record.transitive ? (
             <Tooltip
               title={t('pages.nodes.subNodeTip', {
                 parent: record.parentGuid ? nameByGuid.get(record.parentGuid) || '-' : '-',
@@ -552,9 +560,15 @@ export default function NodeList({
                 record.installationPending ? (
                   <div key={record.key} className="node-card">
                     <div className="card-head">
-                      <StatusDot status={record.status} />
                       <span className="node-name">{record.name}</span>
-                      <StatusLabel status={record.status} />
+                      <Space size={4}>
+                        <StatusDot status={record.status} />
+                        <StatusLabel status={record.status} />
+                      </Space>
+                      {record.status === 'installationFailed' && (
+                        <Button type="text" size="small" danger icon={<DeleteOutlined aria-hidden />}
+                          aria-label={t('delete')} onClick={() => onDelete(record)} />
+                      )}
                     </div>
                     <div className="installation-address">{record.address}</div>
                   </div>

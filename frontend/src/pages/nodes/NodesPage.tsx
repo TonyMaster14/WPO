@@ -152,17 +152,27 @@ export default function NodesPage() {
     (node: NodeRecord) => {
       modal.confirm({
         title: t('pages.nodes.deleteConfirmTitle', { name: node.name }),
-        content: t('pages.nodes.deleteConfirmContent'),
+        content: node.installationPending ? 'Удалить запись о неудачной установке?' : t('pages.nodes.deleteConfirmContent'),
         okText: t('delete'),
         okType: 'danger',
         cancelText: t('cancel'),
         onOk: async () => {
+          if (node.installationPending) {
+            if (node.status !== 'installationFailed') return;
+            const msg = await HttpUtil.post('/panel/api/nodes/installation', {
+              address: node.address, name: node.name, status: 'dismiss',
+            });
+            if (!msg?.success) throw new Error(msg?.msg || 'Не удалось удалить запись');
+            await installationQuery.refetch();
+            messageApi.success(t('pages.nodes.toasts.deleted'));
+            return;
+          }
           const msg = await remove(node.id);
           if (msg?.success) messageApi.success(t('pages.nodes.toasts.deleted'));
         },
       });
     },
-    [modal, t, remove, messageApi],
+    [modal, t, remove, messageApi, installationQuery.refetch],
   );
 
   const onProbe = useCallback(

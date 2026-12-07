@@ -52,6 +52,11 @@ func (a *NodeController) updateInstallation(c *gin.Context) {
  defer installations.Unlock()
  old, exists := installations.rows[req.Address]
  switch req.Status {
+ case "dismiss":
+  if !exists { jsonObj(c, nil, nil); return }
+  if old.Status != "installationFailed" { jsonObj(c, nil, errors.New("installation is not failed")); return }
+  delete(installations.rows, req.Address)
+  jsonObj(c, nil, nil); return
  case "installing":
   if !exists && len(installations.rows) >= 128 {
    jsonObj(c, nil, errors.New("too many pending installations")); return
