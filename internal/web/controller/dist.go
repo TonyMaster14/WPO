@@ -90,7 +90,7 @@ func pwaHeadInjection(basePath, pageName string) []byte {
 	}
 
 	basePath = normalizeWebBasePath(basePath)
-	return []byte(`<link rel="manifest" href="` + htmlpkg.EscapeString(basePath+"manifest.webmanifest") + `"><script data-cfasync="false" defer src="` + htmlpkg.EscapeString(basePath+"pwa-register.js") + `"></script>`)
+	return []byte(`<link rel="icon" type="image/svg+xml" href="` + htmlpkg.EscapeString(basePath+"icons/wpo.svg") + `"><link rel="manifest" href="` + htmlpkg.EscapeString(basePath+"manifest.webmanifest") + `"><script data-cfasync="false" defer src="` + htmlpkg.EscapeString(basePath+"pwa-register.js") + `"></script>`)
 }
 
 func serveDistPage(c *gin.Context, name string) {

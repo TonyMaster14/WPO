@@ -379,3 +379,7 @@ body.dark .ant-drawer-body .drawer-menu .ant-menu-item-group-list {
 .brand-actions .sidebar-pin, .brand-actions .sidebar-theme-cycle, .drawer-header-actions .sidebar-theme-cycle { width: 32px; height: 32px; border-radius: 8px; }
 .sidebar-pin .anticon, .sidebar-theme-cycle .anticon { font-size: 19px; }
 .sider-nav .ant-menu-item .anticon, .sider-nav .ant-menu-submenu-title .anticon, .drawer-menu .ant-menu-item .anticon, .sider-utility .ant-menu-item .anticon { font-size: 18px; }
+
+.brand-block { gap: 8px; }
+.wpo-brand-icon { width: 28px; height: 28px; flex: none; }
+.ant-layout-sider-collapsed .brand-text { display: none; }

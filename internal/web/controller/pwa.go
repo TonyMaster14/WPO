@@ -13,6 +13,7 @@ type pwaAsset struct {
 }
 
 var pwaAssets = map[string]pwaAsset{
+	"icons/wpo.svg": {path: "dist/icons/wpo.svg", contentType: "image/svg+xml"},
 	"manifest.webmanifest": {path: "dist/manifest.webmanifest", contentType: "application/manifest+json; charset=utf-8"},
 	"pwa-register.js":      {path: "dist/pwa-register.js", contentType: "application/javascript; charset=utf-8"},
 	"service-worker.js":    {path: "dist/service-worker.js", contentType: "application/javascript; charset=utf-8"},
