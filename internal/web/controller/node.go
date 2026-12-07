@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"github.com/mhsanaei/3x-ui/v3/internal/web/cascade"
 	"context"
 	"errors"
 	"fmt"
@@ -28,6 +29,8 @@ func NewNodeController(g *gin.RouterGroup) *NodeController {
 
 func (a *NodeController) initRouter(g *gin.RouterGroup) {
 	g.GET("/list", a.list)
+	g.POST("/cascade", a.configureCascade)
+	g.POST("/cascade/:role", a.configureCascadeNode)
 	g.GET("/get/:id", a.get)
 	g.GET("/webCert/:id", a.webCert)
 
@@ -366,4 +369,20 @@ func (a *NodeController) history(c *gin.Context) {
 		return
 	}
 	jsonObj(c, a.nodeService.AggregateNodeMetric(id, metric, bucket, 60), nil)
+}
+
+func (a *NodeController) configureCascade(c *gin.Context) {
+ var req service.CascadeRequest
+ if err:=c.ShouldBindJSON(&req);err!=nil{jsonMsg(c,"Invalid cascade request",err);return}
+ if err:=a.nodeService.ConfigureCascade(c.Request.Context(),req);err!=nil{jsonMsg(c,"Cascade not applied",err);return}
+ jsonObj(c,gin.H{"applied":true},nil)
+}
+
+func (a *NodeController) configureCascadeNode(c *gin.Context) {
+ var spec cascade.Spec
+ if err:=c.ShouldBindJSON(&spec);err!=nil{jsonMsg(c,"Invalid cascade request",err);return}
+ secret,err:=service.ConfigureCascadeNode(c.Param("role"),spec)
+ if err!=nil{jsonMsg(c,"Cascade not applied",err);return}
+ if c.Param("role")!="relay"{secret=""}
+ jsonObj(c,gin.H{"secret":secret},nil)
 }

@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"github.com/mhsanaei/3x-ui/v3/internal/web/cascade"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -1019,4 +1020,13 @@ func (r *Remote) FetchClientIpsByGuid(ctx context.Context) (map[string]map[strin
 		}
 	}
 	return out, nil
+}
+
+// ConfigureCascade sends a managed cascade fragment over the verified node API.
+func (r *Remote) ConfigureCascade(ctx context.Context, role string, spec cascade.Spec) (string,error) {
+ env,err:=r.do(ctx,http.MethodPost,"panel/api/nodes/cascade/"+role,spec)
+ if err!=nil{return "",err}
+ var result struct{Secret string `json:"secret"`}
+ if err=json.Unmarshal(env.Obj,&result);err!=nil{return "",err}
+ return result.Secret,nil
 }
