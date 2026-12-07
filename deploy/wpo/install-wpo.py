@@ -98,8 +98,14 @@ def proxy(port, path="/"):
  proxy_set_header Connection $connection_upgrade;
  }}"""
 
+def subscription_title_proxy(port, path):
+    return proxy(port,path).rstrip()[:-1] + """
+ proxy_hide_header Profile-Title;
+ add_header Profile-Title $wpo_profile_title;
+ }"""
+
 def subscription_proxy():
-    return proxy("panel:2096","/sub/").rstrip()[:-1] + """
+    return subscription_title_proxy("panel:2096","/sub/").rstrip()[:-1] + """
  proxy_set_header Accept-Encoding "";
  sub_filter_once on;
  sub_filter '</head>' '<link rel="stylesheet" href="/wpo-sub.css?v=2"><script defer src="/wpo-sub.js?v=1"></script></head>';
@@ -112,6 +118,8 @@ def nginx_config(panel, node, sub, tls=True, node_site_direct=False):
 http {
  include /etc/nginx/mime.types;
  map $http_upgrade $connection_upgrade { default upgrade; '' close; }
+ map $upstream_http_subscription_userinfo $wpo_default_title { "" ""; default "base64:V1BPIFZQTg=="; }
+ map $upstream_http_profile_title $wpo_profile_title { "" $wpo_default_title; default $upstream_http_profile_title; }
  server { listen 80; server_name _; location ^~ /.well-known/acme-challenge/ { root /acme; } location / { return 301 https://$host$request_uri; } }
 """
     if not tls:
@@ -131,9 +139,9 @@ http {
         http += server(panel, 9443, f"location = /wpo-panel.css {{ root /sites/{sub}; try_files $uri =404; add_header Cache-Control no-store; }}" + " location = /wpo-panel.js { root /sites/"+sub+"; try_files $uri =404; add_header Cache-Control no-store; }" + proxy("panel:2053").rstrip()[:-1] + """
  proxy_set_header Accept-Encoding "";
  sub_filter_once on;
- sub_filter '</head>' '<link rel="stylesheet" href="/wpo-panel.css?v=3"><script defer src="/wpo-panel.js?v=2"></script></head>';
+ sub_filter '</head>' '<link rel="stylesheet" href="/wpo-panel.css?v=4"><script defer src="/wpo-panel.js?v=3"></script></head>';
  }""")
-        http += server(sub, 9443, f"root /sites/{sub}; index index.html; location = / {{ try_files /index.html =404; }} location / {{ return 404; }}" + proxy("panel:2096","/assets/") + " location = /wpo-sub.css { try_files $uri =404; } location = /wpo-sub.js { try_files $uri =404; }" + subscription_proxy() + proxy("panel:2096","/json/") + proxy("panel:2096","/clash/"))
+        http += server(sub, 9443, f"root /sites/{sub}; index index.html; location = / {{ try_files /index.html =404; }} location / {{ return 404; }}" + proxy("panel:2096","/assets/") + " location = /wpo-sub.css { try_files $uri =404; } location = /wpo-sub.js { try_files $uri =404; }" + subscription_proxy() + subscription_title_proxy("panel:2096","/json/") + subscription_title_proxy("panel:2096","/clash/"))
         mappings = f"{panel} nginx:9443; {sub} nginx:9443;"
     if node_site_direct: mappings += f" {node} nginx:9443;"
     return http + "}\n" + f"""stream {{
@@ -577,6 +585,7 @@ def write_subscription_landing(domain):
  const observer=new MutationObserver(refresh);
  observer.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['href','class']});
  refresh();
+ setInterval(refresh,1000);
 })()
 """)
     write(target/"wpo-panel.css", ".inbound-host-remarks{display:none!important}\na.address-hidden:not(.egress-ip),a.wpo-node-address{filter:none!important}\n.address-header .ip-toggle-icon,.card-stats .ip-toggle-icon{display:none!important}\n")
@@ -655,6 +664,18 @@ def repair_installation():
             compose("exec","-T","nginx","nginx","-s","reload")
             raise
     if state.get("sub"): print("Страница подписки обновлена",flush=True)
+    if state.get("panel"):
+        try:
+            time.sleep(1)
+            with urllib.request.urlopen("https://"+state["panel"]+"/",timeout=8) as response:
+                html=response.read(2_000_000)
+            with urllib.request.urlopen("https://"+state["panel"]+"/wpo-panel.js?v=3",timeout=8) as response:
+                js=response.read(100_000)
+            if b'/wpo-panel.js?v=3' not in html or b'wpo-node-address' not in js:
+                raise RuntimeError("файлы интерфейса не доставлены браузеру")
+            print("Файлы интерфейса доступны",flush=True)
+        except (OSError,RuntimeError) as error:
+            print("Проверка интерфейса: "+str(error),flush=True)
     try:
         index=ROOT/"sites"/node/"index.html"
         with urllib.request.urlopen("https://"+node+"/",timeout=12) as response:
