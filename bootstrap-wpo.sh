@@ -44,4 +44,8 @@ fi
 exec python3 /usr/local/lib/wpo-installer/install-wpo.py "$@"
 WPO
 chmod 0755 /usr/local/bin/wpo
+# A piped bootstrap consumes stdin; restore the terminal for menu and prompts.
+if [[ ! -t 0 && -t 2 ]] && ( : </dev/tty ) 2>/dev/null; then
+  exec python3 "$install_dir/install-wpo.py" "$@" </dev/tty
+fi
 exec python3 "$install_dir/install-wpo.py" "$@"
