@@ -309,8 +309,8 @@ class PublicSubscriptionSiteTests(unittest.TestCase):
             with patch.object(m,"ROOT",root):
                 m.write_public_subscription_page("sub.example.com")
             page=(target/"index.html").read_text()
-            self.assertIn("<title>Fieldnotes — Everyday outdoors</title>",page)
-            self.assertIn('lang="en"',page)
+            self.assertIn("<title>Лесные заметки — Ближе к природе</title>",page)
+            self.assertIn('lang="ru"',page)
             self.assertIn("<details>",page)
             self.assertNotIn("Web Panel Online",page)
             self.assertNotIn("Персональная подписка",page)
