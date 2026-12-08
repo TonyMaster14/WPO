@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router';
+import { Navigate, useSearchParams } from 'react-router';
 import {
   Button,
   ConfigProvider,
@@ -8,7 +8,6 @@ import {
   Modal,
   Result,
   Spin,
-  Tabs,
   message,
 } from 'antd';
 import { HddOutlined, PoweroffOutlined, StopOutlined } from '@ant-design/icons';
@@ -22,12 +21,10 @@ import { setMessageInstance } from '@/utils/messageBus';
 import type { BulkAddHostValues } from '@/schemas/api/host';
 import HostList, { sortHosts } from './HostList';
 import HostFormModal from './HostFormModal';
-import CascadePage from '@/pages/cascade/CascadePage';
 
 export default function HostsPage() {
   const { t } = useTranslation();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = searchParams.get('tab') === 'cascade' ? 'cascade' : 'hosts';
+  const [searchParams] = useSearchParams();
   const { isDark, isUltra, antdThemeConfig } = useTheme();
   const [modal, modalContextHolder] = Modal.useModal();
   const [messageApi, messageContextHolder] = message.useMessage();
@@ -171,6 +168,8 @@ export default function HostsPage() {
     return classes.join(' ');
   }, [isDark, isUltra]);
 
+  if (searchParams.get('tab') === 'cascade') return <Navigate to="/cascade" replace />;
+
   return (
     <ConfigProvider theme={antdThemeConfig}>
       {messageContextHolder}
@@ -179,15 +178,6 @@ export default function HostsPage() {
         <AppSidebar />
         <Layout className="content-shell">
           <Layout.Content id="content-layout" className="content-area">
-            <Tabs className="hosts-inner-tabs" activeKey={activeTab} onChange={(key) => {
-              setSearchParams((previous) => {
-                const next = new URLSearchParams(previous);
-                if (key === 'cascade') next.set('tab', 'cascade');
-                else next.delete('tab');
-                return next;
-              });
-            }} items={[{ key: 'hosts', label: t('menu.hosts') }, { key: 'cascade', label: 'Каскад' }]} />
-            {activeTab === 'cascade' ? <CascadePage /> : (
             <Spin spinning={!fetched} delay={200} size="large">
               {!fetched ? (
                 <div className="loading-spacer" />
@@ -236,7 +226,6 @@ export default function HostsPage() {
                 </div>
               )}
             </Spin>
-            )}
           </Layout.Content>
         </Layout>
 
