@@ -35,7 +35,7 @@ export default function IncySettingsContent({
   const { t } = useTranslation();
 
   return (
-    <>
+    <div className="wpo-field-grid">
       <SettingListItem
         paddings="small"
         title={t('pages.settings.subIncyAppAutoDetect')}
@@ -487,6 +487,6 @@ export default function IncySettingsContent({
           },
         ]}
       />
-    </>
+    </div>
   );
 }
