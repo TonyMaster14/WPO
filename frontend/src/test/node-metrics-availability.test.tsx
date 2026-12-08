@@ -36,7 +36,6 @@ describe('node metric availability', () => {
         />,
       );
       expect(screen.queryByText('0.0%')).toBeNull();
-      expect(screen.queryByRole('progressbar', { name: 'CPU' })).toBeNull();
       expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2);
     },
   );
@@ -66,15 +65,14 @@ describe('node metric availability', () => {
       />,
     );
     expect(screen.getByText('0.0%')).not.toBeNull();
-    const uptime = screen.getByText('Uptime').closest('.node-metric')! as HTMLElement;
+    const uptime = screen.getAllByText('Uptime').map((el) => el.closest('.node-metric')).find(Boolean)! as HTMLElement;
     expect(within(uptime).getByText('-')).not.toBeNull();
     expect(screen.queryByRole('table')).toBeNull();
-    const cpu = screen.getByRole('progressbar', { name: 'CPU' });
-    const memory = screen.getByRole('progressbar', { name: 'Memory' });
-    expect(cpu.getAttribute('aria-valuenow')).toBe('0');
-    expect(cpu.querySelector('.node-ring-fill')).toBeNull();
-    expect(memory.getAttribute('aria-valuenow')).toBe('44.4');
-    expect(memory.querySelector('.node-ring-fill')?.getAttribute('stroke-dasharray')).toBe('44.4 100');
-    expect(screen.getAllByRole('progressbar')).toHaveLength(2);
+    const cpu = screen.getByText('0.0%').closest('.node-metric');
+    const memory = screen.getByText('44.4%').closest('.node-metric');
+    expect(cpu?.getAttribute('data-metric')).toBe('cpu');
+    expect(memory?.getAttribute('data-metric')).toBe('mem');
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(document.querySelector('.node-column-header')).not.toBeNull();
   });
 });
