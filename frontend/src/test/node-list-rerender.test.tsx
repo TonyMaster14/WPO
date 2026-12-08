@@ -30,3 +30,22 @@ describe('NodeList compact cards', () => {
     expect(within(online.closest('.node-client-metric')! as HTMLElement).getByText('0')).not.toBeNull();
   });
 });
+
+describe('NodeList IP visibility', () => {
+  it('hides only IP addresses and restores them without hiding domains', () => {
+    const noop = () => {};
+    renderWithProviders(<NodeList
+      nodes={[{ id: 1, name: 'edge', address: 'edge.example.com', scheme: 'https', port: 443 }]}
+      ipAddresses={{ 'edge.example.com': '192.0.2.10' }}
+      onAdd={noop} onMtls={noop} onEdit={noop} onDelete={noop}
+      onProbe={noop} onToggleEnable={noop}
+    />);
+    const toggle = screen.getByRole('button', { name: 'Toggle visibility of the IP' });
+    expect(screen.getByText('192.0.2.10')).not.toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.queryByText('192.0.2.10')).toBeNull();
+    expect(screen.getByRole('link', { name: 'edge.example.com' })).not.toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.getByText('192.0.2.10')).not.toBeNull();
+  });
+});
