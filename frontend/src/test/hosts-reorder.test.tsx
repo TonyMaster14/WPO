@@ -72,8 +72,11 @@ describe('Hosts page reordering', () => {
     const { container } = await openHosts();
     expect(container.querySelectorAll('.host-row')).toHaveLength(3);
     expect(container.querySelector('table')).toBeNull();
-    expect(screen.getByText('a.example.com')).toBeTruthy();
-    expect(screen.getByText('b.example.com')).toBeTruthy();
+    const domain = screen.getByRole('link', { name: 'a.example.com' });
+    expect(domain.getAttribute('href')).toBe('https://a.example.com/');
+    expect(domain.getAttribute('target')).toBe('_blank');
+    expect(domain.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(screen.getByRole('link', { name: 'b.example.com' }).getAttribute('href')).toBe('https://b.example.com/');
     const row = container.querySelector('[data-row-key="a"]');
     expect(row?.querySelector('.host-remark')?.nextElementSibling?.classList.contains('host-address')).toBe(true);
     expect(row?.lastElementChild?.classList.contains('host-protocols')).toBe(true);
@@ -100,7 +103,19 @@ describe('Hosts page reordering', () => {
       expect(rowA?.querySelector('.host-address')?.getAttribute('title')).toBe('override.example.com, other.example.com');
       expect(rowB?.querySelector('.host-address')?.textContent).toBe('fin.example.com');
       expect(rowB?.querySelector('.host-protocol-chip')?.textContent).toBe('VLESS Reality');
+      expect(screen.getByRole('link', { name: 'override.example.com' }).getAttribute('href')).toBe('https://override.example.com/');
+      expect(screen.getByRole('link', { name: 'fin.example.com' }).getAttribute('href')).toBe('https://fin.example.com/');
     });
+    fireEvent.click(screen.getByRole('button', { name: 'other.example.com' }));
+    expect((await screen.findByRole('link', { name: 'other.example.com' })).getAttribute('href')).toBe('https://other.example.com/');
+  });
+
+  it('keeps unsupported host address values as non-clickable text', async () => {
+    const hosts = [{ ...initial[0], hosts: ['javascript:alert(1)'] }];
+    vi.spyOn(HttpUtil, 'get').mockImplementation(async (url) => new Msg(true, '', url.includes('/hosts/list') ? hosts : []));
+    await openHosts();
+    expect(screen.getByText('javascript:alert(1)').tagName).toBe('SPAN');
+    expect(screen.queryByRole('link', { name: 'javascript:alert(1)' })).toBeNull();
   });
 
   it('persists one cross-inbound reorder on drop and reloads the saved order', async () => {

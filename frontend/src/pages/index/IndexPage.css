@@ -642,7 +642,20 @@
 
 /* Preserve the resource headings and other icon sizes. */
 .ov-cpu-chip { width: 21px; height: 21px; }
-/* Align the existing logout row with the overview's bottom content margin. */
+/* Match the logout row's actual bottom edge to the system strip's inset.
+   Use one explicit gap; do not rely on the Ant Design item's bottom margin. */
 @media (min-width: 1101px) {
-  .index-page .sider-utility { padding-bottom: 19px; border-top: 0; }
+  .index-page { --ov-bottom-gap: 24px; }
+  .index-page .content-area { padding-bottom: var(--ov-bottom-gap); }
+  .index-page .ant-sidebar > .ant-layout-sider {
+    height: 100vh;
+    height: 100dvh;
+  }
+  .index-page .ant-sidebar > .ant-layout-sider .sider-utility {
+    padding: 4px 0 var(--ov-bottom-gap);
+    border-top: 0;
+  }
+  .index-page .ant-sidebar > .ant-layout-sider .sider-utility > .ant-menu-item {
+    margin-bottom: 0;
+  }
 }

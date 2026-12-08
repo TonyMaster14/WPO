@@ -64,6 +64,32 @@ export function sortHosts(hosts: HostRecord[]): HostRecord[] {
   });
 }
 
+// Host addresses are public website destinations, not node management URLs.
+// Keep unsupported values as text; never turn arbitrary schemes into links.
+function hostWebsiteUrl(address: string): string | undefined {
+  if (!address || /[\s\\]/.test(address)) return undefined;
+  const candidate = /^https?:\/\//i.test(address) ? address : 'https://' + address;
+  try {
+    const url = new URL(candidate);
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
+        !url.hostname.includes('.') || /^\d{1,3}(\.\d{1,3}){3}$/.test(url.hostname) ||
+        !/^[a-z0-9.-]+$/i.test(url.hostname)) return undefined;
+    if (!/^https?:\/\//i.test(address) && (url.pathname !== '/' || url.search || url.hash)) return undefined;
+    return url.href;
+  } catch {
+    return undefined;
+  }
+}
+
+function HostAddress({ address }: { address: string }) {
+  const href = hostWebsiteUrl(address);
+  return href ? (
+    <a className="host-address-text" href={href} target="_blank" rel="noopener noreferrer" title={address}>{address}</a>
+  ) : (
+    <span className="host-address-text" title={address}>{address}</span>
+  );
+}
+
 function hostDropDestination(keys: string[], { from, to, after }: PointerRowDrop<string>) {
   const source = keys.indexOf(from);
   const slot = keys.indexOf(to) + (after ? 1 : 0);
@@ -217,8 +243,16 @@ export default function HostList(props: HostListProps) {
                   <span className="host-remark-text">{displayName}</span>
                 </span>
                 <span className="host-address" title={addressText || undefined}>
-                  {addresses.length ? <span className="host-address-text">{addresses[0]}</span> : <span className="host-muted">—</span>}
-                  {addresses.length > 1 && <Tooltip title={addressText}><span className="host-address-more">+{addresses.length - 1}</span></Tooltip>}
+                  {addresses.length ? <HostAddress address={addresses[0]} /> : <span className="host-muted">—</span>}
+                  {addresses.length > 1 && (
+                    <Popover trigger="click" placement="bottom" content={
+                      <div className="host-extra-addresses">
+                        {addresses.slice(1).map((address) => <HostAddress key={address} address={address} />)}
+                      </div>
+                    }>
+                      <button type="button" className="host-address-more" aria-label={addresses.slice(1).join(', ')}>+{addresses.length - 1}</button>
+                    </Popover>
+                  )}
                 </span>
                 <div className="host-protocols">
                   {ids.length ? inboundChip(ids[0]) : <span className="host-muted">—</span>}
