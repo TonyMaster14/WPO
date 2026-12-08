@@ -81,7 +81,7 @@
   width: 100%;
   max-width: 100%;
 }
-.wpo-settings-content .setting-list-item:has(.setting-list-control > textarea),
+.wpo-settings-content .setting-list-item:has(.setting-list-control textarea),
 .wpo-settings-content .setting-list-item:has(.setting-list-control .cm-editor),
 .wpo-settings-content .setting-list-item:not(:has(.setting-list-title)) {
   grid-column: 1 / -1;
@@ -166,3 +166,22 @@
 @media (prefers-reduced-motion: reduce) {
   .wpo-settings-content .setting-list-item { transition: none; }
 }
+
+.wpo-settings-content .setting-list-item:only-child { grid-column: 1 / -1; }
+.wpo-settings-content .wpo-notification-card {
+  min-width: 0;
+  background: var(--wpo-settings-surface);
+  border-color: var(--wpo-settings-border);
+  border-radius: 12px;
+}
+.wpo-settings-content .wpo-notification-card .ant-card-head-title { white-space: normal; }
+.wpo-settings-content .wpo-notification-card .ant-card-head-title .anticon { color: var(--wpo-settings-accent); }
+.wpo-settings-content .wpo-notification-event {
+  border: 1px solid var(--wpo-settings-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--wpo-settings-field);
+}
+.wpo-settings-content .wpo-notification-event .ant-space { flex-wrap: wrap; }
+.wpo-settings-content .wpo-notification-event .ant-checkbox-wrapper { color: var(--wpo-settings-text); }
+.wpo-settings-content .wpo-notification-event .ant-typography-secondary { color: var(--wpo-settings-muted); }
