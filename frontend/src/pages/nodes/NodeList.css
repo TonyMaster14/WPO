@@ -44,15 +44,15 @@
 .node-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
 .node-scroll { overflow-x: auto; padding-bottom: 4px; }
 .node-cards {
-  --node-columns: 160px 66px minmax(112px, 1fr) minmax(184px, 1.6fr) minmax(88px, .75fr) 54px 65px 90px 70px 72px 65px 90px;
-  min-width: 1235px; display: flex; flex-direction: column; gap: 8px;
+  --node-columns: 160px 66px minmax(112px, 1fr) minmax(184px, 1.6fr) minmax(128px, .8fr) minmax(88px, .75fr) 54px 65px 90px 70px 72px 65px 90px;
+  min-width: 1395px; display: flex; flex-direction: column; gap: 8px;
 }
 .node-column-header, .node-row {
   display: grid; grid-template-columns: var(--node-columns); align-items: center;
   gap: 7px; padding: 8px 10px; text-align: center;
 }
 .node-column-header { min-height: 38px; font-size: 12px; font-weight: 600; color: var(--ant-color-text-secondary); border: 1px solid var(--ant-color-border-secondary); border-radius: 12px; background: var(--ant-color-fill-quaternary); line-height: 1.2; }
-.node-column-header > :nth-child(3), .node-column-header > :nth-child(4) { text-align: start; }
+.node-column-header > :nth-child(3) { text-align: start; }
 .node-card { min-width: 0; background: var(--ant-color-bg-container); border: 1px solid var(--ant-color-border-secondary); border-radius: 12px; }
 .node-card:hover { border-color: var(--ant-color-border); }
 .node-row { min-height: 50px; font-size: 12px; }
@@ -63,10 +63,10 @@
 .node-flag { flex: 0 0 auto; font-size: 20px; line-height: 1; }
 .node-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .node-remark { color: var(--ant-color-text-secondary); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.node-address { text-align: start; min-width: 0; overflow: hidden; }
+.node-address { text-align: center; min-width: 0; overflow: hidden; }
 .node-domain { display: block; color: var(--ant-color-link); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.address-hidden { filter: blur(5px); transition: filter .2s ease; }
-.address-visible { filter: none; }
+.node-ip { text-align: center; font-variant-numeric: tabular-nums; color: var(--ant-color-text-secondary); min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.node-ip > span { display: block; overflow: hidden; text-overflow: ellipsis; }
 .node-health, .node-actions { display: flex; align-items: center; justify-content: center; gap: 4px; flex-wrap: wrap; }
 .node-actions { gap: 7px; flex-wrap: nowrap; }
 .node-actions .ant-btn { min-width: 30px; width: 30px; height: 30px; padding: 0; }
