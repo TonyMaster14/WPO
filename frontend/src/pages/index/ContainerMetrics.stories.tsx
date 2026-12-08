@@ -31,7 +31,7 @@ function ContainerMetricsPreview({ unavailable = false }: { unavailable?: boolea
           isMobile={false}
         />
       </div>
-      <SystemStrip status={status} showIp={false} onToggleIp={() => undefined} />
+      <SystemStrip status={status} />
     </div>
   );
 }
