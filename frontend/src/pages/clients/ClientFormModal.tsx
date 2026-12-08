@@ -32,6 +32,7 @@ import { Controller, FormProvider, useForm, useWatch, useFieldArray } from 'reac
 
 import { HttpUtil, IntlUtil, RandomUtil, Wireguard } from '@/utils';
 import { formatInboundLabel } from '@/lib/inbounds/label';
+import { groupInboundOptions, groupedInboundValues, expandInboundValues } from '@/lib/inbounds/grouped-options';
 import { generateMtprotoSecret } from '@/lib/xray/inbound-defaults';
 import { normalizeClientIps, type ClientIpInfo } from '@/lib/clients/ip-log';
 import { resolveExternalLinkExpiry } from '@/lib/clients/external-link';
@@ -578,6 +579,13 @@ export default function ClientFormModal({
           value: ib.id,
           title: formatInboundLabel(ib.tag, ib.remark),
         })),
+    [inbounds, inboundIds],
+  );
+
+  const inboundGroups = useMemo(
+    () => groupInboundOptions((inbounds || [])
+      .filter((ib) => MULTI_CLIENT_PROTOCOLS.has(ib.protocol || ''))
+      .filter((ib) => ib.enable || (inboundIds || []).includes(ib.id))),
     [inbounds, inboundIds],
   );
 
@@ -1226,9 +1234,9 @@ export default function ClientFormModal({
                         <Select
                           id={`${uid}-inbounds`}
                           mode="multiple"
-                          value={inboundIds}
-                          onChange={handleInboundChange}
-                          options={inboundOptions}
+                          value={groupedInboundValues(inboundGroups, inboundIds)}
+                          onChange={(next: number[]) => handleInboundChange(expandInboundValues(inboundGroups, next, inboundIds))}
+                          options={inboundGroups}
                           placeholder={t('pages.clients.selectInbound')}
                           maxTagCount="responsive"
                           placement="topLeft"

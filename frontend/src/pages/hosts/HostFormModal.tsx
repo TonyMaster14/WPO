@@ -27,6 +27,7 @@ import { Controller, FormProvider, useForm, useWatch } from 'react-hook-form';
 import type { HostRecord } from '@/api/queries/useHostsQuery';
 import { BulkAddHostSchema, type BulkAddHostValues } from '@/schemas/api/host';
 import type { InboundOption } from '@/schemas/client';
+import { groupInboundOptions, groupedInboundValues, expandInboundValues } from '@/lib/inbounds/grouped-options';
 import { ALPN_OPTION, UTLS_FINGERPRINT } from '@/schemas/primitives';
 import { CipherSuitesSelect } from '@/components/form';
 import DynamicEchHelper from '@/components/form/DynamicEchHelper';
@@ -148,14 +149,7 @@ export default function HostFormModal({
 
   const { nodes } = useNodesQuery();
 
-  const inboundSelectOptions = useMemo(
-    () =>
-      inboundOptions.map((ib) => ({
-        value: ib.id,
-        label: ib.remark || ib.tag || `#${ib.id}`,
-      })),
-    [inboundOptions],
-  );
+  const inboundSelectOptions = useMemo(() => groupInboundOptions(inboundOptions), [inboundOptions]);
 
   const nodeSelectOptions = useMemo(
     () =>
@@ -303,6 +297,10 @@ export default function HostFormModal({
                     </FormField>
                     <FormField
                       name="inboundIds"
+                      transform={{
+                        input: (value) => groupedInboundValues(inboundSelectOptions, (value as number[]) || []),
+                        output: (value) => expandInboundValues(inboundSelectOptions, (value as number[]) || [], methods.getValues('inboundIds')),
+                      }}
                       label={t('pages.hosts.fields.inbound')}
                       rules={{ validate: rhfZodValidate(BulkAddHostSchema.shape.inboundIds) }}
                     >

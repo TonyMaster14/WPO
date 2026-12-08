@@ -954,6 +954,11 @@ func (a *SUBController) ApplyCommonHeaders(
 	profileRoutingRules string,
 	profileHideSettings bool,
 ) {
+	// Keep actual expiration enforcement unchanged. Happ's traffic bar uses
+	// the advertised expire field; suppress long-term dates only for Happ.
+	if c.Request != nil && IsHappClient(c.GetHeader("User-Agent")) {
+		header = happDisplayUserinfo(header, time.Now())
+	}
 	c.Writer.Header().Set("Subscription-Userinfo", header)
 	c.Writer.Header().Set("Profile-Update-Interval", updateInterval)
 
