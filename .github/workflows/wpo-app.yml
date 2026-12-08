@@ -30,6 +30,18 @@ jobs:
           go-version-file: go.mod
       - name: Cascade tests
         run: go test ./internal/web/cascade
+      - name: RU-FIN JSON subscription tests
+        run: go test ./internal/sub -run 'Test(SubJson_RUFINServiceSpecificRouting|SubJson_BakedRouting|ParseJsonRoutingSpec)'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: RU-FIN frontend tests
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test -- src/test/happ-presets.test.ts src/test/happ-settings-presets.test.tsx
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:

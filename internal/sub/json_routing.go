@@ -16,6 +16,7 @@ import (
 // jsonRoutingSpec is the canonical form of the generic Happ/INCY routing
 // payload (inline JSON, happ:// or incy:// deeplink, or remote URL).
 type jsonRoutingSpec struct {
+	TDMIPv4          bool // RU-FIN's explicit TDM direct rule requires a dedicated IPv4 outbound.
 	DomainStrategy    string
 	RemoteDNSDomain   string
 	RemoteDNSIP       string
@@ -32,7 +33,7 @@ type jsonRoutingSpec struct {
 }
 
 func (s jsonRoutingSpec) empty() bool {
-	return s.DomainStrategy == "" && s.RemoteDNSDomain == "" && s.RemoteDNSIP == "" &&
+	return !s.TDMIPv4 && s.DomainStrategy == "" && s.RemoteDNSDomain == "" && s.RemoteDNSIP == "" &&
 		s.DomesticDNSDomain == "" && s.DomesticDNSIP == "" && len(s.DnsHosts) == 0 &&
 		len(s.RouteOrder) == 0 && len(s.DirectSites) == 0 && len(s.DirectIp) == 0 &&
 		len(s.ProxySites) == 0 && len(s.ProxyIp) == 0 && len(s.BlockSites) == 0 && len(s.BlockIp) == 0
@@ -41,7 +42,7 @@ func (s jsonRoutingSpec) empty() bool {
 // equal reports whether two specs carry the same routing payload, so a
 // rebuilt template only replaces the memoised one when the profile changed.
 func (s jsonRoutingSpec) equal(other jsonRoutingSpec) bool {
-	return s.DomainStrategy == other.DomainStrategy &&
+	return s.TDMIPv4 == other.TDMIPv4 && s.DomainStrategy == other.DomainStrategy &&
 		s.RemoteDNSDomain == other.RemoteDNSDomain && s.RemoteDNSIP == other.RemoteDNSIP &&
 		s.DomesticDNSDomain == other.DomesticDNSDomain && s.DomesticDNSIP == other.DomesticDNSIP &&
 		maps.Equal(s.DnsHosts, other.DnsHosts) && slices.Equal(s.RouteOrder, other.RouteOrder) &&
@@ -185,6 +186,9 @@ func buildJsonRoutingSpec(object map[string]any) (jsonRoutingSpec, error) {
 	if spec.DirectSites, err = routingList(object, "DirectSites"); err != nil {
 		return spec, err
 	}
+	// Only the explicitly selected RU-FIN profile enables this service-specific
+	// behavior; an ordinary custom profile remains untouched.
+	spec.TDMIPv4 = object["Name"] == "RU-FIN" && slices.Contains(spec.DirectSites, "domain:tdm.mos.ru")
 	if spec.DirectIp, err = routingList(object, "DirectIp"); err != nil {
 		return spec, err
 	}
@@ -300,6 +304,14 @@ func applyJsonRouting(configJson map[string]any, spec jsonRoutingSpec) {
 		"queryStrategy": "UseIP",
 		"servers":       []any{},
 	}
+	if spec.TDMIPv4 {
+		dns["servers"] = append(dns["servers"].([]any), map[string]any{
+			"address": "77.88.8.8", "domains": []string{"domain:tdm.mos.ru"},
+			"skipFallback": true, "queryStrategy": "UseIPv4",
+		}, map[string]any{
+			"address": "77.88.8.8", "domains": []string{"domain:avito.ru", "domain:gosuslugi.ru", "domain:mos.ru"},
+		})
+	}
 	if len(spec.DirectSites) > 0 {
 		dns["servers"] = append(dns["servers"].([]any), map[string]any{
 			"address": domestic,
@@ -310,6 +322,9 @@ func applyJsonRouting(configJson map[string]any, spec jsonRoutingSpec) {
 		"address":      remote,
 		"skipFallback": false,
 	})
+	if spec.TDMIPv4 {
+		dns["servers"] = append(dns["servers"].([]any), "https://1.0.0.1/dns-query")
+	}
 	if len(spec.DnsHosts) > 0 {
 		dns["hosts"] = spec.DnsHosts
 	}
@@ -335,6 +350,10 @@ func applyJsonRouting(configJson map[string]any, spec jsonRoutingSpec) {
 	}
 	rules := make([]any, 0, len(routeOrderGroups(spec.RouteOrder))*2+1)
 	for _, group := range routeOrderGroups(spec.RouteOrder) {
+		if group == "direct" && spec.TDMIPv4 {
+			// domain: matches the parent and all of its subdomains.
+			rules = append(rules, map[string]any{"type": "field", "domain": []string{"domain:tdm.mos.ru"}, "outboundTag": "tdm-direct"})
+		}
 		for _, rule := range groups[group] {
 			var key string
 			if _, ok := rule["domain"]; ok {

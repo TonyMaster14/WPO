@@ -445,3 +445,55 @@ func TestSubJson_BadRoutingProfileWarnsOncePerRequest(t *testing.T) {
 		t.Fatalf("one request emitting %d documents logged %d warnings, want at most 1", len(docs), got)
 	}
 }
+
+func TestSubJson_RUFINServiceSpecificRouting(t *testing.T) {
+	seedSubDB(t)
+	tcp := seedSubInbound(t, "s1", "tcpin", 4818, 1, `{"network":"tcp","security":"tls","tlsSettings":{"serverName":"base.sni"}}`)
+	seedSubBalancer(t, &model.SubBalancer{
+		Remark: "auto", Strategy: "leastLoad", InboundIds: []int{tcp.Id}, SortOrder: 1, Enabled: true,
+	})
+	const profile = `{"Name":"RU-FIN","DomainStrategy":"IPOnDemand","DirectSites":["domain:tdm.mos.ru","domain:mos.ru","domain:avito.ru","domain:gosuslugi.ru","domain:ru","geosite:category-ru"],"DirectIp":["geoip:ru","geoip:private"],"RouteOrder":"block-direct-proxy","RemoteDNSDomain":"https://cloudflare-dns.com/dns-query"}`
+	js := NewSubJsonService("", "", "", profile, NewSubService(""))
+	out, _, err := js.GetJson("s1", "req.example.com", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	docs := parseSubJsonDocs(t, out)
+	if len(docs) != 2 {
+		t.Fatalf("want inbound and balancer, got %d", len(docs))
+	}
+	for _, doc := range docs {
+		dns := doc["dns"].(map[string]any)
+		servers := dns["servers"].([]any)
+		tdm := servers[0].(map[string]any)
+		if tdm["address"] != "77.88.8.8" || tdm["queryStrategy"] != "UseIPv4" || tdm["skipFallback"] != true {
+			t.Fatalf("TDM DNS = %v", tdm)
+		}
+		if servers[1].(map[string]any)["address"] != "77.88.8.8" {
+			t.Fatal("missing special Russian DNS")
+		}
+		rules := ruleSignatures(t, doc)
+		if rules[0] != "domain->tdm-direct" || rules[1] != "domain->direct" {
+			t.Fatalf("TDM rule must precede general direct rule: %v", rules)
+		}
+		last := rules[len(rules)-1]
+		if last != "network->proxy" && last != "network->balancer:balancer" {
+			t.Fatalf("foreign traffic must remain proxied: %v", rules)
+		}
+		found := false
+		for _, raw := range doc["outbounds"].([]any) {
+			ob := raw.(map[string]any)
+			if ob["tag"] == "tdm-direct" {
+				found = ob["protocol"] == "freedom" && ob["streamSettings"].(map[string]any)["sockopt"].(map[string]any)["domainStrategy"] == "UseIPv4"
+			}
+		}
+		if !found {
+			t.Fatal("missing TDM IPv4 outbound")
+		}
+	}
+	other := NewSubJsonService("", "", "", strings.Replace(profile, "RU-FIN", "Custom", 1), NewSubService(""))
+	out, _, err = other.GetJson("s1", "req.example.com", true)
+	if err != nil || strings.Contains(out, "tdm-direct") {
+		t.Fatalf("custom routing profile must not receive RU-FIN-specific outbound: %v", err)
+	}
+}

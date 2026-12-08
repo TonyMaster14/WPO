@@ -266,7 +266,7 @@ func (s *SubJsonService) GetJson(subId string, host string, alwaysReturnArray bo
 			newOutbounds = append(newOutbounds, s.defaultOutbounds...)
 			newConfigJson := make(map[string]any)
 			maps.Copy(newConfigJson, s.bakedTemplate())
-			newConfigJson["outbounds"] = newOutbounds
+			newConfigJson["outbounds"] = appendRoutingOutbounds(newConfigJson, newOutbounds)
 			newConfigJson["remarks"] = remark
 			newConfig, _ := json.MarshalIndent(newConfigJson, "", "  ")
 			configArray = append(configArray, newConfig)
@@ -611,7 +611,7 @@ func (s *SubJsonService) buildBalancerConfig(balancer *model.SubBalancer, entrie
 
 	newConfigJson := make(map[string]any, len(template)+2)
 	maps.Copy(newConfigJson, template)
-	newConfigJson["outbounds"] = outbounds
+	newConfigJson["outbounds"] = appendRoutingOutbounds(newConfigJson, outbounds)
 	newConfigJson["remarks"] = balancer.Remark
 	newConfigJson["routing"] = routing
 	// leastPing/leastLoad require a burst observatory (Xray refuses to start
@@ -749,7 +749,7 @@ func (s *SubJsonService) getConfig(subReq *SubService, inbound *model.Inbound, c
 		maps.Copy(newConfigJson, s.bakedTemplate())
 
 		transport, _ := newStream["network"].(string)
-		newConfigJson["outbounds"] = newOutbounds
+		newConfigJson["outbounds"] = appendRoutingOutbounds(newConfigJson, newOutbounds)
 		newConfigJson["remarks"] = subReq.endpointRemark(inbound, client.Email, extPrxy, transport)
 
 		newConfig, _ := json.MarshalIndent(newConfigJson, "", "  ")
@@ -757,6 +757,20 @@ func (s *SubJsonService) getConfig(subReq *SubService, inbound *model.Inbound, c
 	}
 
 	return newJsonArray
+}
+
+// Use the same baked template as the document's routing, including for
+// balancers and external links. Never mutate the shared default outbounds.
+func appendRoutingOutbounds(config map[string]any, outbounds []json_util.RawMessage) []json_util.RawMessage {
+	routing, _ := config["routing"].(map[string]any)
+	rules, _ := routing["rules"].([]any)
+	for _, item := range rules {
+		rule, _ := item.(map[string]any)
+		if rule["outboundTag"] == "tdm-direct" {
+			return append(outbounds, json_util.RawMessage(`{"tag":"tdm-direct","protocol":"freedom","streamSettings":{"sockopt":{"domainStrategy":"UseIPv4"}}}`))
+		}
+	}
+	return outbounds
 }
 
 func (s *SubJsonService) streamData(stream string, clientKey string) map[string]any {

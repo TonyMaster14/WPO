@@ -133,6 +133,25 @@ describe('Happ routing preset controls', () => {
     expect(routingProfile()).toMatchObject({ Name: profileName, BlockSites: [] });
   });
 
+  it('applies RU-FIN to Happ and Xray JSON subscriptions and enables routing', () => {
+    const updateSetting = renderSettings();
+    choosePreset('RU-FIN (Russia Direct)');
+    expect(updateSetting).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Apply preset' }));
+    expect(updateSetting).toHaveBeenCalledExactlyOnceWith({
+      subRoutingRules: routingRules(),
+      subJsonRoutingRules: routingRules(),
+      subEnableRouting: true,
+    });
+    expect(routingProfile()).toMatchObject({
+      Name: 'RU-FIN',
+      GlobalProxy: 'true',
+      DirectIp: ['geoip:ru', 'geoip:private'],
+      ProxySites: [],
+      ProxyIp: [],
+    });
+  });
+
   it('keeps LAN bypass separate from Full Proxy when switching presets', () => {
     renderSettings();
     choosePreset('Global Bypass Local Network');
@@ -186,6 +205,7 @@ describe('Happ routing preset controls', () => {
 
     expect(openPresets().map((option) => option.textContent)).toEqual([
       'Iran Bypass',
+      'RU-FIN (Russia Direct)',
       'China Direct (Bypass-CN)',
       'Full Proxy',
       'Global Bypass Local Network',
