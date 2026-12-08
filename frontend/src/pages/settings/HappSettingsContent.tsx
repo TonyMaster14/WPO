@@ -53,7 +53,7 @@ export default function HappSettingsContent({
   };
 
   return (
-    <>
+    <div className="wpo-field-grid">
       {messageContextHolder}
       <SettingListItem
         paddings="small"
@@ -565,6 +565,6 @@ export default function HappSettingsContent({
           onGenerate={handleBuildDeeplink}
         />
       ) : null}
-    </>
+    </div>
   );
 }
