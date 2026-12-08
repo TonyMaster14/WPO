@@ -165,9 +165,171 @@ def ensure_node_site(domain, output, archive=None, language=None, *, replace=Fal
                 (staging/"previous").rename(target)
             raise
 
+def localized_remote_choices(collections, language):
+    """Build a bounded candidate pool from every pinned collection."""
+    choices = []
+    for collection in collections:
+        dynamic = collection.get("language_detection") == "static-html"
+        allowed = set(collection.get("languages", {}).get(language, []))
+        if not dynamic and not allowed:
+            continue
+        repo = collection["repository"].removeprefix("https://github.com/")
+        rev = collection["revision"]
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) or not re.fullmatch(r"[a-f0-9]{40}", rev):
+            raise ValueError("Некорректный каталог шаблонов")
+        request = urllib.request.Request(
+            f"https://api.github.com/repos/{repo}/git/trees/{rev}?recursive=1",
+            headers={"User-Agent":"WPO-installer"})
+        try:
+            with urllib.request.urlopen(request, timeout=20) as response:
+                payload = json.loads(response.read(16 * 1024 * 1024))
+            if payload.get("truncated"):
+                raise ValueError("Неполный каталог шаблонов")
+            files = {}
+            for entry in payload["tree"]:
+                path = PurePosixPath(entry["path"])
+                if path.is_absolute() or ".." in path.parts or "\\" in entry["path"]:
+                    raise ValueError("Небезопасный путь шаблона")
+                if entry.get("type") == "blob" and entry.get("mode") in ("100644", "100755"):
+                    size = int(entry["size"])
+                    if size < 0:
+                        raise ValueError("Некорректный размер файла")
+                    files[path] = size
+        except (OSError, ValueError, KeyError) as error:
+            print("Коллекция "+collection["name"]+" недоступна: "+str(error),flush=True)
+            continue
+        single = collection.get("layout") == "single-html"
+        for path, size in files.items():
+            if not size:
+                continue
+            if single:
+                if str(path) not in allowed or len(path.parts) != 1:
+                    continue
+                name = str(path)
+                group = [(path, PurePosixPath("index.html"), size)]
+            else:
+                if path.name != "index.html" or len(path.parts) != 2:
+                    continue
+                folder = path.parent
+                name = str(folder)
+                if not dynamic and name not in allowed:
+                    continue
+                group = [(p,p.relative_to(folder),n) for p,n in files.items() if p.is_relative_to(folder)]
+            if len(group) > 800 or sum(n for _,_,n in group) > 8 * 1024 * 1024:
+                continue
+            choices.append((collection, repo, rev, name, group, dynamic, single))
+    return choices
+
+def static_template_language(raw):
+    """Inspect actual visible text, including legacy pages without html lang."""
+    class Visible(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.lang = ""
+            self.parts = []
+            self.ignored = 0
+        def handle_starttag(self, tag, attrs):
+            if tag == "html":
+                self.lang = (dict(attrs).get("lang") or "").lower().split("-")[0]
+            if tag in ("script", "style"):
+                self.ignored += 1
+        def handle_endtag(self, tag):
+            if tag in ("script", "style") and self.ignored:
+                self.ignored -= 1
+        def handle_data(self, data):
+            if not self.ignored:
+                self.parts.append(data)
+    page = Visible()
+    page.feed(raw.decode("utf-8", errors="replace"))
+    visible = " ".join(page.parts)
+    ru = len(re.findall(r"[А-Яа-яЁё]{3,}", visible))
+    latin = len(re.findall(r"[A-Za-z]{3,}", visible))
+    if ru >= 3 and ru > latin / 3:
+        return "ru"
+    if ru or page.lang not in ("", "en"):
+        return None
+    english = len(re.findall(r"\b(?:the|and|you|your|our|with|for|home|about|contact|services|welcome|read|more|work|this|from|all|are|blog|portfolio|menu|design|website)\b", visible, re.I))
+    if latin >= 5 and (page.lang == "en" or english >= 3):
+        return "en"
+    return None
+
+def prepare_localized_remote(domains, output, work, collections, language):
+    choices = localized_remote_choices(collections, language)
+    rng = secrets.SystemRandom()
+    rng.shuffle(choices)
+    # Russian candidates in the large unclassified Simple collection are probed
+    # in small batches; avoid making an installation wait on hundreds of files.
+    if language == "ru":
+        known = [c for c in choices if not c[5]]
+        unknown = [c for c in choices if c[5]]
+        choices = unknown[:8] + known + unknown[8:]
+    if not choices:
+        raise ValueError("Нет шаблонов нужного языка")
+    staged = []
+    used = set()
+    def fetch(repo, rev, path, size):
+        url = f"https://raw.githubusercontent.com/{repo}/{rev}/" + urllib.parse.quote(str(path))
+        with urllib.request.urlopen(url, timeout=20) as response:
+            data = response.read(size+1)
+        if len(data) != size:
+            raise ValueError("Повреждённый файл шаблона")
+        return data
+    for i,domain in enumerate(domains):
+        target = work/("localized-"+str(i))
+        for collection,repo,rev,name,group,dynamic,single in choices:
+            key=(repo,name)
+            if key in used:
+                continue
+            try:
+                index = next((p,n) for p,relative,n in group if relative==PurePosixPath("index.html"))
+                raw = fetch(repo,rev,*index)
+                if dynamic and static_template_language(raw) != language:
+                    continue
+                target.mkdir()
+                def download(item):
+                    path,relative,size=item
+                    dest=target.joinpath(*relative.parts)
+                    dest.parent.mkdir(parents=True,exist_ok=True)
+                    data=raw if relative==PurePosixPath("index.html") else fetch(repo,rev,path,size)
+                    dest.write_bytes(data)
+                with ThreadPoolExecutor(max_workers=8) as executor:
+                    list(executor.map(download,group))
+                script=collection.get("localized_scripts",{}).get(name)
+                if script:
+                    bundle=target/script
+                    source=bundle.read_bytes()
+                    marker=b'fallbackLng:"en"'
+                    if source.count(marker)!=1:
+                        raise ValueError("Не удалось зафиксировать язык шаблона")
+                    bundle.write_bytes(source.replace(marker, b'lng:"'+language.encode()+b'",'+marker,1))
+                if single:
+                    index_file=target/"index.html"
+                    index_file.write_text(index_file.read_text(encoding="utf-8").replace("CHANGEMEPLS",domain),encoding="utf-8")
+                if not complete_site(target):
+                    raise ValueError("Неполный шаблон")
+                (target/".wpo-template.json").write_text(json.dumps({
+                    "source":"collection","collection":collection["name"],"template":name,
+                    "revision":rev,"language":language
+                }))
+                used.add(key)
+                staged.append((domain,target))
+                print("Шаблон: "+collection["name"]+"/"+name+" ("+language+")",flush=True)
+                break
+            except (OSError,ValueError,KeyError,StopIteration) as error:
+                shutil.rmtree(target,ignore_errors=True)
+                print("Пропущен шаблон "+name+": "+str(error),flush=True)
+        else:
+            raise ValueError("Не найден рабочий шаблон нужного языка")
+    for domain,target in staged:
+        if (output/domain).exists():
+            raise ValueError("Каталог создан параллельно: "+domain)
+        target.rename(output/domain)
+
 def prepare_remote(domains, output, work, language=None):
     """Fetch only small complete sites from the pinned collection."""
     collections = json.loads(CATALOG.read_text())["collections"]
+    if language is not None:
+        return prepare_localized_remote(domains, output, work, collections, language)
     collection = collections[0] if language is None else next(
         (item for item in collections if item.get("languages", {}).get(language)), None)
     if collection is None:

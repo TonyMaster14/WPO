@@ -145,3 +145,36 @@ class LocalizedTemplateTests(unittest.TestCase):
             self.assertEqual((root/"ru.example.com/index.html").read_bytes(),html["games-site/index.html"])
             self.assertEqual((root/"en.example.com/index.html").read_bytes(),html["converter/index.html"])
             self.assertFalse(any("unreviewed/" in url for url in urls))
+
+class ExpandedCollectionTests(unittest.TestCase):
+    def test_legacy_html_language(self):
+        self.assertEqual(sites.static_template_language(b"<html><h1>Welcome to our website</h1><p>Read more about our services</p></html>"),"en")
+        self.assertEqual(sites.static_template_language("<html lang='en'><h1>Добро пожаловать на наш сайт</h1></html>".encode()),"ru")
+        self.assertIsNone(sites.static_template_language(b"<html lang='de'><h1>Willkommen auf unserer Seite</h1></html>"))
+
+    def test_all_collection_layouts_and_distinct_sites(self):
+        import io,json
+        from unittest.mock import patch
+        catalog=json.loads(sites.CATALOG.read_text())
+        self.assertEqual(len(catalog["collections"]),3)
+        html={
+            "Simple":{"legacy/index.html":b"<html><h1>Welcome to our website</h1><p>Read more about us</p></html>"},
+            "SNI":{"converter/index.html":b"<h1>English converter</h1>"},
+            "Nothing":{"1.html":b"<html lang='en'><h1>CHANGEMEPLS</h1></html>","15.html":"<html lang='ru'><h1>Русский сайт</h1></html>".encode()}
+        }
+        def fetch(request,timeout):
+            url=request.full_url if hasattr(request,"full_url") else request
+            name=next(c["name"] for c in catalog["collections"] if c["repository"].split("/")[-1] in url)
+            files=html[name]
+            if "api.github.com" in url:
+                return io.BytesIO(json.dumps({"tree":[{"path":p,"type":"blob","mode":"100644","size":len(data)} for p,data in files.items()]}).encode())
+            return io.BytesIO(next(data for p,data in files.items() if url.endswith("/"+p)))
+        with tempfile.TemporaryDirectory() as d,patch.object(sites.urllib.request,"urlopen",side_effect=fetch):
+            root=Path(d)
+            domains=["one.example.com","two.example.com","three.example.com"]
+            sites.prepare(domains,root,language="en")
+            markers=[json.loads((root/domain/".wpo-template.json").read_text()) for domain in domains]
+            self.assertEqual({m["collection"] for m in markers},{"Simple","SNI","Nothing"})
+            self.assertTrue(all(m["language"]=="en" for m in markers))
+            sites.prepare(["ru.example.com"],root,language="ru")
+            self.assertEqual(json.loads((root/"ru.example.com/.wpo-template.json").read_text())["template"],"15.html")
