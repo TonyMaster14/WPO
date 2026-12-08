@@ -110,3 +110,16 @@ test.each(['/settings#email', '/xray#routing'])(
     expect(title?.getAttribute('aria-expanded')).toBe('false');
   },
 );
+
+test('hides the floating menu control while a dashboard dialog is open', async () => {
+  localStorage.setItem('sidebar-pinned', 'false');
+  const view = renderWithProviders(
+    <MemoryRouter><AppSidebar overlayOpen /></MemoryRouter>,
+  );
+  await act(async () => {});
+  expect(view.container.querySelector('.drawer-handle')).toBeNull();
+  const sider = view.container.querySelector('.ant-layout-sider');
+  expect(sider?.classList.contains('ant-layout-sider-collapsed')).toBe(true);
+  fireEvent.mouseEnter(view.container.querySelector('.ant-sidebar')!);
+  expect(sider?.classList.contains('ant-layout-sider-collapsed')).toBe(true);
+});
