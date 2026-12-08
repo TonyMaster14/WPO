@@ -36,6 +36,17 @@ type LoginForm = LoginFormValues;
 
 const basePath = window.X_UI_BASE_PATH || '';
 
+// Fixed seed, so the sky does not jump when language/theme/form state changes.
+const stars = Array.from({ length: 180 }, (_, i) => {
+  const noise = (n: number) => {
+    const value = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return value - Math.floor(value);
+  };
+  return { x: noise(i * 2 + 1) * 1440, y: noise(i * 2 + 2) * 800,
+    r: i % 17 === 0 ? 1.65 : i % 4 === 0 ? 1.1 : 0.6,
+    opacity: 0.22 + noise(i + 600) * 0.68 };
+});
+
 export default function LoginPage() {
   const { t } = useTranslation();
   const { isDark, isUltra, toggleTheme, toggleUltra, antdThemeConfig } = useTheme();
@@ -140,6 +151,12 @@ export default function LoginPage() {
       {messageContextHolder}
       <Layout className={pageClass}>
         <Layout.Content className="login-content">
+          <svg className="login-stars" viewBox="0 0 1440 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+            {stars.map((star, i) => <circle key={i} cx={star.x} cy={star.y} r={star.r} opacity={star.opacity} />)}
+            {[[215, 145], [1160, 180], [1270, 565], [275, 625], [997, 700]].map(([x, y]) => (
+              <path key={x} d={`M${x - 5} ${y} H${x + 5} M${x} ${y - 5} V${y + 5}`} opacity=".55" />
+            ))}
+          </svg>
           <div className="login-toolbar">
             <Button
               id="login-theme-cycle"
@@ -185,8 +202,13 @@ export default function LoginPage() {
             ) : (
               <div className="login-card">
                 <div className="brand">
-                  <span className="brand-name">WPO</span>
-                  <span className="brand-accent" aria-hidden="true" />
+                  <span className="login-brand-row">
+                    <img className="login-brand-icon" src={`${basePath || '/'}icons/wpo.svg`} alt="" />
+                    <span className="brand-name">WPO</span>
+                  </span>
+                  <svg className="login-brand-pulse" viewBox="0 0 72 16" aria-hidden="true">
+                    <path d="M1 8 H24 L31 1 L38 15 L46 8 H71" />
+                  </svg>
                 </div>
                 <h2 className="welcome">
                   <b key={headlineIndex}>{headlineWords[headlineIndex]}</b>
