@@ -422,7 +422,7 @@ def resumable_build(panel,node,sub,domains):
             and (ROOT/"install-stage").read_text().strip() in ("Установка панели и ноды" if panel else "Установка ноды", "Выпуск сертификатов ACME")
             and json.loads((ROOT/"compose.json").read_text())==compose_config(panel,node,sub,False)
             and all((ROOT/"sites"/d/"index.html").is_file() for d in (node,sub) if d)
-            and {p.name for p in (ROOT/"sites").iterdir() if p.is_dir()}=={d for d in (node,sub) if d})
+            and {p.name for p in (ROOT/"sites").iterdir() if p.is_dir()}<={d for d in (panel,node,sub) if d})
     except (OSError,ValueError):
         return False
 
