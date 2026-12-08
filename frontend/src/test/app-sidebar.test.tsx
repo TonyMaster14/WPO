@@ -123,3 +123,13 @@ test('hides the floating menu control while a dashboard dialog is open', async (
   fireEvent.mouseEnter(view.container.querySelector('.ant-sidebar')!);
   expect(sider?.classList.contains('ant-layout-sider-collapsed')).toBe(true);
 });
+
+test('keeps panel settings available without a Discord menu entry', async () => {
+  localStorage.setItem('sidebar-pinned', 'true');
+  const view = await renderSidebar('/settings#general');
+  const nav = view.container.querySelector('.sider-nav');
+  for (const slug of ['general', 'security', 'telegram', 'email', 'subscription']) {
+    expect(nav?.querySelector('[data-menu-id$="/settings#' + slug + '"]')).not.toBeNull();
+  }
+  expect(nav?.querySelector('[data-menu-id$="/settings#discord"]')).toBeNull();
+});
