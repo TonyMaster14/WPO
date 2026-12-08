@@ -408,3 +408,40 @@ body.dark .ant-drawer-body .drawer-menu .ant-menu-item-group-list {
     transition: none !important;
   }
 }
+
+/* WPO Premium navigation: original icons, menu handlers and rail widths. */
+.sider-brand { padding-inline: 16px 12px; }
+.brand-actions { gap: 12px; }
+.ant-layout-sider-collapsed .sider-brand { justify-content: center; padding-inline: 0; }
+:is(.sider-nav, .sider-utility, .drawer-menu) {
+  --wpo-nav-border: var(--ant-color-border-secondary);
+  --wpo-nav-fill: var(--ant-color-fill-quaternary);
+}
+body.dark :is(.sider-nav, .sider-utility, .drawer-menu) {
+  --wpo-nav-border: #2d4265; --wpo-nav-fill: #17243b;
+}
+html[data-theme='ultra-dark'] body.dark :is(.sider-nav, .sider-utility, .drawer-menu) {
+  --wpo-nav-border: #303037; --wpo-nav-fill: #15151b;
+}
+body.dark .ant-sidebar > .ant-layout-sider { background: #111d32; }
+html[data-theme='ultra-dark'] body.dark .ant-sidebar > .ant-layout-sider { background: #09090d; }
+:is(.sider-nav, .sider-utility, .drawer-menu) { background: transparent !important; }
+.sider-nav { padding-block-start: 4px; }
+:is(.sider-nav, .sider-utility, .drawer-menu) > .ant-menu-item,
+:is(.sider-nav, .drawer-menu) > .ant-menu-submenu > .ant-menu-submenu-title {
+  width: calc(100% - 16px); margin: 5px 8px; border-radius: 8px;
+  border: 1px solid var(--wpo-nav-border); background: var(--wpo-nav-fill);
+}
+body.dark .drawer-menu > .ant-menu-item:not(.ant-menu-item-selected):not(:hover) {
+  background: var(--wpo-nav-fill);
+}
+:is(.sider-nav, .sider-utility, .drawer-menu) .ant-menu-item-selected {
+  border-color: var(--ant-color-primary);
+}
+.dark .sider-nav .ant-menu-item-selected { border-inline-start-width: 3px; }
+.sider-utility, .drawer-utility { padding-block: 4px 8px; }
+.sider-utility > .ant-menu-item, .drawer-utility > .ant-menu-item { border-radius: 8px; }
+.ant-layout-sider-collapsed :is(.sider-nav, .sider-utility) > .ant-menu-item,
+.ant-layout-sider-collapsed .sider-nav > .ant-menu-submenu > .ant-menu-submenu-title {
+  padding-inline: 0 !important;
+}
