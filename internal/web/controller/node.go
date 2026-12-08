@@ -12,6 +12,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/middleware"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/service/panel"
 
 	"github.com/gin-gonic/gin"
 )
@@ -376,8 +377,28 @@ func (a *NodeController) history(c *gin.Context) {
 func (a *NodeController) configureCascade(c *gin.Context) {
  var req service.CascadeRequest
  if err:=c.ShouldBindJSON(&req);err!=nil{jsonMsg(c,"Invalid cascade request",err);return}
+
+ // Validate the subscription payload before changing either node.
+ var profile string
+ if !req.Block {
+  var err error
+  profile,err=service.CascadeRUFINProfile(req.Domains)
+  if err!=nil{jsonMsg(c,"Cascade not applied",err);return}
+ }
  if err:=a.nodeService.ConfigureCascade(c.Request.Context(),req);err!=nil{jsonMsg(c,"Cascade not applied",err);return}
- jsonObj(c,gin.H{"applied":true},nil)
+ if !req.Block {
+  if err:=(&service.SettingService{}).ApplyCascadeRUFIN(profile);err!=nil{
+   jsonMsg(c,"Каскад на нодах применён, но настройки RU-FIN не сохранены. Повторите применение.",err)
+   return
+  }
+  // Existing subscription controllers snapshot these settings at startup.
+  // Schedule the same restart as the settings page, after returning the response.
+  if err:=(&panel.PanelService{}).RestartPanel(3*time.Second);err!=nil{
+   jsonMsg(c,"Каскад и RU-FIN сохранены, но перезапуск панели не выполнен.",err)
+   return
+  }
+ }
+ jsonObj(c,gin.H{"applied":true,"routingEnabled":!req.Block,"restartScheduled":!req.Block},nil)
 }
 
 func (a *NodeController) configureCascadeNode(c *gin.Context) {

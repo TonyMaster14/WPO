@@ -1,0 +1,85 @@
+package service
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"strings"
+
+	"github.com/mhsanaei/3x-ui/v3/internal/database"
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"gorm.io/gorm"
+)
+
+// Keep the base routing rules in sync with frontend/src/pages/settings/happPresets.ts.
+const cascadeRUFINBase = `{"Name":"RU-FIN","GlobalProxy":"true","RouteOrder":"block-direct-proxy","RemoteDNSType":"DoH","RemoteDNSDomain":"https://cloudflare-dns.com/dns-query","RemoteDNSIP":"1.1.1.1","DomesticDNSType":"DoH","DomesticDNSDomain":"https://common.dot.dns.yandex.net/dns-query","DomesticDNSIP":"77.88.8.8","DnsHosts":{"cloudflare-dns.com":"1.1.1.1","common.dot.dns.yandex.net":"77.88.8.8"},"DirectSites":["domain:tdm.mos.ru","domain:avito.ru","domain:gosuslugi.ru","domain:mos.ru","domain:2ip.io","domain:ru","domain:su","domain:xn--p1ai","geosite:category-ru","geosite:private"],"DirectIp":["geoip:ru","geoip:private"],"ProxySites":[],"ProxyIp":[],"BlockSites":[],"BlockIp":[],"DomainStrategy":"IPOnDemand","FakeDNS":"false"}`
+var cascadeClientDomain = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$`)
+
+// CascadeRUFINProfile builds the same client profile for both subscription formats.
+// Validate user domains before applying server changes or saving the profile.
+func CascadeRUFINProfile(domains []string) (string, error) {
+	if len(domains) > 500 {
+		return "", fmt.Errorf("too many domain rules")
+	}
+	var profile map[string]any
+	if err := json.Unmarshal([]byte(cascadeRUFINBase), &profile); err != nil {
+		return "", err
+	}
+	direct := profile["DirectSites"].([]any)
+	seen := make(map[string]bool)
+	for _, domain := range direct {
+		seen[domain.(string)] = true
+	}
+	for _, domain := range domains {
+		domain = strings.ToLower(strings.TrimSpace(domain))
+		if !cascadeClientDomain.MatchString(domain) || !strings.Contains(domain, ".") || strings.Contains(domain, "..") {
+			return "", fmt.Errorf("invalid Russian domain")
+		}
+		rule := "domain:" + domain
+		if !seen[rule] {
+			direct = append(direct, rule)
+			seen[rule] = true
+		}
+	}
+	profile["DirectSites"] = direct
+	raw, err := json.Marshal(profile)
+	if err != nil {
+		return "", err
+	}
+	link := "happ://routing/onadd/" + base64.StdEncoding.EncodeToString(raw)
+	if len(link) > 8<<10 {
+		return "", fmt.Errorf("RU-FIN routing profile exceeds the 8 KiB subscription header limit")
+	}
+	return link, nil
+}
+
+// ApplyCascadeRUFIN writes only the four relevant settings, in one transaction.
+// Other settings, including credentials, are never rewritten.
+func (s *SettingService) ApplyCascadeRUFIN(profile string) error {
+	return database.GetDB().Transaction(func(tx *gorm.DB) error {
+		settings := []struct{ key, value string }{
+			{"subHappAutoDetect", "true"},
+			{"subEnableRouting", "true"},
+			{"subRoutingRules", profile},
+			{"subJsonRoutingRules", profile},
+		}
+		for _, setting := range settings {
+			var row model.Setting
+			err := tx.Where("key = ?", setting.key).First(&row).Error
+			if database.IsNotFound(err) {
+				if err := tx.Create(&model.Setting{Key: setting.key, Value: setting.value}).Error; err != nil {
+					return err
+				}
+			} else if err != nil {
+				return err
+			} else if row.Value != setting.value {
+				row.Value = setting.value
+				if err := tx.Save(&row).Error; err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+}

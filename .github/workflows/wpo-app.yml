@@ -30,6 +30,8 @@ jobs:
           go-version-file: go.mod
       - name: Cascade tests
         run: go test ./internal/web/cascade
+      - name: Cascade automatic subscription settings tests
+        run: go test ./internal/web/service -run '^TestCascadeRUFIN'
       - name: RU-FIN JSON subscription tests
         run: go test ./internal/sub -run 'Test(SubJson_RUFINServiceSpecificRouting|SubJson_BakedRouting|ParseJsonRoutingSpec)'
       - uses: actions/setup-node@v4
