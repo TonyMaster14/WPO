@@ -35,7 +35,7 @@ export default function IncySettingsContent({
   const { t } = useTranslation();
 
   return (
-    <>
+    <div className="wpo-field-grid">
       <SettingListItem
         paddings="small"
         title={t('pages.settings.subIncyAppAutoDetect')}
@@ -59,7 +59,7 @@ export default function IncySettingsContent({
               isMobile,
             ),
             children: (
-              <>
+              <div className="wpo-field-grid">
                 <SettingListItem
                   paddings="small"
                   title={t('pages.settings.subIncyProfileDescription')}
@@ -125,7 +125,7 @@ export default function IncySettingsContent({
                     onChange={(e) => updateSetting({ subIncyPremiumUrl: e.target.value })}
                   />
                 </SettingListItem>
-              </>
+              </div>
             ),
           },
           {
@@ -136,7 +136,7 @@ export default function IncySettingsContent({
               isMobile,
             ),
             children: (
-              <>
+              <div className="wpo-field-grid">
                 <SettingListItem
                   paddings="small"
                   title={t('pages.settings.subIncyBannerText')}
@@ -194,7 +194,7 @@ export default function IncySettingsContent({
                     onChange={(e) => updateSetting({ subIncyBannerButtonColor: e.target.value })}
                   />
                 </SettingListItem>
-              </>
+              </div>
             ),
           },
           {
@@ -205,7 +205,7 @@ export default function IncySettingsContent({
               isMobile,
             ),
             children: (
-              <>
+              <div className="wpo-field-grid">
                 <SettingListItem
                   paddings="small"
                   title={t('pages.settings.subIncyHideUrl')}
@@ -289,7 +289,7 @@ export default function IncySettingsContent({
                     onChange={(e) => updateSetting({ subIncyPerAppList: e.target.value })}
                   />
                 </SettingListItem>
-              </>
+              </div>
             ),
           },
           {
@@ -300,7 +300,7 @@ export default function IncySettingsContent({
               isMobile,
             ),
             children: (
-              <>
+              <div className="wpo-field-grid">
                 <SettingListItem
                   paddings="small"
                   title={t('pages.settings.subIncyFragmentationEnable')}
@@ -448,7 +448,7 @@ export default function IncySettingsContent({
                     onChange={(e) => updateSetting({ subIncyResolveDnsIp: e.target.value })}
                   />
                 </SettingListItem>
-              </>
+              </div>
             ),
           },
           {
@@ -459,7 +459,7 @@ export default function IncySettingsContent({
               isMobile,
             ),
             children: (
-              <>
+              <div className="wpo-field-grid">
                 <SettingListItem
                   paddings="small"
                   title={t('pages.settings.subIncyEnableRouting')}
@@ -482,11 +482,11 @@ export default function IncySettingsContent({
                     onChange={(e) => updateSetting({ subIncyRoutingRules: e.target.value })}
                   />
                 </SettingListItem>
-              </>
+              </div>
             ),
           },
         ]}
       />
-    </>
+    </div>
   );
 }

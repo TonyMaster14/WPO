@@ -98,7 +98,7 @@ export default function TelegramTab({ allSetting, updateSetting }: TelegramTabPr
             isMobile,
           ),
           children: (
-            <>
+            <div className="wpo-field-grid">
               <PremiumGroupHeading title={t('pages.settings.premiumGroups.telegramConnection')} icon="network" />
               <SettingListItem
                 paddings="small"
@@ -211,7 +211,7 @@ export default function TelegramTab({ allSetting, updateSetting }: TelegramTabPr
                   />
                 )}
               </Space>
-            </>
+            </div>
           ),
         },
         {
@@ -222,7 +222,7 @@ export default function TelegramTab({ allSetting, updateSetting }: TelegramTabPr
             isMobile,
           ),
           children: (
-            <>
+            <div className="wpo-field-grid">
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.telegramNotifyTime')}
@@ -251,7 +251,7 @@ export default function TelegramTab({ allSetting, updateSetting }: TelegramTabPr
               >
                 <TelegramNotifications allSetting={allSetting} updateSetting={updateSetting} />
               </SettingListItem>
-            </>
+            </div>
           ),
         },
       ]}

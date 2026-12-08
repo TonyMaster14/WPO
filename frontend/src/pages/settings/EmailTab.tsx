@@ -63,7 +63,7 @@ export default function EmailTab({ allSetting, updateSetting }: EmailTabProps) {
             isMobile,
           ),
           children: (
-            <>
+            <div className="wpo-field-grid">
               <PremiumGroupHeading title={t('pages.settings.premiumGroups.smtpServer')} icon="server" />
               <SettingListItem
                 paddings="small"
@@ -215,7 +215,7 @@ export default function EmailTab({ allSetting, updateSetting }: EmailTabProps) {
                   />
                 )}
               </Space>
-            </>
+            </div>
           ),
         },
         {
@@ -226,7 +226,7 @@ export default function EmailTab({ allSetting, updateSetting }: EmailTabProps) {
             isMobile,
           ),
           children: (
-            <>
+            <div className="wpo-field-grid">
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.smtpEventBusNotify')}
@@ -234,7 +234,7 @@ export default function EmailTab({ allSetting, updateSetting }: EmailTabProps) {
               >
                 <EmailNotifications allSetting={allSetting} updateSetting={updateSetting} />
               </SettingListItem>
-            </>
+            </div>
           ),
         },
       ]}

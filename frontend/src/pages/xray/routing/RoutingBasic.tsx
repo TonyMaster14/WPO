@@ -59,7 +59,7 @@ export default function RoutingBasic({ templateSettings, setTemplateSettings }: 
   }, [templateSettings?.outbounds]);
 
   return (
-    <>
+    <div className="wpo-field-grid">
       <Alert
         type="warning"
         showIcon
@@ -191,6 +191,6 @@ export default function RoutingBasic({ templateSettings, setTemplateSettings }: 
           />
         }
       />
-    </>
+    </div>
   );
 }

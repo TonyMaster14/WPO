@@ -245,7 +245,7 @@ export default function SubscriptionBalancersTab({
   );
 
   const observatoryTab = (
-    <>
+    <div className="wpo-field-grid">
       <Alert
         type="info"
         showIcon
@@ -331,7 +331,7 @@ export default function SubscriptionBalancersTab({
           </SettingListItem>
         </div>
       )}
-    </>
+    </div>
   );
 
   return (

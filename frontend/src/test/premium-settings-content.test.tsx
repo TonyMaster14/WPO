@@ -32,13 +32,18 @@ describe('Premium settings content', () => {
     expect(language?.querySelector('.wpo-language-flag')?.textContent).toBe('🇷🇺');
     const domain = screen.getByRole('textbox', { name: 'Listen Domain' });
     expect(domain.closest('.setting-list-control')).not.toBeNull();
+    const grid = domain.closest('.wpo-field-grid');
+    expect(grid).not.toBeNull();
+    expect(grid?.querySelectorAll(':scope > .setting-list-item').length).toBeGreaterThanOrEqual(4);
     expect(domain.closest('.setting-list-item')?.querySelector('.setting-list-copy')).not.toBeNull();
     fireEvent.change(domain, { target: { value: 'panel.example.com' } });
     expect(updateSetting).toHaveBeenCalledWith({ webDomain: 'panel.example.com' });
     const certificates = view.container.querySelectorAll('.ant-tabs-tab')[2];
     fireEvent.click(certificates);
     expect(screen.getByRole('textbox', { name: 'Public Key Path' })).toBeTruthy();
-    expect(screen.getByRole('textbox', { name: 'Private Key Path' })).toBeTruthy();
+    const privateKey = screen.getByRole('textbox', { name: 'Private Key Path' });
+    expect(privateKey.closest('.wpo-field-grid')).toBe(screen.getByRole('textbox', { name: 'Public Key Path' }).closest('.wpo-field-grid'));
+    expect(privateKey.closest('.wpo-field-grid')).not.toBeNull();
   });
 
   it('keeps SMTP controls and the notifications tab functional', () => {
@@ -51,6 +56,7 @@ describe('Premium settings content', () => {
     expect(screen.getByRole('heading', { name: 'SMTP server' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Sender and recipients' })).toBeTruthy();
     expect(screen.getAllByRole('tab')).toHaveLength(2);
+    expect(screen.getByRole('textbox', { name: 'SMTP Host' }).closest('.wpo-field-grid')).not.toBeNull();
     fireEvent.change(screen.getByRole('textbox', { name: 'SMTP Host' }), { target: { value: 'smtp.example.com' } });
     expect(updateSetting).toHaveBeenCalledWith({ smtpHost: 'smtp.example.com' });
     fireEvent.click(screen.getByRole('switch', { name: 'Enable Email Notifications' }));

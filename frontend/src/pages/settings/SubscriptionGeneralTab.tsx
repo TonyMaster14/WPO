@@ -55,7 +55,7 @@ export default function SubscriptionGeneralTab({
             isMobile,
           ),
           children: (
-            <>
+            <div className="wpo-field-grid">
               <PremiumGroupHeading title={t('pages.settings.premiumGroups.subscriptionFormats')} icon="directory" />
               <SettingListItem
                 paddings="small"
@@ -171,7 +171,7 @@ export default function SubscriptionGeneralTab({
                   onChange={(e) => updateSetting({ subURI: e.target.value })}
                 />
               </SettingListItem>
-            </>
+            </div>
           ),
         },
         {
@@ -182,7 +182,7 @@ export default function SubscriptionGeneralTab({
             isMobile,
           ),
           children: (
-            <>
+            <div className="wpo-field-grid">
               <PremiumGroupHeading title={t('pages.settings.premiumGroups.subscriptionDisplay')} icon="settings" />
               <SettingListItem
                 paddings="small"
@@ -297,14 +297,14 @@ export default function SubscriptionGeneralTab({
                   onChange={(e) => updateSetting({ externalSubUserAgent: e.target.value })}
                 />
               </SettingListItem>
-            </>
+            </div>
           ),
         },
         {
           key: '3',
           label: catTabLabel(<IdcardOutlined aria-hidden />, 'Заголовки и поддержка', isMobile),
           children: (
-            <>
+            <div className="wpo-field-grid">
               <SettingListItem
                 paddings="small"
                 title="Заголовок в Happ"
@@ -403,7 +403,7 @@ export default function SubscriptionGeneralTab({
                   onChange={(e) => updateSetting({ subThemeDir: e.target.value })}
                 />
               </SettingListItem>
-            </>
+            </div>
           ),
         },
         {
@@ -414,7 +414,7 @@ export default function SubscriptionGeneralTab({
             isMobile,
           ),
           children: (
-            <>
+            <div className="wpo-field-grid">
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.subCertPath')}
@@ -435,7 +435,7 @@ export default function SubscriptionGeneralTab({
                   onChange={(e) => updateSetting({ subKeyFile: e.target.value })}
                 />
               </SettingListItem>
-            </>
+            </div>
           ),
         },
         {
@@ -454,7 +454,7 @@ export default function SubscriptionGeneralTab({
           key: '6',
           label: catTabLabel(<NodeIndexOutlined aria-hidden />, 'Clash / Mihomo', isMobile),
           children: (
-            <>
+            <div className="wpo-field-grid">
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.subClashEnableRouting')}
@@ -490,7 +490,7 @@ export default function SubscriptionGeneralTab({
                   onChange={(v) => updateSetting({ subClashRemoteDNS: v })}
                 />
               </SettingListItem>
-            </>
+            </div>
           ),
         },
         {
