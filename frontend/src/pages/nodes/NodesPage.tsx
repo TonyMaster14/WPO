@@ -49,6 +49,19 @@ export default function NodesPage() {
     },
     refetchInterval: 3000,
   });
+  const addressKey = useMemo(() => [...new Set(nodes.map(n => n.address).filter(Boolean))].sort(), [nodes]);
+  const ipQuery = useQuery({
+    queryKey: ['node-display-addresses', addressKey],
+    queryFn: async () => {
+      const msg = await HttpUtil.get<Record<string, string>>('/panel/api/nodes/addresses', undefined, { silent: true });
+      if (!msg?.success || !msg.obj) throw new Error(msg?.msg || 'Node addresses unavailable');
+      return msg.obj;
+    },
+    enabled: addressKey.length > 0,
+    staleTime: 60_000,
+    refetchInterval: 60_000,
+    retry: false,
+  });
   const installing = installationQuery.data;
   const displayNodes = useMemo(() => {
     const pending = installing ?? [];
@@ -245,6 +258,7 @@ export default function NodesPage() {
                   </div>
                     <NodeList
                       nodes={displayNodes}
+                      ipAddresses={ipQuery.data}
                       loading={loading}
                       isMobile={isMobile}
                       onAdd={onAdd}
