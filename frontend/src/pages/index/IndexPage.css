@@ -639,3 +639,10 @@
   .index-page .ov-page > :not(.ov-mid) { flex-shrink: 0; }
   .index-page .ov-mid { flex: 1 0 auto; align-items: stretch; }
 }
+
+/* Preserve the resource headings and other icon sizes. */
+.ov-cpu-chip { width: 21px; height: 21px; }
+/* Align the existing logout row with the overview's bottom content margin. */
+@media (min-width: 1101px) {
+  .index-page .sider-utility { padding-bottom: 19px; border-top: 0; }
+}
