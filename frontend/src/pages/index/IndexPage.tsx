@@ -4,7 +4,6 @@ import { Button, ConfigProvider, Layout, Modal, Result, Spin, message } from 'an
 import {
   CopyOutlined,
   CloudDownloadOutlined,
-  DashboardOutlined,
   DatabaseOutlined,
   HddOutlined,
   SwapOutlined,
@@ -144,7 +143,8 @@ export default function IndexPage() {
     <ConfigProvider theme={antdThemeConfig}>
       {messageContextHolder}
       <Layout className={pageClass}>
-        <AppSidebar />
+        <AppSidebar overlayOpen={logsOpen || configTextOpen || backupOpen || sysHistoryOpen ||
+          xrayMetricsOpen || xrayLogsOpen || amneziawgLogsOpen || versionOpen} />
 
         <Layout className="content-shell">
           <Layout.Content className="content-area">
@@ -198,7 +198,14 @@ export default function IndexPage() {
 
                   <div className="ov-vitals">
                     <VitalTile
-                      icon={<DashboardOutlined aria-hidden />}
+                      icon={
+                        <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor"
+                          strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <rect x="5" y="5" width="14" height="14" rx="2" />
+                          <rect x="9" y="9" width="6" height="6" rx="1" />
+                          <path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3" />
+                        </svg>
+                      }
                       label={t('pages.index.cpu')}
                       available={status.metricAvailable('cpu')}
                       percent={status.cpu.percent}
@@ -273,10 +280,10 @@ export default function IndexPage() {
           </Layout.Content>
         </Layout>
 
-        <LazyMount when={logsOpen}>
+        <LazyMount when={logsOpen} fallback={<Spin fullscreen />}>
           <LogModal open={logsOpen} onClose={() => setLogsOpen(false)} />
         </LazyMount>
-        <LazyMount when={backupOpen}>
+        <LazyMount when={backupOpen} fallback={<Spin fullscreen />}>
           <BackupModal
             open={backupOpen}
             basePath={basePath}
@@ -284,23 +291,23 @@ export default function IndexPage() {
             onBusy={setBusy}
           />
         </LazyMount>
-        <LazyMount when={sysHistoryOpen}>
+        <LazyMount when={sysHistoryOpen} fallback={<Spin fullscreen />}>
           <SystemHistoryModal
             open={sysHistoryOpen}
             status={status}
             onClose={() => setSysHistoryOpen(false)}
           />
         </LazyMount>
-        <LazyMount when={xrayMetricsOpen}>
+        <LazyMount when={xrayMetricsOpen} fallback={<Spin fullscreen />}>
           <XrayMetricsModal open={xrayMetricsOpen} onClose={() => setXrayMetricsOpen(false)} />
         </LazyMount>
-        <LazyMount when={xrayLogsOpen}>
+        <LazyMount when={xrayLogsOpen} fallback={<Spin fullscreen />}>
           <XrayLogModal open={xrayLogsOpen} onClose={() => setXrayLogsOpen(false)} />
         </LazyMount>
-        <LazyMount when={amneziawgLogsOpen}>
+        <LazyMount when={amneziawgLogsOpen} fallback={<Spin fullscreen />}>
           <AmneziaWGLogModal open={amneziawgLogsOpen} onClose={() => setAmneziawgLogsOpen(false)} />
         </LazyMount>
-        <LazyMount when={versionOpen}>
+        <LazyMount when={versionOpen} fallback={<Spin fullscreen />}>
           <VersionModal
             open={versionOpen}
             status={status}
@@ -309,7 +316,7 @@ export default function IndexPage() {
           />
         </LazyMount>
 
-        <LazyMount when={configTextOpen}>
+        <LazyMount when={configTextOpen} fallback={<Spin fullscreen />}>
           <Modal
             open={configTextOpen}
             title={t('pages.index.config')}

@@ -461,12 +461,9 @@
   box-shadow: 0 16px 60px #02071280, 0 0 65px #377fef18;
 }
 .login-app .login-card::before { border-radius: 17px; }
-.login-brand-row { display: flex; align-items: center; gap: 9px; }
-.login-brand-icon { width: 29px; height: 29px; flex: none; }
-.login-app .brand-name { font-size: 28px; letter-spacing: -0.035em; }
+.login-app .brand { align-items: center; justify-content: center; }
+.login-app .brand-name { display: inline-flex; align-items: center; justify-content: center; gap: 10px; font-size: 28px; letter-spacing: -0.035em; }
 .login-app .brand-name::before, .login-app .brand-name::after { content: none; }
-.login-brand-pulse { width: 72px; height: 16px; }
-.login-brand-pulse path { fill: none; stroke: var(--color-accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .login-app .welcome {
   font-size: clamp(20px, 5vw, 29px); margin: 12px 0 22px;
   min-height: 0; padding-bottom: 20px; border-bottom: 1px solid var(--color-border);

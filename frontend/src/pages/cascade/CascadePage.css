@@ -1,0 +1,28 @@
+.cascade-compact {
+  width: min(100%, 760px); box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 12px;
+  padding: 14px; border-radius: 12px;
+  border: 1px solid var(--ant-color-border-secondary);
+  background: var(--ant-color-bg-container);
+}
+.cascade-compact-row {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+}
+.cascade-compact-field {
+  min-width: 0; display: flex; flex-direction: column; gap: 6px;
+  padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--ant-color-border-secondary);
+  background: var(--ant-color-fill-quaternary);
+}
+.cascade-compact-field .ant-select { width: 100%; }
+@media (max-width: 580px) {
+  .cascade-compact-row { grid-template-columns: minmax(0, 1fr); }
+}
+
+.cascade-node-option { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cascade-node-flag { font-size: 19px; line-height: 1; flex: none; }
+.cascade-node-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cascade-compact .ant-select-selection-item { min-width: 0; }
+@media (max-width: 768px) {
+  .cascade-page .content-area { padding-top: 64px; }
+}

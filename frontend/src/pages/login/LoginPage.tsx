@@ -202,13 +202,9 @@ export default function LoginPage() {
             ) : (
               <div className="login-card">
                 <div className="brand">
-                  <span className="login-brand-row">
-                    <img className="login-brand-icon" src={`${basePath || '/'}icons/wpo.svg`} alt="" />
-                    <span className="brand-name">WPO</span>
-                  </span>
-                  <svg className="login-brand-pulse" viewBox="0 0 72 16" aria-hidden="true">
-                    <path d="M1 8 H24 L31 1 L38 15 L46 8 H71" />
-                  </svg>
+                  {/* The installed WPO branding script inserts the original W mark here. */}
+                  <span className="brand-name">WPO</span>
+                  <span className="brand-accent" aria-hidden="true" />
                 </div>
                 <h2 className="welcome">
                   <b key={headlineIndex}>{headlineWords[headlineIndex]}</b>

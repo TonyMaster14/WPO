@@ -3,7 +3,7 @@ import type { ComponentType } from 'react';
 import {
   ApiOutlined,
   ClusterOutlined,
-  DashboardOutlined,
+  AppstoreOutlined,
   ExportOutlined,
   GlobalOutlined,
   ImportOutlined,
@@ -19,6 +19,7 @@ const InboundsPage = lazy(() => import('@/pages/inbounds/InboundsPage'));
 const ClientsPage = lazy(() => import('@/pages/clients/ClientsPage'));
 const GroupsPage = lazy(() => import('@/pages/groups/GroupsPage'));
 const NodesPage = lazy(() => import('@/pages/nodes/NodesPage'));
+const CascadePage = lazy(() => import('@/pages/cascade/CascadePage'));
 const HostsPage = lazy(() => import('@/pages/hosts/HostsPage'));
 const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage'));
 const XrayPage = lazy(() => import('@/pages/xray/XrayPage'));
@@ -34,12 +35,13 @@ export interface PanelRoute {
 // The router, the sidebar, the page titles and the command palette all read this list, so a
 // page cannot go missing from one of them.
 export const PANEL_ROUTES: PanelRoute[] = [
-  { path: '/', titleKey: 'menu.dashboard', icon: DashboardOutlined, component: IndexPage },
+  { path: '/', titleKey: 'menu.dashboard', icon: AppstoreOutlined, component: IndexPage },
   { path: '/inbounds', titleKey: 'menu.inbounds', icon: ImportOutlined, component: InboundsPage },
   { path: '/clients', titleKey: 'menu.clients', icon: TeamOutlined, component: ClientsPage },
   { path: '/groups', titleKey: 'menu.groups', icon: TagsOutlined, component: GroupsPage },
   { path: '/hosts', titleKey: 'menu.hosts', icon: GlobalOutlined, component: HostsPage },
   { path: '/nodes', titleKey: 'menu.nodes', icon: ClusterOutlined, component: NodesPage },
+  { path: '/cascade', titleKey: 'Каскад', icon: SwapOutlined, component: CascadePage },
   { path: '/outbound', titleKey: 'menu.outbounds', icon: ExportOutlined, component: XrayPage },
   { path: '/routing', titleKey: 'menu.routing', icon: SwapOutlined, component: XrayPage },
   { path: '/settings', titleKey: 'menu.settings', icon: SettingOutlined, component: SettingsPage },
