@@ -80,27 +80,43 @@ def fallback_site(root):
     (root/"index.html").write_text("""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Northline — Digital journal</title><style>*{box-sizing:border-box}body{margin:0;background:#102638;color:#f3f7fa;font:16px system-ui}main{max-width:1100px;margin:auto;padding:40px 24px}nav{letter-spacing:.2em;font-weight:700}header{padding:100px 0 70px;background:radial-gradient(ellipse at 85% 20%,#367d91,transparent 55%)}h1{font-size:clamp(48px,9vw,100px);line-height:1;margin:20px 0}p{max-width:560px;color:#c3d9df;line-height:1.7}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:18px}article{padding:24px;background:#19384b;border:1px solid #315569;border-radius:18px}small{color:#91c8cf}footer{padding:40px 0;color:#a4becb}</style><main><nav>NORTHLINE / JOURNAL</nav><header><small>DESIGN · NATURE · EVERYDAY</small><h1>Find your<br>quiet space.</h1><p>A digital journal exploring thoughtful design, northern landscapes and the beauty of simple things.</p></header><section><article><small>01 / DESIGN</small><h2>Less, but better</h2><p>Ideas for intentional spaces.</p></article><article><small>02 / NATURE</small><h2>Northern light</h2><p>Inspired by the changing seasons.</p></article><article><small>03 / JOURNAL</small><h2>Slow moments</h2><p>A fresh look at everyday life.</p></article></section><footer>Northline · Digital journal</footer></main></html>""",encoding="utf-8")
     (root/".wpo-template.json").write_text(json.dumps({"version":2,"template":"Northline"}))
 
-def ensure_node_site(domain, output, archive=None):
+def service_site(root, language):
+    if language not in ("ru", "en"):
+        raise ValueError("Unsupported site language")
+    title, heading, description, note = (
+        ("WPO — Информация о ноде", "Сервис WPO", "Эта страница принадлежит сетевой ноде Web Panel Online.", "Для получения доступа обратитесь к администратору сервиса.")
+        if language == "ru" else
+        ("WPO — Node information", "WPO service", "This page belongs to a Web Panel Online network node.", "Contact your service administrator for access.")
+    )
+    root.mkdir(parents=True, exist_ok=True)
+    content = f"""<!doctype html><html lang="{language}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title><style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#10182e;color:#edf3ff;font:16px system-ui}}main{{max-width:520px;margin:24px;padding:36px;background:#192743;border:1px solid #354972;border-radius:24px}}b{{color:#70a4ff;font-size:28px}}p{{line-height:1.7;color:#b9c8e0}}</style><main><b>WPO</b><h1>{heading}</h1><p>{description}</p><p>{note}</p></main></html>"""
+    (root/"index.html").write_text(content, encoding="utf-8")
+
+
+def ensure_node_site(domain, output, archive=None, language=None):
     domain=domain_name(domain)
     target=output/domain
     marker=target/".wpo-template.json"
     try:
-        if json.loads(marker.read_text()).get("version")==3 and complete_site(target): return
+        if json.loads(marker.read_text()).get("version")==3 and json.loads(marker.read_text()).get("language")==language and complete_site(target): return
     except (OSError, ValueError): pass
     output.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output) as tmp:
         staging=Path(tmp)
         try:
-            if target.exists() and archive is None:
+            if language is not None:
+                service_site(staging/domain, language)
+            elif target.exists() and archive is None:
                 fallback_site(staging/domain)
             else:
                 prepare([domain],staging,archive)
             if not complete_site(staging/domain): raise ValueError("Неполный шаблон")
         except (OSError,ValueError):
             shutil.rmtree(staging/domain,ignore_errors=True)
-            fallback_site(staging/domain)
+            if language is not None: service_site(staging/domain, language)
+            else: fallback_site(staging/domain)
             print("Использован встроенный шаблон сайта",flush=True)
-        (staging/domain/".wpo-template.json").write_text(json.dumps({"version":3,"template":"validated"}))
+        (staging/domain/".wpo-template.json").write_text(json.dumps({"version":3,"template":"validated","language":language}))
         if target.exists(): target.rename(staging/"previous")
         try: (staging/domain).rename(target)
         except Exception:

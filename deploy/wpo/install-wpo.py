@@ -430,10 +430,29 @@ def install(args):
             print("Журнал установки: "+str(INSTALL_LOG),flush=True)
             raise
 
+def collect_site_language(initial=None):
+    if initial in ("ru","en"): return initial
+    while True:
+        print("Язык сайта:\n1. Русский\n2. Английский",flush=True)
+        choice=input("Выберите пункт [1]: ").strip() or "1"
+        if choice in ("1","2"): return {"1":"ru","2":"en"}[choice]
+        print("Выберите 1 или 2.",flush=True)
+
+def set_site_language(language):
+    state_path=ROOT/"state.json"
+    state=json.loads(state_path.read_text())
+    node=sites.domain_name(state["node"])
+    sites.ensure_node_site(node,ROOT/"sites",language=language)
+    state["site_language"]=language
+    write(state_path,json.dumps(state),0o600)
+    print("Язык информационной страницы: "+("Русский" if language=="ru" else "Английский"),flush=True)
+
+
 def install_impl(args):
     panel,node,sub,domains=collect_domains(args)
     label=node_label(args.name or input("Название ноды ["+node+"]: ").strip() or node,
         "")
+    language=collect_site_language(getattr(args,"site_language",None))
     resume=resumable_build(panel,node,sub,domains)
     resume_acme=resume and (ROOT/"install-stage").read_text().strip()=="Выпуск сертификатов ACME"
     preflight(domains,args.expected_ip,resume=resume)
@@ -479,7 +498,7 @@ def install_impl(args):
         (ROOT/"acme").mkdir()
         (ROOT/"node").mkdir()
         if panel: (ROOT/"panel").mkdir()
-        sites.ensure_node_site(node,ROOT/"sites",args.archive)
+        sites.ensure_node_site(node,ROOT/"sites",args.archive,language=language)
         if sub: write_subscription_landing(sub)
         print("Шаблон сайта установлен",flush=True)
         stage("Выпуск сертификатов ACME")
@@ -496,6 +515,7 @@ def install_impl(args):
                 issue_certificate(d,email,i,len(domains))
             print(f"Все сертификаты установлены: {len(domains)}/{len(domains)}.",flush=True)
             compose("down")
+    if resume: sites.ensure_node_site(node,ROOT/"sites",language=language)
     stage("Установка панели и ноды" if panel else "Установка ноды")
     print("Загрузка и запуск компонентов..." if os.environ.get("WPO_RELEASE_IMAGE") else "Сборка и запуск компонентов...",flush=True)
     if not components_ready: build_image()
@@ -582,7 +602,7 @@ def install_impl(args):
     run("systemctl","enable","--now","certbot.timer")
     run("systemctl","is-active","--quiet","certbot.timer")
     print("Автоматическое продление сертификатов включено.",flush=True)
-    write(ROOT/"state.json",json.dumps({"panel":panel,"node":node,"sub":sub,"image":IMAGE}),0o600)
+    write(ROOT/"state.json",json.dumps({"panel":panel,"node":node,"sub":sub,"image":IMAGE,"site_language":language}),0o600)
     write(ROOT/"install-stage","complete\n",0o600)
     if panel:
         write(ROOT/"credentials",f"https://{panel}\nadmin\n{password}\n",0o600)
@@ -677,7 +697,7 @@ def write_subscription_landing(domain):
 def repair_installation():
     state=json.loads((ROOT/"state.json").read_text())
     node=sites.domain_name(state["node"])
-    sites.ensure_node_site(node,ROOT/"sites")
+    sites.ensure_node_site(node,ROOT/"sites",language=state.get("site_language"))
     if state.get("sub"):
         write_subscription_landing(state["sub"])
     conf=ROOT/"nginx.conf"
@@ -890,6 +910,8 @@ def main():
     p.add_argument("--update-app",action="store_true",help="Отдельное обновление приложения")
     p.add_argument("--update",action="store_true",help="Обновить установленную WPO")
     p.add_argument("--mode",choices=["panel","node"])
+    p.add_argument("--site-language",choices=["ru","en"])
+    p.add_argument("--set-site-language",choices=["ru","en"])
     for field in ["panel","node","sub","email","manager","name"]: p.add_argument("--"+field)
     p.add_argument("--archive",type=Path)
     p.add_argument("--expected-ip",action="append",default=[],help="Ожидаемый публичный IP VPS (можно повторить)")
@@ -897,6 +919,9 @@ def main():
     p.add_argument("--plan",action="store_true",help="Показать конфигурацию без установки")
     p.add_argument("--check",action="store_true",help="Проверить генератор, ничего не устанавливать")
     a=p.parse_args()
+    if a.set_site_language:
+        set_site_language(a.set_site_language)
+        return
     if a.update_app:
         with install_logging(): update_app()
         return
