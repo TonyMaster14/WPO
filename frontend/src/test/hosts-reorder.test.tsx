@@ -68,12 +68,39 @@ describe('Hosts page reordering', () => {
     });
   });
 
-  it('renders independent compact cards and digital counts without a table or domain columns', async () => {
+  it('renders compact cards with actual host addresses and unchanged summary counts', async () => {
     const { container } = await openHosts();
     expect(container.querySelectorAll('.host-row')).toHaveLength(3);
     expect(container.querySelector('table')).toBeNull();
-    expect(screen.queryByText('a.example.com')).toBeNull();
+    expect(screen.getByText('a.example.com')).toBeTruthy();
+    expect(screen.getByText('b.example.com')).toBeTruthy();
+    const row = container.querySelector('[data-row-key="a"]');
+    expect(row?.querySelector('.host-remark')?.nextElementSibling?.classList.contains('host-address')).toBe(true);
+    expect(row?.lastElementChild?.classList.contains('host-protocols')).toBe(true);
     expect([...container.querySelectorAll('.host-summary-count')].map((el) => el.textContent)).toEqual(['03', '03', '00']);
+  });
+
+  it('shows inherited node addresses only when no explicit host address exists', async () => {
+    const hosts = [
+      { ...initial[0], remark: 'Москва', hosts: ['override.example.com', 'other.example.com'] },
+      { ...initial[1], remark: 'Финляндия', hosts: [] },
+      { ...initial[2], hosts: [] },
+    ];
+    vi.spyOn(HttpUtil, 'get').mockImplementation(async (url) => new Msg(true, '', url.includes('/hosts/list') ? hosts : url.includes('/inbounds/options') ? [
+      { id: 5, remark: 'VLESS Reality', protocol: 'vless', nodeAddress: 'msk.example.com' },
+      { id: 20, remark: 'VLESS Reality', protocol: 'vless', nodeAddress: 'fin.example.com' },
+    ] : []));
+    const { container } = renderWithProviders(<MemoryRouter><HostsPage /></MemoryRouter>);
+    await screen.findByText('override.example.com');
+    await waitFor(() => {
+      const rowA = container.querySelector('[data-row-key="a"]');
+      const rowB = container.querySelector('[data-row-key="b"]');
+      expect(rowA?.querySelector('.host-remark')?.textContent).toContain('🇷🇺');
+      expect(rowB?.querySelector('.host-remark')?.textContent).toContain('🇫🇮');
+      expect(rowA?.querySelector('.host-address')?.getAttribute('title')).toBe('override.example.com, other.example.com');
+      expect(rowB?.querySelector('.host-address')?.textContent).toBe('fin.example.com');
+      expect(rowB?.querySelector('.host-protocol-chip')?.textContent).toBe('VLESS Reality');
+    });
   });
 
   it('persists one cross-inbound reorder on drop and reloads the saved order', async () => {

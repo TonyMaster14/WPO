@@ -14,6 +14,7 @@ import {
 import type { HostRecord } from '@/api/queries/useHostsQuery';
 import type { InboundOption } from '@/schemas/client';
 import { usePointerRowReorder, type PointerRowDrop } from '@/hooks/usePointerRowReorder';
+import { nodeIdentity } from '../nodes/nodeIdentity';
 import './HostList.css';
 import '@/styles/wpo-lists.css';
 
@@ -161,14 +162,20 @@ export default function HostList(props: HostListProps) {
               disabled={!keys.length} onChange={(event) => onSelectionChange(event.target.checked ? keys : [])} />
             <span>{t('pages.hosts.fields.actions')}</span>
             <span>{t('pages.nodes.enable')}</span>
-            <span>{t('pages.hosts.fields.displayName')}</span>
+            <span className="host-name-header">{t('pages.hosts.fields.displayName')}</span>
+            <span>{t('pages.hosts.fields.address')}</span>
             <span>{t('pages.inbounds.protocol')}</span>
           </div>
           {sorted.map((h, idx) => {
             const ids = h.inboundIds || [];
             const name = h.remark || h.groupId;
-            const flag = name.match(/^[\u{1F1E6}-\u{1F1FF}]{2}/u)?.[0];
-            const displayName = flag ? name.slice(flag.length).trim() || name : name;
+            const { flag, name: displayName } = nodeIdentity(name);
+            const explicitAddresses = (h.hosts || []).map((address) => address.trim()).filter(Boolean);
+            // Prefer actual configured host addresses; when inherited, show only
+            // known addresses of the inbounds' hosting nodes, never guessed domains.
+            const addresses = [...new Set(explicitAddresses.length ? explicitAddresses :
+              ids.map((id) => inboundsMap.get(id)?.nodeAddress?.trim() || '').filter(Boolean))];
+            const addressText = addresses.join(', ');
             return (
               <div
                 key={h.groupId}
@@ -208,6 +215,10 @@ export default function HostList(props: HostListProps) {
                 <span className="host-remark" title={name}>
                   {flag && <span className="wpo-country-flag" aria-hidden>{flag}</span>}
                   <span className="host-remark-text">{displayName}</span>
+                </span>
+                <span className="host-address" title={addressText || undefined}>
+                  {addresses.length ? <span className="host-address-text">{addresses[0]}</span> : <span className="host-muted">—</span>}
+                  {addresses.length > 1 && <Tooltip title={addressText}><span className="host-address-more">+{addresses.length - 1}</span></Tooltip>}
                 </span>
                 <div className="host-protocols">
                   {ids.length ? inboundChip(ids[0]) : <span className="host-muted">—</span>}
