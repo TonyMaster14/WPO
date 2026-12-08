@@ -51,7 +51,7 @@ export default function CascadePage() {
               <Select style={{width:'100%',marginTop:8}} placeholder="Выберите зарубежную ноду" options={options.filter(n=>n.value!==entry)} value={exit} onChange={setExit} loading={loading} /></div>
             <div><Typography.Text strong>Дополнительные российские домены</Typography.Text>
               <Input.TextArea rows={5} value={domains} onChange={e=>setDomains(e.target.value)} placeholder="gosuslugi.ru&#10;avito.ru" style={{marginTop:8}} />
-              <Typography.Text type="secondary">По умолчанию через входную ноду идут домены .ru, .su и .рф, сервисы из списка GeoSite category-ru, 2ip.io и адреса из GeoIP RU.</Typography.Text></div>
+              <Typography.Text type="secondary">Через входную ноду идут домены .ru, .su и .рф, российские сервисы из базы доменов и российские IP-адреса.</Typography.Text></div>
             <Space wrap><Button type="primary" disabled={!entry||!exit||entry===exit} loading={busy} onClick={()=>apply(false)}>Применить каскад</Button>
             <Button danger disabled={!entry||!exit||entry===exit||busy} onClick={()=>apply(true)}>Блокировать зарубежный выход</Button></Space>
             {result && <Alert showIcon type="success" message={result}/>}
