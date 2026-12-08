@@ -1,14 +1,14 @@
 .hosts-workspace {
   width: 100%;
-  max-width: 900px;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 24px;
+  container-type: inline-size;
 }
 .host-summary {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 .host-summary-tile {
@@ -66,7 +66,7 @@
   gap: 8px;
   flex-wrap: wrap;
 }
-.host-toolbar-row { justify-content: space-between; margin-bottom: 10px; }
+.host-toolbar-row { justify-content: space-between; margin-bottom: 12px; }
 .host-rows { display: flex; flex-direction: column; gap: 8px; }
 .host-row {
   display: grid;
@@ -105,19 +105,19 @@
 .host-row.host-drop-before { box-shadow: inset 0 2px var(--ant-color-primary); }
 .host-row.host-drop-after { box-shadow: inset 0 -2px var(--ant-color-primary); }
 .host-empty { text-align: center; padding: 24px; color: var(--ant-color-text-secondary); display: flex; flex-direction: column; align-items: center; gap: 8px; }
-@media (max-width: 1000px) {
-  .host-summary-tile { gap: 6px; padding: 8px; }
-  .host-summary-icon { font-size: 19px; flex-basis: 19px; }
-  .host-summary-count { min-width: 36px; font-size: 20px; padding: 0 5px; }
-}
-@media (max-width: 600px) { .host-summary { grid-template-columns: minmax(0, 1fr); } .host-summary-tile { min-height: 46px; } }
+@container (max-width: 850px) { .host-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 480px) { .host-summary { grid-template-columns: minmax(0, 1fr); } .host-summary-tile { min-height: 46px; padding: 8px; } }
 
 .host-scroll { overflow-x: auto; padding-bottom: 4px; }
 .host-rows { min-width: 620px; --host-columns: 24px 188px 76px minmax(110px, 1fr) minmax(130px, .8fr); }
-.host-column-header, .host-row { display: grid; grid-template-columns: var(--host-columns); align-items: center; gap: 10px; padding: 8px 12px; text-align: center; }
+.host-column-header, .host-row { display: grid; grid-template-columns: var(--host-columns); align-items: center; gap: 10px; padding: 8px 10px; text-align: center; }
 .host-column-header { min-height: 38px; font-size: 12px; font-weight: 600; color: var(--ant-color-text-secondary); border: 1px solid var(--ant-color-border-secondary); border-radius: 12px; background: var(--ant-color-fill-quaternary); }
 .host-row { min-height: 50px; }
 .host-row-actions { gap: 6px; justify-content: center; }
 .host-row-actions .ant-btn { width: 30px; min-width: 30px; height: 30px; padding: 0; }
 .host-enable, .host-protocols { display: flex; justify-content: center; align-items: center; }
 .host-remark { text-align: center; font-weight: 600; }
+
+.host-row { font-size: 12px; }
+.host-remark { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; }
+.host-remark-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

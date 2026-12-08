@@ -167,6 +167,8 @@ export default function HostList(props: HostListProps) {
           {sorted.map((h, idx) => {
             const ids = h.inboundIds || [];
             const name = h.remark || h.groupId;
+            const flag = name.match(/^[\u{1F1E6}-\u{1F1FF}]{2}/u)?.[0];
+            const displayName = flag ? name.slice(flag.length).trim() || name : name;
             return (
               <div
                 key={h.groupId}
@@ -203,7 +205,10 @@ export default function HostList(props: HostListProps) {
                     <Switch size="small" checked={!h.isDisabled} aria-label={t('pages.hosts.fields.enable')} onChange={(next) => onToggleEnable(h, next)} />
                   </Tooltip>
                 </div>
-                <span className="host-remark" title={name}>{name}</span>
+                <span className="host-remark" title={name}>
+                  {flag && <span className="wpo-country-flag" aria-hidden>{flag}</span>}
+                  <span className="host-remark-text">{displayName}</span>
+                </span>
                 <div className="host-protocols">
                   {ids.length ? inboundChip(ids[0]) : <span className="host-muted">—</span>}
                   {ids.length > 1 && (
