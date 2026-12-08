@@ -38,7 +38,7 @@ export default function ConnectionsCard({
       <div className="ov-wide-head ov-wide-head-stack">
         <div className="ov-kicker">{t('pages.index.connectionCount')}</div>
         <div className="ov-conn-total">
-          <span className="ov-tile-number">{status.tcpCount + status.udpCount}</span>
+          <span className="ov-conn-number">{(status.tcpCount + status.udpCount).toLocaleString()}</span>
           <span className="ov-tile-unit">{t('pages.index.openSockets')}</span>
         </div>
       </div>
