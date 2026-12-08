@@ -229,7 +229,7 @@ export default function ObservatorySettingsTab({
       {hasMixedObservers && (
         <Alert type="warning" showIcon title={t('pages.xray.observatory.mixedLegacy')} />
       )}
-      <div>{activeView === 'observatory' ? observatorySection : burstSection}</div>
+      <div className="wpo-field-grid">{activeView === 'observatory' ? observatorySection : burstSection}</div>
     </Space>
   );
 }
