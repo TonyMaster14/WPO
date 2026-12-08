@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { createBrowserRouter, type RouteObject } from 'react-router';
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router';
 import { Spin } from 'antd';
 
 import PanelLayout from '@/layouts/PanelLayout';
@@ -30,10 +30,10 @@ export const routes: RouteObject[] = [
   {
     path: '/',
     element: <PanelLayout />,
-    children: PANEL_ROUTES.map((route) => {
+    children: [...PANEL_ROUTES.map((route) => {
       const element = withSuspense(<route.component />);
       return route.path === '/' ? { index: true, element } : { path: route.path.slice(1), element };
-    }),
+    }), { path: 'cascade', element: <Navigate to="/hosts?tab=cascade" replace /> }],
   },
 ];
 
