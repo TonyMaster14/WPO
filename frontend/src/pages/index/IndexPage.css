@@ -623,3 +623,19 @@
 ) { color: #fff; }
 .index-page.is-dark .ov-page .ov-state-version:hover,
 .index-page.is-dark .ov-page .ov-state-version:focus-visible { color: var(--ant-color-primary); }
+
+/* Fill the unused desktop viewport with the existing middle charts.
+   Preserve the top resource tiles and bottom system strip at natural sizes. */
+.ov-fit-chart { position: relative; flex: 1 1 auto; min-width: 0; }
+.ov-fit-plot { position: absolute; inset: 0; min-width: 0; }
+.index-page .ov-mid > .ant-card { display: flex; flex-direction: column; min-width: 0; }
+.index-page .ov-mid > .ant-card > .ant-card-body {
+  display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0;
+}
+.index-page .ov-mid .ov-wide-chart { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; }
+.index-page .ov-mid > .ant-card:last-child .ov-wide-chart { padding-bottom: 12px; }
+@media (min-width: 1101px) {
+  .index-page .ov-page { min-height: calc(100vh - 48px); min-height: calc(100dvh - 48px); }
+  .index-page .ov-page > :not(.ov-mid) { flex-shrink: 0; }
+  .index-page .ov-mid { flex: 1 0 auto; align-items: stretch; }
+}
