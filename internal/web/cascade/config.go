@@ -87,7 +87,11 @@ func Entry(raw string,s Spec)(string,error){
  if len(s.Tags)==0||len(s.Tags)>64{return "",fmt.Errorf("select at least one inbound")}
  for _,tag:=range s.Tags{if tag==""||tag=="api"||strings.HasPrefix(tag,Prefix){return "",fmt.Errorf("invalid inbound tag")}}
  if len(s.Domains)>500{return "",fmt.Errorf("too many domain rules")}
- domains:=[]string{"domain:ru","domain:su","domain:xn--p1ai"}
+ // Match Russian services on international domains even when their CDN IP is foreign.
+ domains:=[]string{
+  "domain:ru", "domain:su", "domain:xn--p1ai",
+  "geosite:category-ru", "domain:2ip.io",
+ }
  for _,d:=range s.Domains{d=strings.ToLower(strings.TrimSpace(d));if !domainPattern.MatchString(d)||strings.Contains(d,"..")||!strings.Contains(d,"."){return "",fmt.Errorf("invalid Russian domain")};domains=append(domains,"domain:"+d)}
  cfg,e:=decode(raw);if e!=nil{return "",e}
  obs,e:=array(cfg,"outbounds");if e!=nil{return "",e}
