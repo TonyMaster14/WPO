@@ -191,6 +191,10 @@ class UninstallTests(unittest.TestCase):
             (Path(d)/"install-stage").write_text("Установка панели и ноды\n")
             (Path(d)/"compose.json").write_text(json.dumps(m.compose_config(*domains,False)))
             self.assertTrue(m.resumable_build(*domains,domains))
+            # Current installs have only node and subscription roots, not a panel site.
+            (Path(d)/"sites"/domains[0]/"index.html").unlink()
+            (Path(d)/"sites"/domains[0]).rmdir()
+            self.assertTrue(m.resumable_build(*domains,domains))
             (Path(d)/"credentials").write_text("existing")
             self.assertFalse(m.resumable_build(*domains,domains))
 
