@@ -24,3 +24,39 @@ func TestEntryResolvesDomainsForIPRules(t *testing.T){
  cfg,e:=decode(raw);if e!=nil{t.Fatal(e)}
  if cfg["routing"].(map[string]any)["domainStrategy"]!="IPOnDemand"{t.Fatal("IP-based routing requires DNS resolution")}
 }
+
+func TestRussianServiceDomainsOnEntry(t *testing.T) {
+	s := spec(t)
+	raw, err := Entry(base, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := decode(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules := cfg["routing"].(Object)["rules"].([]any)
+	for _, item := range rules {
+		rule := item.(Object)
+		if rule["outboundTag"] == Prefix+s.ID+"-exit" {
+			t.Fatal("foreign catch-all precedes the Russian domain rule")
+		}
+		if rule["ruleTag"] != Prefix+s.ID+"-exit-ru" {
+			continue
+		}
+		if rule["outboundTag"] != "direct" {
+			t.Fatal("Russian domains must exit on the entry node")
+		}
+		seen := map[string]bool{}
+		for _, domain := range rule["domain"].([]any) {
+			seen[domain.(string)] = true
+		}
+		for _, domain := range []string{"domain:ru", "domain:su", "domain:xn--p1ai", "geosite:category-ru", "domain:2ip.io", "domain:example.com"} {
+			if !seen[domain] {
+				t.Errorf("missing Russian service matcher %s", domain)
+			}
+		}
+		return
+	}
+	t.Fatal("Russian domain rule missing")
+}
