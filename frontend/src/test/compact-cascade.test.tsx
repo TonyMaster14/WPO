@@ -19,7 +19,13 @@ describe('Standalone compact cascade', () => {
     expect(section.getAllByRole('combobox')).toHaveLength(2);
     expect(section.queryByRole('textbox')).toBeNull();
     expect(section.queryByRole('alert')).toBeNull();
-    expect(section.getByRole('button', { name: 'Применить каскад' }).hasAttribute('disabled')).toBe(true);
+    const apply = section.getByRole('button', { name: 'Применить каскад' });
+    const disable = section.getByRole('button', { name: 'Отключить каскад' });
+    expect(apply.hasAttribute('disabled')).toBe(true);
+    expect(disable.hasAttribute('disabled')).toBe(true);
+    expect(apply.closest('.cascade-actions')).toBe(disable.closest('.cascade-actions'));
+    expect(apply.closest('.cascade-actions')).not.toBeNull();
+    expect(section.queryByRole('button', { name: 'Блокировать зарубежный выход' })).toBeNull();
   });
 
   it('keeps Hosts and places Cascade directly below Nodes', () => {

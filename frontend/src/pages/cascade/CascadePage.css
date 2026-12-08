@@ -26,3 +26,13 @@
 @media (max-width: 768px) {
   .cascade-page .content-area { padding-top: 64px; }
 }
+
+/* Original action order, below the selectors, not separate stacked cards. */
+.cascade-actions {
+  align-self: flex-start;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+.cascade-actions .ant-btn { white-space: nowrap; }
