@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router';
 import { AllSetting } from '@/models/setting';
 import GeneralTab from '@/pages/settings/GeneralTab';
 import EmailTab from '@/pages/settings/EmailTab';
-import { HttpUtil, Msg } from '@/utils';
+import { HttpUtil, Msg, LanguageManager } from '@/utils';
 import { renderWithProviders } from './test-utils';
 import '@/styles/premium-settings.css';
 
@@ -14,6 +14,7 @@ describe('Premium settings content', () => {
   it('groups actual panel settings while preserving tabs and input handlers', async () => {
     vi.spyOn(HttpUtil, 'get').mockResolvedValue(new Msg(true, '', []));
     vi.spyOn(HttpUtil, 'post').mockResolvedValue(new Msg(false, ''));
+    vi.spyOn(LanguageManager, 'getLanguage').mockReturnValue('ru-RU');
     const updateSetting = vi.fn();
     const view = renderWithProviders(
       <MemoryRouter>
@@ -26,6 +27,9 @@ describe('Premium settings content', () => {
     expect(screen.getByRole('heading', { name: 'Panel connection' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Session and network security' })).toBeTruthy();
     expect(screen.getAllByRole('tab')).toHaveLength(6);
+    const language = view.container.querySelector('.wpo-language-option');
+    expect(language?.textContent).toBe('🇷🇺Русский');
+    expect(language?.querySelector('.wpo-language-flag')?.textContent).toBe('🇷🇺');
     const domain = screen.getByRole('textbox', { name: 'Listen Domain' });
     expect(domain.closest('.setting-list-control')).not.toBeNull();
     expect(domain.closest('.setting-list-item')?.querySelector('.setting-list-copy')).not.toBeNull();
