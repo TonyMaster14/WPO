@@ -732,35 +732,43 @@ def write_subscription_landing(domain):
     write_public_subscription_page(domain)
 
 PUBLIC_SUBSCRIPTION_HTML = """<!doctype html>
-<html lang="ru"><head>
+<html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#111c30">
-<title>WPO — Центр подключения</title>
+<meta name="theme-color" content="#f6f3eb">
+<meta name="description" content="A small collection of ideas for everyday walks, quiet moments and the changing seasons.">
+<title>Fieldnotes — Everyday outdoors</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232d4739'/%3E%3Cpath d='M18 45Q18 20 46 18Q44 44 18 45M18 45L37 27' fill='none' stroke='%23f6f3eb' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
-*{box-sizing:border-box}body{margin:0;background:#111c30;color:#eef3fc;font:16px/1.65 system-ui,sans-serif}
-.wrap{max-width:1080px;padding:0 24px;margin:auto}header{border-bottom:1px solid #2e405b;padding:25px 0}
-.brand{font-weight:800;font-size:23px;letter-spacing:.13em}.brand small{font-size:12px;color:#aabbd4;letter-spacing:0;font-weight:500;margin-left:12px}
-.hero{padding:90px 0 56px;background:radial-gradient(ellipse at 75% 15%,#244b72 0,transparent 58%)}
-.eyebrow{font-size:12px;letter-spacing:.2em;color:#a0c9ff;text-transform:uppercase}
-h1{font-size:clamp(36px,6vw,65px);line-height:1.13;letter-spacing:-.04em;margin:16px 0;max-width:780px}
-p{color:#bac9dc;max-width:680px}h2{font-size:24px;margin:0 0 20px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}
-article{border:1px solid #354963;background:#192940;border-radius:16px;padding:25px}
-article span{color:#95c4ff;font-size:13px;font-weight:700}h3{margin:10px 0;font-size:20px}article p{margin:0}
-.notice{margin:30px 0 54px;border-left:3px solid #8db9ed;padding:8px 20px}
-footer{border-top:1px solid #2e405b;padding:26px 0;color:#aabbd4;font-size:13px}
-@media(max-width:600px){.hero{padding:54px 0 32px}.brand small{display:block;margin-left:0}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#f6f3eb;color:#243b31;font:16px/1.65 system-ui,sans-serif}
+.wrap{max-width:1120px;padding:0 28px;margin:auto}header{border-bottom:1px solid #d9ded2}
+nav{display:flex;align-items:center;justify-content:space-between;gap:22px;min-height:84px;flex-wrap:wrap}
+.brand{font-family:Georgia,serif;font-size:30px;font-weight:700;letter-spacing:-.05em;color:#243b31;text-decoration:none}
+.navlinks{display:flex;gap:25px;flex-wrap:wrap}.navlinks a{color:#405c4c;text-decoration:none;font-size:14px}.navlinks a:hover{text-decoration:underline}
+.hero{display:grid;grid-template-columns:1.04fr 1fr;gap:44px;align-items:center;padding-top:68px;padding-bottom:68px}
+.eyebrow{font-size:12px;letter-spacing:.18em;text-transform:uppercase;font-weight:700;color:#57715d}
+h1,h2,h3{font-family:Georgia,serif;font-weight:400;line-height:1.15}h1{font-size:clamp(42px,6vw,78px);letter-spacing:-.055em;margin:15px 0 22px}
+p{color:#506455;margin:0 0 17px}.hero p{max-width:460px;font-size:18px}
+.cta{display:inline-block;background:#2d4739;color:#fff;text-decoration:none;padding:12px 22px;border-radius:4px;margin-top:8px}
+.illustration{overflow:hidden;background:#dce5d2;border-radius:48% 48% 8px 8px;aspect-ratio:1.08;display:flex;align-items:center}
+.illustration svg{width:100%;height:auto;display:block}
+.journal{padding-top:38px;padding-bottom:65px;border-top:1px solid #d9ded2}.journal h2{font-size:36px;margin:12px 0 27px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+article{background:#fffcf6;border:1px solid #dce1d7;padding:24px;border-radius:8px}article .num{font-size:12px;color:#57715d;letter-spacing:.12em;font-weight:700}
+article h3{font-size:26px;margin:14px 0 12px}article p{font-size:15px}
+details{border-top:1px solid #dce1d7;padding-top:13px}summary{cursor:pointer;color:#2d4739;font-weight:650;font-size:14px}details p{margin:12px 0 0}
+.about{background:#e5e9dd;padding:45px 0}.about h2{font-size:30px;margin:0 0 12px}.about p{max-width:680px;margin:0}
+footer{padding:25px 0;color:#57715d;font-size:13px}a:focus-visible,summary:focus-visible{outline:2px solid #57715d;outline-offset:5px}
+@media(max-width:760px){.hero{grid-template-columns:1fr;gap:26px;padding-top:38px;padding-bottom:40px}.illustration{max-width:500px}.grid{grid-template-columns:1fr}.wrap{padding-left:20px;padding-right:20px}.navlinks{gap:16px}}
 </style></head>
-<body><header><div class="wrap brand">WPO <small>Web Panel Online</small></div></header>
-<main><section class="hero"><div class="wrap"><div class="eyebrow">Центр подключения</div>
-<h1>Ваш доступ.<br>Ваша подписка.</h1>
-<p>Информационный портал сервиса WPO. Персональная подписка позволяет получить параметры подключения и сведения о доступе в одном месте.</p></div></section>
-<section class="wrap"><h2>Как начать работу</h2><div class="grid">
-<article><span>ШАГ 01</span><h3>Получите ссылку</h3><p>Обратитесь к администратору сервиса за своей персональной ссылкой.</p></article>
-<article><span>ШАГ 02</span><h3>Откройте подписку</h3><p>На персональной странице доступны параметры подключения, срок действия и сведения о трафике.</p></article>
-<article><span>ШАГ 03</span><h3>Подключитесь</h3><p>Добавьте подписку в совместимое приложение по инструкции администратора.</p></article>
-</div><div class="notice"><strong>Конфиденциальность доступа</strong><p>Не передавайте персональную ссылку посторонним. На этой публичной странице данные пользователей не отображаются.</p></div></section></main>
-<footer><div class="wrap">Web Panel Online · Информационный портал</div></footer></body></html>
+<body><header><nav class="wrap"><a class="brand" href="#home">fieldnotes.</a><div class="navlinks"><a href="#journal">Journal</a><a href="#about">About</a></div></nav></header>
+<main id="home"><section class="wrap hero"><div><div class="eyebrow">Everyday outdoors</div><h1>A little closer<br>to nature.</h1><p>Small ideas for getting outside, noticing the details and enjoying the changing seasons.</p><a class="cta" href="#journal">Explore the journal</a></div>
+<div class="illustration"><svg viewBox="0 0 600 555" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Illustrated forest, hills and a golden sun"><rect width="600" height="555" fill="#dce5d2"/><circle cx="405" cy="148" r="63" fill="#e7bc70"/><path d="M0 307Q145 170 296 287Q443 174 600 268V555H0Z" fill="#a0b59b"/><path d="M0 361Q135 270 285 355Q443 241 600 349V555H0Z" fill="#738f77"/><path d="M0 423Q130 333 304 412Q466 324 600 399V555H0Z" fill="#405f4c"/><path d="M0 496Q181 417 361 476Q488 423 600 470V555H0Z" fill="#2d4739"/><g fill="#203c30"><path d="M88 449V283L44 364H68L35 420H72V449Z"/><path d="M88 283L132 364H108L141 420H104V449H88Z"/><path d="M505 447V263L457 353H481L444 414H487V447Z"/><path d="M505 263L553 353H529L566 414H523V447H505Z"/><path d="M551 480V358L517 425H533L510 460H539V480Z"/><path d="M551 358L585 425H569L592 460H563V480H551Z"/></g><path d="M300 555Q234 499 319 463Q361 444 345 416" fill="none" stroke="#c6b58c" stroke-width="19" stroke-linecap="round"/></svg></div></section>
+<section class="wrap journal" id="journal"><div class="eyebrow">The journal</div><h2>Three small ways to slow down</h2><div class="grid">
+<article><div class="num">01 / WALK</div><h3>Take the scenic route</h3><p>Turn an ordinary walk into a chance to discover something new in your neighbourhood.</p><details><summary>Read the note</summary><p>Choose a familiar destination and take a different public path. Notice three things you would normally pass by: a tree, a building detail or the sound of birds. Allow extra time and dress for the weather.</p></details></article>
+<article><div class="num">02 / OBSERVE</div><h3>Keep a nature journal</h3><p>A few words or a quick sketch can capture a moment better than a long entry.</p><details><summary>Read the note</summary><p>Write the date, weather and one observation. Return to the same spot over several weeks to see how light, leaves and wildlife change. A simple notebook is all you need.</p></details></article>
+<article><div class="num">03 / REST</div><h3>Make space for quiet</h3><p>Find a comfortable outdoor spot and give yourself a few unhurried minutes.</p><details><summary>Read the note</summary><p>Put your phone away, look around and listen. Choose a safe, accessible place and leave it as you found it. Even a short visit to a local green space can become a pleasant routine.</p></details></article>
+</div></section><section class="about" id="about"><div class="wrap"><h2>About Fieldnotes</h2><p>A small independent digital journal about simple outdoor habits, everyday observation and the pleasure of spending time in nature. Read at your own pace.</p></div></section></main>
+<footer><div class="wrap">Fieldnotes · Everyday outdoors</div></footer></body></html>
 """
 
 def write_public_subscription_page(domain):

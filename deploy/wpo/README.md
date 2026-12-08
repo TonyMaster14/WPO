@@ -18,4 +18,4 @@ Ordinary updates preserve the existing site, including old built-in pages. To ch
 
 ## Public subscription domain
 
-The public root of the configured subscription domain serves an independent, self-contained WPO information page. Personal /sub/, /json/ and /clash/ links and their assets are unchanged. Install and update generate this page automatically. To refresh only this public page on an existing panel VPS, run the bootstrap with `--refresh-sub-site`. This validates the served HTTPS content and does not restart containers.
+The public root of the configured subscription domain serves an independent, self-contained English outdoor journal called Fieldnotes, with original text and inline SVG artwork. Personal /sub/, /json/ and /clash/ links and their assets are unchanged. Install and update generate this page automatically. To refresh only this public page on an existing panel VPS, run the bootstrap with `--refresh-sub-site`. This validates the served HTTPS content and does not restart containers.
