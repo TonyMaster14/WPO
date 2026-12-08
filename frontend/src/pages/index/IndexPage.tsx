@@ -4,7 +4,6 @@ import { Button, ConfigProvider, Layout, Modal, Result, Spin, message } from 'an
 import {
   CopyOutlined,
   CloudDownloadOutlined,
-  DatabaseOutlined,
   HddOutlined,
   SwapOutlined,
 } from '@ant-design/icons';
@@ -221,7 +220,13 @@ export default function IndexPage() {
                       isMobile={isMobile}
                     />
                     <VitalTile
-                      icon={<DatabaseOutlined aria-hidden />}
+                      icon={
+                        <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor"
+                          strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <rect x="2" y="6" width="20" height="11" rx="1.5" />
+                          <path d="M5 17v3m4-3v3m6-3v3m4-3v3M6 10v3m4-3v3m4-3v3m4-3v3" />
+                        </svg>
+                      }
                       label={t('pages.index.memory')}
                       percent={status.mem.percent}
                       statusColor={status.mem.color}
