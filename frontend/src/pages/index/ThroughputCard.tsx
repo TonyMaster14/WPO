@@ -4,7 +4,7 @@ import { Card, theme } from 'antd';
 import { ArrowDownOutlined, ArrowUpOutlined } from '@ant-design/icons';
 
 import { SizeFormatter } from '@/utils';
-import { Sparkline } from '@/components/viz';
+import OverviewFitChart from './OverviewFitChart';
 import type { Status } from '@/models/status';
 import { mean, peak } from './useOverviewHistory';
 
@@ -60,11 +60,11 @@ export default function ThroughputCard({
       </div>
 
       <div className="ov-wide-chart">
-        <Sparkline
+        <OverviewFitChart
           data={up}
           data2={down}
           labels={labels}
-          height={isMobile ? 140 : 186}
+          minHeight={isMobile ? 140 : 186}
           strokeWidth={1.75}
           fillOpacity={0.24}
           showTooltip
