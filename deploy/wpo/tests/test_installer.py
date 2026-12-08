@@ -295,3 +295,40 @@ class NodeSiteLanguageTests(unittest.TestCase):
                 m.set_site_language("en",archive)
                 self.assertEqual(json.loads((root / "state.json").read_text())["site_language"], "en")
                 self.assertIn('<html lang="en">', (root / "sites/msk.example.com/index.html").read_text())
+
+class PublicSubscriptionSiteTests(unittest.TestCase):
+    def test_public_page_is_separate_from_personal_assets(self):
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            target=root/"sites"/"sub.example.com"
+            target.mkdir(parents=True)
+            private=target/"wpo-sub.js"
+            private.write_text("unchanged")
+            with patch.object(m,"ROOT",root):
+                m.write_public_subscription_page("sub.example.com")
+            page=(target/"index.html").read_text()
+            self.assertIn("Центр подключения",page)
+            self.assertIn("Персональная подписка",page)
+            self.assertNotIn("<script",page)
+            self.assertEqual(private.read_text(),"unchanged")
+            self.assertEqual((target/"index.html").stat().st_mode & 0o777,0o644)
+
+    def test_site_only_refresh_uses_configured_domain(self):
+        import json, io, tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            (root/"state.json").write_text(json.dumps({"panel":"panel.example.com","sub":"sub.example.com"}))
+            with patch.object(m,"ROOT",root), patch.object(m.urllib.request,"urlopen",return_value=io.BytesIO(m.PUBLIC_SUBSCRIPTION_HTML.encode())) as fetch, patch.object(m,"compose") as compose:
+                m.refresh_public_subscription_site()
+                fetch.assert_called_once_with("https://sub.example.com/",timeout=15)
+                compose.assert_not_called()
+
+    def test_root_does_not_replace_subscription_routes(self):
+        conf=m.nginx_config("panel.example.com","fi.example.com","sub.example.com")
+        self.assertIn("root /sites/sub.example.com; index index.html; location = / { try_files /index.html =404; }",conf)
+        for route in ("/sub/","/json/","/clash/"):
+            self.assertIn(route,conf)
+        self.assertIn("proxy_pass http://panel:2096",conf)
