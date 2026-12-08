@@ -202,8 +202,10 @@ export default function LoginPage() {
             ) : (
               <div className="login-card">
                 <div className="brand">
-                  {/* The installed WPO branding script inserts the original W mark here. */}
-                  <span className="brand-name">WPO</span>
+                  <span className="brand-name">
+                    <img className="wpo-login-icon" src="/wpo-icon.png?v=18" alt="" aria-hidden="true" />
+                    <span>WPO</span>
+                  </span>
                   <span className="brand-accent" aria-hidden="true" />
                 </div>
                 <h2 className="welcome">
