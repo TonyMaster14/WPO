@@ -447,7 +447,7 @@ def install(args):
             raise
 
 def collect_site_language(initial=None, *, node_name="", node_domain=""):
-    """Select a public node information page, without IP lookups or prompts."""
+    """Select a node template language, without IP lookups or prompts."""
     if initial in ("ru", "en"):
         return initial
     # Match location labels, not the domain's TLD or the language of its name.
@@ -467,14 +467,14 @@ def collect_site_language(initial=None, *, node_name="", node_domain=""):
         return "ru"
     return "en"
 
-def set_site_language(language):
+def set_site_language(language, archive=None):
     state_path=ROOT/"state.json"
     state=json.loads(state_path.read_text())
     node=sites.domain_name(state["node"])
-    sites.ensure_node_site(node,ROOT/"sites",language=language)
+    sites.ensure_node_site(node,ROOT/"sites",archive,language=language,replace=True)
     state["site_language"]=language
     write(state_path,json.dumps(state),0o600)
-    print("Язык информационной страницы: "+("Русский" if language=="ru" else "Английский"),flush=True)
+    print("Язык шаблона сайта: "+("Русский" if language=="ru" else "Английский"),flush=True)
 
 
 def install_impl(args):
@@ -482,7 +482,7 @@ def install_impl(args):
     label=node_label(args.name or input("Название ноды ["+node+"]: ").strip() or node,
         "")
     language=collect_site_language(getattr(args,"site_language",None), node_name=label, node_domain=node)
-    print("Язык информационной страницы: "+("Русский" if language=="ru" else "Английский"),flush=True)
+    print("Язык шаблона сайта: "+("Русский" if language=="ru" else "Английский"),flush=True)
     resume=resumable_build(panel,node,sub,domains)
     resume_acme=resume and (ROOT/"install-stage").read_text().strip()=="Выпуск сертификатов ACME"
     preflight(domains,args.expected_ip,resume=resume)
@@ -543,7 +543,7 @@ def install_impl(args):
                 issue_certificate(d,email,i,len(domains))
             print(f"Все сертификаты установлены: {len(domains)}/{len(domains)}.",flush=True)
             compose("down")
-    if resume: sites.ensure_node_site(node,ROOT/"sites",language=language)
+    if resume: sites.ensure_node_site(node,ROOT/"sites",args.archive,language=language)
     stage("Установка панели и ноды" if panel else "Установка ноды")
     print("Загрузка и запуск компонентов..." if os.environ.get("WPO_RELEASE_IMAGE") else "Сборка и запуск компонентов...",flush=True)
     if binary is None:
@@ -961,7 +961,7 @@ def main():
     p.add_argument("--check",action="store_true",help="Проверить генератор, ничего не устанавливать")
     a=p.parse_args()
     if a.set_site_language:
-        set_site_language(a.set_site_language)
+        set_site_language(a.set_site_language, a.archive)
         return
     if a.update_app:
         with install_logging(): update_app()

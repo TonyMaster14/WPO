@@ -118,39 +118,61 @@ def service_site(root, language):
     (root/"index.html").write_text(content, encoding="utf-8")
 
 
-def ensure_node_site(domain, output, archive=None, language=None):
+def ensure_node_site(domain, output, archive=None, language=None, *, replace=False):
+    """Install a localized collection site; keep an existing site on routine updates."""
     domain=domain_name(domain)
+    if language not in (None, "ru", "en"):
+        raise ValueError("Unsupported site language")
     target=output/domain
-    marker=target/".wpo-template.json"
+    if target.is_symlink():
+        raise ValueError("Недопустимая ссылка: " + domain)
     try:
-        if json.loads(marker.read_text()).get("version")== (9 if language == "ru" else 6) and json.loads(marker.read_text()).get("language")==language and complete_site(target): return
-    except (OSError, ValueError): pass
+        if complete_site(target) and not replace:
+            return
+        marker=json.loads((target/".wpo-template.json").read_text())
+        if (replace and marker.get("source")=="collection" and marker.get("language")==language
+                and archive is None and complete_site(target)):
+            return
+    except (OSError, ValueError, TypeError):
+        pass
     output.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output) as tmp:
         staging=Path(tmp)
         try:
+            prepare([domain],staging,archive,language=language)
+            if not complete_site(staging/domain):
+                raise ValueError("Неполный шаблон")
+        except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+            # Never replace an existing site with a fallback after a failed download.
+            # An explicitly requested archive must not silently be ignored either.
+            if replace or archive is not None or target.exists():
+                raise
+            shutil.rmtree(staging/domain,ignore_errors=True)
             if language is not None:
                 service_site(staging/domain, language)
-            elif target.exists() and archive is None:
-                fallback_site(staging/domain)
             else:
-                prepare([domain],staging,archive)
-            if not complete_site(staging/domain): raise ValueError("Неполный шаблон")
-        except (OSError,ValueError):
-            shutil.rmtree(staging/domain,ignore_errors=True)
-            if language is not None: service_site(staging/domain, language)
-            else: fallback_site(staging/domain)
-            print("Использован встроенный шаблон сайта",flush=True)
-        (staging/domain/".wpo-template.json").write_text(json.dumps({"version":9 if language == "ru" else 6,"template":"validated","language":language}))
-        if target.exists(): target.rename(staging/"previous")
-        try: (staging/domain).rename(target)
+                fallback_site(staging/domain)
+            (staging/domain/".wpo-template.json").write_text(json.dumps({
+                "source":"fallback","language":language,"template":"WPO"
+            }))
+            print("Коллекция недоступна: использован встроенный шаблон нужного языка",flush=True)
+        if target.exists():
+            target.rename(staging/"previous")
+        try:
+            (staging/domain).rename(target)
         except Exception:
-            if (staging/"previous").exists(): (staging/"previous").rename(target)
+            if (staging/"previous").exists():
+                (staging/"previous").rename(target)
             raise
 
-def prepare_remote(domains, output, work):
+def prepare_remote(domains, output, work, language=None):
     """Fetch only small complete sites from the pinned collection."""
-    collection = json.loads(CATALOG.read_text())["collections"][0]
+    collections = json.loads(CATALOG.read_text())["collections"]
+    collection = collections[0] if language is None else next(
+        (item for item in collections if item.get("languages", {}).get(language)), None)
+    if collection is None:
+        raise ValueError("Нет проверенной языковой группы шаблонов")
+    allowed = None if language is None else set(collection["languages"][language])
     repo = collection["repository"].removeprefix("https://github.com/")
     rev = collection["revision"]
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) or not re.fullmatch(r"[a-f0-9]{40}", rev):
@@ -173,6 +195,8 @@ def prepare_remote(domains, output, work):
         if path.name != "index.html" or len(path.parts) < 2 or not size:
             continue
         folder = path.parent
+        if allowed is not None and str(folder) not in allowed:
+            continue
         group = [(p,n) for p,n in files if p.is_relative_to(folder)]
         if len(group) <= 100 and sum(n for _,n in group) <= 8 * 1024 * 1024:
             choices.append((folder,group))
@@ -190,7 +214,10 @@ def prepare_remote(domains, output, work):
             dest = target.joinpath(*path.relative_to(folder).parts)
             dest.parent.mkdir(parents=True, exist_ok=True)
             jobs.append((path,dest,size))
-        (target / ".wpo-template.json").write_text(json.dumps({"template":str(folder),"revision":rev}))
+        (target / ".wpo-template.json").write_text(json.dumps({
+            "source":"collection","collection":collection["name"],"template":str(folder),
+            "revision":rev,"language":language
+        }))
         staged.append((domain,target))
     def download(job):
         path, dest, size = job
@@ -209,7 +236,38 @@ def prepare_remote(domains, output, work):
             raise ValueError("Каталог создан параллельно: " + domain)
         target.rename(output / domain)
 
-def prepare(domains, output, archive=None):
+def archive_site_language(raw):
+    """Conservative language detection for an authorized local archive."""
+    class PageLanguage(HTMLParser):
+        lang = ""
+        text = []
+        ignored = 0
+        def __init__(self):
+            super().__init__()
+            self.text = []
+        def handle_starttag(self, tag, attrs):
+            if tag == "html":
+                self.lang = (dict(attrs).get("lang") or "").lower().split("-")[0]
+            if tag in ("script", "style"):
+                self.ignored += 1
+        def handle_endtag(self, tag):
+            if tag in ("script", "style") and self.ignored:
+                self.ignored -= 1
+        def handle_data(self, data):
+            if not self.ignored:
+                self.text.append(data)
+    page = PageLanguage()
+    page.feed(raw.decode("utf-8", errors="replace"))
+    visible = " ".join(page.text)
+    if re.search(r"[А-Яа-яЁё]{3,}", visible):
+        return "ru" if page.lang in ("", "ru", "en") else None
+    if page.lang == "en" and re.search(r"[A-Za-z]{3,}", visible):
+        return "en"
+    return None
+
+def prepare(domains, output, archive=None, language=None):
+    if language not in (None, "ru", "en"):
+        raise ValueError("Unsupported site language")
     domains = list(dict.fromkeys(domain_name(d) for d in domains))
     output.mkdir(parents=True, exist_ok=True)
     pending = []
@@ -229,7 +287,7 @@ def prepare(domains, output, archive=None):
         source = work / "source"
         source.mkdir()
         if archive is None:
-            prepare_remote(pending, output, work)
+            prepare_remote(pending, output, work, language=language)
             return
         # Read the ZIP directory and extract only the selected sites, not the whole collection.
         staged=[]
@@ -240,6 +298,17 @@ def prepare(domains, output, archive=None):
                 and PurePosixPath(i.filename).parent!=PurePosixPath(".")
                 and not any(x.startswith(".") for x in PurePosixPath(i.filename).parts)})
             choices=[p for p in choices if len(p.parts)>=2] or choices
+            if language is not None:
+                matching=[]
+                for folder in choices:
+                    index=str(folder/"index.html")
+                    if z.getinfo(index).file_size > 1024*1024:
+                        continue
+                    if archive_site_language(z.read(index)) == language:
+                        matching.append(folder)
+                choices=matching
+                if not choices:
+                    raise ValueError("В архиве нет подтверждённых шаблонов нужного языка")
             if not choices:
                 raise ValueError("В коллекции нет index.html")
             secrets.SystemRandom().shuffle(choices)
@@ -261,7 +330,9 @@ def prepare(domains, output, archive=None):
                             shutil.copyfileobj(src,out)
                 if not (target/"index.html").stat().st_size:
                     raise ValueError("Пустой шаблон")
-                (target/".wpo-template.json").write_text(json.dumps({"template":str(selected)}))
+                (target/".wpo-template.json").write_text(json.dumps({
+                    "source":"collection","collection":"local archive","template":str(selected),"language":language
+                }))
                 staged.append((d,target))
         for d, target in staged:
             if (output / d).exists():
@@ -272,10 +343,11 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--root", type=Path, default=Path("/var/www/wpo"))
     p.add_argument("--archive", type=Path, help="Local collection archive with permission to use")
+    p.add_argument("--language", choices=["ru","en"])
     p.add_argument("domains", nargs="+")
     args = p.parse_args()
     try:
-        prepare(args.domains, args.root, args.archive)
+        prepare(args.domains, args.root, args.archive, language=args.language)
     except Exception as e:
         p.exit(1, "Установка шаблона сайта: ошибка: " + str(e) + "\n")
     print("Шаблон сайта установлен")

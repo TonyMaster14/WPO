@@ -283,10 +283,15 @@ class NodeSiteLanguageTests(unittest.TestCase):
             root = Path(d)
             state = {"node": "msk.example.com", "panel": None, "sub": None, "site_language": "en"}
             (root / "state.json").write_text(json.dumps(state))
+            import zipfile
+            archive=root/"localized.zip"
+            with zipfile.ZipFile(archive,"w") as z:
+                z.writestr("repo/ru/index.html", '<html lang="ru"><h1>Русский сайт</h1></html>')
+                z.writestr("repo/en/index.html", '<html lang="en"><h1>English site</h1></html>')
             with patch.object(m, "ROOT", root):
-                m.set_site_language("ru")
+                m.set_site_language("ru",archive)
                 self.assertEqual(json.loads((root / "state.json").read_text())["site_language"], "ru")
                 self.assertIn('<html lang="ru">', (root / "sites/msk.example.com/index.html").read_text())
-                m.set_site_language("en")
+                m.set_site_language("en",archive)
                 self.assertEqual(json.loads((root / "state.json").read_text())["site_language"], "en")
                 self.assertIn('<html lang="en">', (root / "sites/msk.example.com/index.html").read_text())
