@@ -118,10 +118,7 @@
     "routing": "Маршрутизация",
     "outbounds": "Исходящие",
     "apiDocs": "Документация API",
-    "donate": "Поддержать",
-    "sponsors": "Спонсоры",
     "hosts": "Хосты",
-    "docs": "Документация",
     "openMenu": "Открыть меню",
     "pinSidebar": "Закрепить боковую панель",
     "unpinSidebar": "Открепить боковую панель",
@@ -2427,13 +2424,11 @@
         "clash": "Clash (mihomo)"
       },
       "fields": {
-        "remark": "Примечание",
         "displayName": "Название",
         "serverDescription": "Описание",
         "inbound": "Входящие",
         "address": "Адрес",
         "port": "Порт",
-        "endpoint": "Конечная точка",
         "enable": "Включить",
         "actions": "Действия",
         "security": "Безопасность",
@@ -2458,8 +2453,7 @@
         "randomCount": "Количество случайных IP",
         "tags": "Теги",
         "nodeGuids": "Ноды",
-        "excludeFromSubTypes": "Исключить из форматов",
-        "inheritAddress": "Наследует адрес"
+        "excludeFromSubTypes": "Исключить из форматов"
       },
       "hints": {
         "address": "Оставьте пустым, чтобы унаследовать собственный адрес входящего.",
@@ -2875,7 +2869,6 @@
   "commandPalette": {
     "title": "Командная строка",
     "placeholder": "Введите команду или найдите клиентов, инбаунды, страницы...",
-    "search": "Поиск...",
     "navigation": "Навигация",
     "actions": "Действия",
     "navigate": "Перейти",
