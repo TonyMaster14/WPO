@@ -89,7 +89,7 @@ export default function HappSettingsContent({
               isMobile,
             ),
             children: (
-              <>
+              <div className="wpo-field-grid">
                 <SettingListItem
                   paddings="small"
                   title={t('pages.settings.subEnableRouting')}
@@ -181,7 +181,7 @@ export default function HappSettingsContent({
                     onChange={(v) => updateSetting({ subHideSettings: v })}
                   />
                 </SettingListItem>
-              </>
+              </div>
             ),
           },
           {
@@ -192,7 +192,7 @@ export default function HappSettingsContent({
               isMobile,
             ),
             children: (
-              <>
+              <div className="wpo-field-grid">
                 <SettingListItem
                   paddings="small"
                   title={t('pages.settings.subHappSubInfoText')}
@@ -326,7 +326,7 @@ export default function HappSettingsContent({
                     </Space>
                   </Space>
                 </SettingListItem>
-              </>
+              </div>
             ),
           },
           {
@@ -337,7 +337,7 @@ export default function HappSettingsContent({
               isMobile,
             ),
             children: (
-              <>
+              <div className="wpo-field-grid">
                 <SettingListItem
                   paddings="small"
                   title={t('pages.settings.subHappTunMode')}
@@ -493,7 +493,7 @@ export default function HappSettingsContent({
                     onChange={(e) => updateSetting({ subHappPerAppList: e.target.value })}
                   />
                 </SettingListItem>
-              </>
+              </div>
             ),
           },
           {
@@ -504,7 +504,7 @@ export default function HappSettingsContent({
               isMobile,
             ),
             children: (
-              <>
+              <div className="wpo-field-grid">
                 <SettingListItem
                   paddings="small"
                   title={t('pages.settings.subHappProviderId')}
@@ -551,7 +551,7 @@ export default function HappSettingsContent({
                     onChange={(v) => updateSetting({ subHappAlwaysHwid: v })}
                   />
                 </SettingListItem>
-              </>
+              </div>
             ),
           },
         ]}
