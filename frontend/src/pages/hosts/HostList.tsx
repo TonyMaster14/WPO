@@ -1,10 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Card, Popover, Space, Switch, Table, Tag, Tooltip } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import { Button, Checkbox, Popover, Spin, Switch, Tag, Tooltip } from 'antd';
 import {
-  ArrowDownOutlined,
-  ArrowUpOutlined,
   DeleteOutlined,
   EditOutlined,
   GlobalOutlined,
@@ -75,7 +72,6 @@ export default function HostList(props: HostListProps) {
     hosts,
     inboundOptions,
     loading,
-    isMobile,
     selectedGroupIds,
     onSelectionChange,
     onAdd,
@@ -112,216 +108,21 @@ export default function HostList(props: HostListProps) {
     },
   });
 
-  const columns: ColumnsType<HostRecord> = [
-    {
-      title: t('pages.hosts.fields.actions'),
-      key: 'actions',
-      width: 196,
-      render: (_, h, idx) => {
-        const count = sorted.length;
-        return (
-          <Space size={2}>
-            <Button
-              size="small"
-              type="text"
-              className="host-drag-handle"
-              icon={<HolderOutlined aria-hidden />}
-              aria-label={t('pages.hosts.dragToReorder', { name: h.remark || h.groupId })}
-              disabled={reordering || loading}
-              onPointerDown={(event) => onHandlePointerDown(h.groupId, event)}
-            />
-            <Tooltip title={t('pages.hosts.moveUp')}>
-              <Button
-                size="small"
-                type="text"
-                icon={<ArrowUpOutlined aria-hidden />}
-                aria-label={t('pages.hosts.moveUp')}
-                disabled={reordering || loading || idx === 0}
-                onClick={() => onMove(h, 'up')}
-              />
-            </Tooltip>
-            <Tooltip title={t('pages.hosts.moveDown')}>
-              <Button
-                size="small"
-                type="text"
-                icon={<ArrowDownOutlined aria-hidden />}
-                aria-label={t('pages.hosts.moveDown')}
-                disabled={reordering || loading || idx >= count - 1}
-                onClick={() => onMove(h, 'down')}
-              />
-            </Tooltip>
-            <Tooltip title={t('edit')}>
-              <Button
-                size="small"
-                type="text"
-                icon={<EditOutlined aria-hidden />}
-                aria-label={t('edit')}
-                onClick={() => onEdit(h)}
-              />
-            </Tooltip>
-            <Tooltip title={t('delete')}>
-              <Button
-                size="small"
-                type="text"
-                danger
-                icon={<DeleteOutlined aria-hidden />}
-                aria-label={t('delete')}
-                onClick={() => onDelete(h)}
-              />
-            </Tooltip>
-          </Space>
-        );
-      },
-    },
-    {
-      title: t('pages.hosts.fields.enable'),
-      key: 'enable',
-      width: 90,
-      render: (_, h) => (
-        <Switch
-          size="small"
-          checked={!h.isDisabled}
-          aria-label={t('pages.hosts.fields.enable')}
-          onChange={(next) => onToggleEnable(h, next)}
-        />
-      ),
-    },
-    {
-      title: t('pages.hosts.fields.remark'),
-      dataIndex: 'remark',
-      key: 'remark',
-      render: (_, h) => (
-        <div className="host-remark-cell">
-          <span className="host-remark">{h.remark}</span>
-          {h.serverDescription ? <span className="host-desc">{h.serverDescription}</span> : null}
-        </div>
-      ),
-    },
-    {
-      title: t('pages.hosts.fields.endpoint'),
-      key: 'endpoint',
-      render: (_, h) => {
-        const addrs = h.hosts?.filter((a) => a.trim() !== '') || [];
-        if (addrs.length === 0)
-          return <Tag color="orange">{t('pages.hosts.fields.inheritAddress') || 'inherits'}</Tag>;
-        const visible = addrs.slice(0, 1);
-        const overflow = addrs.slice(1);
-        return (
-          <>
-            {visible.map((addr) => (
-              <Tag key={addr}>{addr}</Tag>
-            ))}
-            {overflow.length > 0 && (
-              <Popover
-                trigger="click"
-                placement="bottomRight"
-                content={
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 4,
-                      maxWidth: 280,
-                      maxHeight: 280,
-                      overflowY: 'auto',
-                    }}
-                  >
-                    {overflow.map((addr) => (
-                      <Tag key={addr}>{addr}</Tag>
-                    ))}
-                  </div>
-                }
-              >
-                <Tag color="default" style={{ margin: 2, cursor: 'pointer' }}>
-                  +{overflow.length}
-                </Tag>
-              </Popover>
-            )}
-          </>
-        );
-      },
-    },
-    {
-      title: t('pages.hosts.fields.inbound'),
-      key: 'inbound',
-      render: (_, h) => {
-        const ids = h.inboundIds || [];
-        if (ids.length === 0) return <span className="host-muted">—</span>;
-        const visible = ids.slice(0, 1);
-        const overflow = ids.slice(1);
-        const chip = (id: number) => {
-          const ib = inboundsMap.get(id);
-          const label = ib ? ib.remark || ib.tag || `#${id}` : `#${id}`;
-          const proto = (ib?.protocol || '').toLowerCase();
-          const color = INBOUND_PROTOCOL_COLORS[proto] ?? 'default';
-          return (
-            <Tooltip key={id} title={label}>
-              <Tag color={color} style={{ margin: 2 }}>
-                {label}
-              </Tag>
-            </Tooltip>
-          );
-        };
-        return (
-          <>
-            {visible.map(chip)}
-            {overflow.length > 0 && (
-              <Popover
-                trigger="click"
-                placement="bottomRight"
-                content={
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 4,
-                      maxWidth: 280,
-                      maxHeight: 280,
-                      overflowY: 'auto',
-                    }}
-                  >
-                    {overflow.map(chip)}
-                  </div>
-                }
-              >
-                <Tag color="default" style={{ margin: 2, cursor: 'pointer' }}>
-                  +{overflow.length}
-                </Tag>
-              </Popover>
-            )}
-          </>
-        );
-      },
-    },
-    {
-      title: t('pages.hosts.fields.security'),
-      dataIndex: 'security',
-      key: 'security',
-      render: (security: string) => <Tag>{security || 'same'}</Tag>,
-    },
-    {
-      title: t('pages.hosts.fields.tags'),
-      key: 'tags',
-      render: (_, h) =>
-        h.tags && h.tags.length > 0 ? (
-          <Space size={[0, 4]} wrap>
-            {h.tags.map((tag) => (
-              <Tag key={tag} color="blue">
-                {tag}
-              </Tag>
-            ))}
-          </Space>
-        ) : (
-          <span className="host-muted">—</span>
-        ),
-    },
-  ];
+  const selected = new Set(selectedGroupIds);
+  const allSelected = keys.length > 0 && keys.every((key) => selected.has(key));
+
+  function inboundChip(id: number) {
+    const ib = inboundsMap.get(id);
+    const label = ib ? ib.remark || ib.tag || `#${id}` : `#${id}`;
+    const proto = (ib?.protocol || '').toLowerCase();
+    return <Tag key={id} color={INBOUND_PROTOCOL_COLORS[proto] ?? 'default'} className="host-protocol-chip" title={label}>{label}</Tag>;
+  }
 
   const toolbar = (
     <div className="card-toolbar">
       {selectedGroupIds.length === 0 ? (
         <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={onAdd}>
-          {!isMobile && t('pages.hosts.addHost')}
+          {t('pages.hosts.addHost')}
         </Button>
       ) : (
         <>
@@ -344,34 +145,86 @@ export default function HostList(props: HostListProps) {
   );
 
   return (
-    <Card size="small" hoverable title={toolbar} className="hosts-card" ref={tableRef}>
-      <Table<HostRecord>
-        rowKey="groupId"
-        size="small"
-        loading={loading}
-        columns={columns}
-        dataSource={sorted}
-        pagination={false}
-        rowClassName={(h) =>
-          [
-            drag?.from === h.groupId ? 'host-dragging' : '',
-            drag?.to === h.groupId ? (drag.after ? 'host-drop-after' : 'host-drop-before') : '',
-          ].join(' ')
-        }
-        scroll={{ x: 'max-content' }}
-        rowSelection={{
-          selectedRowKeys: selectedGroupIds,
-          onChange: (keys) => onSelectionChange(keys as string[]),
-        }}
-        locale={{
-          emptyText: (
-            <div className="card-empty">
-              <GlobalOutlined aria-hidden style={{ fontSize: 32, marginBottom: 8 }} />
-              <div>{t('noData')}</div>
-            </div>
-          ),
-        }}
-      />
-    </Card>
+    <div className="hosts-card" ref={tableRef}>
+      <div className="host-toolbar-row">
+        {toolbar}
+        {keys.length > 1 && (
+          <Checkbox
+            aria-label={t('selectAll', { defaultValue: 'Select all' })}
+            checked={allSelected}
+            indeterminate={!allSelected && keys.some((key) => selected.has(key))}
+            onChange={(event) => onSelectionChange(event.target.checked ? keys : [])}
+          />
+        )}
+      </div>
+      <Spin spinning={!!loading}>
+        <div className="host-rows">
+          {sorted.map((h, idx) => {
+            const ids = h.inboundIds || [];
+            const name = h.remark || h.groupId;
+            return (
+              <div
+                key={h.groupId}
+                data-row-key={h.groupId}
+                className={[
+                  'host-row',
+                  drag?.from === h.groupId ? 'host-dragging' : '',
+                  drag?.to === h.groupId ? (drag.after ? 'host-drop-after' : 'host-drop-before') : '',
+                ].join(' ')}
+              >
+                <div className="host-row-start">
+                  <Tooltip title={t('pages.hosts.dragToReorder', { name }) + ' · ↑ / ↓'}>
+                    <Button
+                      size="small"
+                      type="text"
+                      className="host-drag-handle"
+                      icon={<HolderOutlined aria-hidden />}
+                      aria-label={t('pages.hosts.dragToReorder', { name })}
+                      disabled={reordering || loading}
+                      onPointerDown={(event) => onHandlePointerDown(h.groupId, event)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                          event.preventDefault();
+                          if (event.key === 'ArrowUp' && idx > 0) onMove(h, 'up');
+                          if (event.key === 'ArrowDown' && idx < sorted.length - 1) onMove(h, 'down');
+                        }
+                      }}
+                    />
+                  </Tooltip>
+                  <Checkbox
+                    aria-label={name}
+                    checked={selected.has(h.groupId)}
+                    onChange={(event) => onSelectionChange(event.target.checked
+                      ? [...selectedGroupIds, h.groupId]
+                      : selectedGroupIds.filter((key) => key !== h.groupId))}
+                  />
+                </div>
+                <span className="host-remark" title={name}>{name}</span>
+                <div className="host-protocols">
+                  {ids.length ? inboundChip(ids[0]) : <span className="host-muted">—</span>}
+                  {ids.length > 1 && (
+                    <Popover trigger="click" placement="bottomRight" content={<div className="host-extra-protocols">{ids.slice(1).map(inboundChip)}</div>}>
+                      <Button type="text" size="small" aria-label={t('pages.hosts.fields.inbound') + ' +' + (ids.length - 1)}>+{ids.length - 1}</Button>
+                    </Popover>
+                  )}
+                </div>
+                <div className="host-row-actions">
+                  <Tooltip title={t('pages.hosts.fields.enable')}>
+                    <Switch size="small" checked={!h.isDisabled} aria-label={t('pages.hosts.fields.enable')} onChange={(next) => onToggleEnable(h, next)} />
+                  </Tooltip>
+                  <Tooltip title={t('edit')}>
+                    <Button size="small" type="text" icon={<EditOutlined aria-hidden />} aria-label={t('edit')} onClick={() => onEdit(h)} />
+                  </Tooltip>
+                  <Tooltip title={t('delete')}>
+                    <Button size="small" type="text" danger icon={<DeleteOutlined aria-hidden />} aria-label={t('delete')} onClick={() => onDelete(h)} />
+                  </Tooltip>
+                </div>
+              </div>
+            );
+          })}
+          {!sorted.length && <div className="host-empty"><GlobalOutlined aria-hidden /><span>{t('noData')}</span></div>}
+        </div>
+      </Spin>
+    </div>
   );
 }

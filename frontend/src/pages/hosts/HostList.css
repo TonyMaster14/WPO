@@ -1,76 +1,119 @@
-.hosts-card {
+.hosts-workspace {
   width: 100%;
-}
-
-.host-drag-handle {
-  cursor: grab;
-  touch-action: none;
-}
-.host-drag-handle:focus-visible {
-  outline: 2px solid var(--ant-color-primary);
-  outline-offset: 2px;
-}
-.host-dragging {
-  opacity: 0.5;
-}
-.host-drop-before > td {
-  border-top: 2px solid var(--ant-color-primary) !important;
-}
-.host-drop-after > td {
-  border-bottom: 2px solid var(--ant-color-primary) !important;
-}
-
-.host-remark-cell {
+  max-width: 900px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  line-height: 1.3;
+  gap: 12px;
 }
-
-.host-remark {
+.host-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.host-summary-tile {
+  --host-accent: var(--ant-color-primary);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 64px;
+  padding: 10px 12px;
+  background: var(--ant-color-bg-container);
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: 12px;
+}
+.host-summary-tile.enabled { --host-accent: var(--ant-color-success); }
+.host-summary-tile.disabled { --host-accent: var(--ant-color-error); }
+.host-summary-icon {
+  flex: 0 0 23px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 23px;
+  color: var(--host-accent);
+}
+.host-summary-label {
+  min-width: 0;
+  flex: 1;
   font-weight: 500;
+  overflow-wrap: anywhere;
 }
-
-.host-desc {
-  font-size: 0.82em;
-  color: var(--ant-color-text-secondary);
+.host-summary-count {
+  flex: 0 0 auto;
+  min-width: 48px;
+  height: 38px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--host-accent);
+  background: color-mix(in srgb, var(--host-accent) 9%, var(--ant-color-bg-container));
+  border: 1px solid color-mix(in srgb, var(--host-accent) 38%, var(--ant-color-border-secondary));
+  border-radius: 8px;
+  font-size: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
-
-.host-endpoint {
-  font-family: var(--font-mono, monospace);
-  font-size: 0.92em;
+.hosts-page.is-dark .host-summary-count {
+  text-shadow: 0 0 10px color-mix(in srgb, var(--host-accent) 30%, transparent);
 }
-
-.host-muted {
-  color: var(--ant-color-text-quaternary);
-}
-
-/* card-toolbar is shared with the Clients/Inbounds list cards, but its rules
-   live in a lazily-loaded page stylesheet — re-declare here so the Hosts page
-   renders correctly when opened directly. */
-.hosts-card .card-toolbar {
+.hosts-card { width: 100%; min-width: 0; }
+.host-toolbar-row, .hosts-card .card-toolbar {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  padding: 6px 0;
 }
-
-@media (min-width: 769px) and (max-width: 920px) {
-  .hosts-card .card-toolbar {
-    gap: 6px;
-  }
+.host-toolbar-row { justify-content: space-between; margin-bottom: 10px; }
+.host-rows { display: flex; flex-direction: column; gap: 8px; }
+.host-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 50px;
+  padding: 8px 12px;
+  background: var(--ant-color-bg-container);
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: 12px;
 }
-
-/* Empty-table state. The shared .card-empty rule otherwise lives only in the
-   lazily-loaded Clients/Inbounds/Nodes stylesheets, so a direct /hosts refresh
-   would render it unstyled (faint + uncentered) until another page is visited.
-   Re-declare it here so it's correct on first load. */
-.card-empty {
-  text-align: center;
-  color: var(--ant-color-text-secondary);
-  padding: 24px 12px;
+.host-row:hover { border-color: var(--ant-color-border); }
+.host-row-start, .host-row-actions, .host-protocols {
   display: flex;
-  flex-direction: column;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+}
+.host-row-actions { gap: 6px; justify-content: flex-end; }
+.host-row-actions .ant-switch { margin-inline-end: 4px; }
+.host-remark {
+  display: block;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.host-protocol-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; margin-inline-end: 0; }
+.host-extra-protocols { display: flex; flex-direction: column; gap: 4px; max-width: 280px; }
+.host-muted { color: var(--ant-color-text-quaternary); }
+.host-drag-handle { cursor: grab; touch-action: none; }
+.host-drag-handle:focus-visible { outline: 2px solid var(--ant-color-primary); outline-offset: 2px; }
+.host-dragging { opacity: 0.5; }
+.host-row.host-drop-before { box-shadow: inset 0 2px var(--ant-color-primary); }
+.host-row.host-drop-after { box-shadow: inset 0 -2px var(--ant-color-primary); }
+.host-empty { text-align: center; padding: 24px; color: var(--ant-color-text-secondary); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+@media (max-width: 1000px) {
+  .host-summary-tile { gap: 6px; padding: 8px; }
+  .host-summary-icon { font-size: 19px; flex-basis: 19px; }
+  .host-summary-count { min-width: 36px; font-size: 20px; padding: 0 5px; }
+}
+@media (max-width: 600px) {
+  .host-summary { grid-template-columns: minmax(0, 1fr); }
+  .host-summary-tile { min-height: 46px; }
+  .host-row { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; padding: 8px; }
+  .host-protocols { grid-column: 2; grid-row: 2; }
+  .host-row-actions { grid-column: 3; grid-row: 1 / span 2; gap: 3px; }
 }
