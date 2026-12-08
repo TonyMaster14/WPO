@@ -211,3 +211,7 @@
 .tag-name .inbound-host-remarks {
   font-weight: 400;
 }
+
+/* Protocol, transport and security remain separate, readable tags. */
+.wpo-separated-table .protocol-tags { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.wpo-separated-table .protocol-tags .ant-tag { margin: 0; white-space: nowrap; border-radius: 6px; padding-inline: 7px; font-weight: 500; }

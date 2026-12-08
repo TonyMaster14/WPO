@@ -213,12 +213,12 @@ export function useInboundColumns({
         title: t('pages.inbounds.protocol'),
         key: 'protocol',
         align: 'left',
-        width: 190,
+        width: 244,
         sorter: (a, b) => compareText(a.protocol, b.protocol),
         render: (_, record) => {
           const tags: ReactElement[] = [
             <Tag key="p" color="purple">
-              {record.protocol}
+              {record.protocol === 'vless' ? 'VLESS' : record.protocol === 'vmess' ? 'VMess' : record.protocol === 'hysteria' ? 'Hysteria' : record.protocol}
             </Tag>,
           ];
           if (record.isWireguard || record.isAmneziawg || record.isHysteria || record.isTuic) {
