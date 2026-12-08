@@ -27,7 +27,7 @@ export default function CascadePage() {
             entryId: entry, exitId: exit, domains: domains.split(/[\s,;]+/).filter(Boolean), block,
           }, { headers: { 'Content-Type': 'application/json' }, silent: true, timeout: 120000 });
           if (!response?.success) throw new Error(response?.msg || 'Не удалось применить каскад');
-          setResult(block ? 'Зарубежный трафик заблокирован.' : 'Конфигурация применена. Требуется сквозная проверка подключения.');
+          setResult(block ? 'Зарубежный трафик заблокирован.' : 'Конфигурация применена.');
         } catch (e) { msg.error(e instanceof Error ? e.message : 'Ошибка каскада'); }
         finally { setBusy(false); }
     };
@@ -45,7 +45,7 @@ export default function CascadePage() {
         <Card title="Каскад">
           <Space direction="vertical" size="large" style={{width:'100%'}}>
             <Alert type="info" showIcon message="Российские домены — через входную ноду. Остальные — через зарубежную. Автоматического прямого обхода нет." />
-            <div><Typography.Text strong>Входная нода (Москва)</Typography.Text>
+            <div><Typography.Text strong>Входная нода</Typography.Text>
               <Select style={{width:'100%',marginTop:8}} placeholder="Выберите ноду" options={options.filter(n=>n.value!==exit)} value={entry} onChange={setEntry} loading={loading} /></div>
             <div><Typography.Text strong>Выходная нода</Typography.Text>
               <Select style={{width:'100%',marginTop:8}} placeholder="Выберите зарубежную ноду" options={options.filter(n=>n.value!==entry)} value={exit} onChange={setExit} loading={loading} /></div>
