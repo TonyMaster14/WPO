@@ -119,9 +119,6 @@
     "routing": "Smerovanie",
     "outbounds": "Výstupy",
     "apiDocs": "Dokumentácia API",
-    "donate": "Podporiť projekt",
-    "sponsors": "Sponzori",
-    "docs": "Dokumentácia",
     "openMenu": "Otvoriť menu",
     "pinSidebar": "Pripnúť bočné menu",
     "unpinSidebar": "Odopnúť bočné menu",
@@ -1046,7 +1043,8 @@
       "renewsUsed": "Použité obnovenia",
       "bulkAdTagHint": "Zadajte 32-znakovú hexadecimálnu značku alebo 'none' na odstránenie sponzorovaného kanála zo vstupov MTProto.",
       "renewIntervalDesc": "Po skončení platnosti pridá nastavený počet 24-hodinových dní k predchádzajúcemu koncu platnosti a vynuluje spotrebu klienta. Samostatné nulovanie spotreby nechajte vypnuté, ak nechcete ďalšie nulovanie navyše.",
-      "renewWeeklyDesc": "Kalendárne obnovenie prebieha o polnoci v časovom pásme panelu a vynuluje aj spotrebu klienta. Samostatné nulovanie spotreby nechajte vypnuté, ak nechcete ďalšie nulovanie navyše."
+      "renewWeeklyDesc": "Kalendárne obnovenie prebieha o polnoci v časovom pásme panelu a vynuluje aj spotrebu klienta. Samostatné nulovanie spotreby nechajte vypnuté, ak nechcete ďalšie nulovanie navyše.",
+      "totalClients": "Celkový počet klientov"
     },
     "groups": {
       "name": "Názov",
@@ -1114,12 +1112,10 @@
         "clash": "Clash (mihomo)"
       },
       "fields": {
-        "remark": "Názov",
         "serverDescription": "Popis",
         "inbound": "Vstupy",
         "address": "Adresa",
         "port": "Port",
-        "endpoint": "Koncový bod",
         "enable": "Zapnúť",
         "actions": "Akcie",
         "security": "Bezpečnosť",
@@ -1145,7 +1141,7 @@
         "tags": "Značky",
         "nodeGuids": "Servery",
         "excludeFromSubTypes": "Vynechať z formátov",
-        "inheritAddress": "Preberá sa"
+        "displayName": "Názov"
       },
       "hints": {
         "address": "Prázdne pole preberie adresu samotného vstupu.",
@@ -1321,7 +1317,16 @@
       "pinnedCertPlaceholder": "SHA-256 vo formáte base64 alebo hex",
       "fetchPin": "Získať",
       "pinFetched": "Aktuálny certifikát servera bol načítaný",
-      "pinFetchFailed": "Nepodarilo sa získať certifikát"
+      "pinFetchFailed": "Nepodarilo sa získať certifikát",
+      "clientsAssigned": "Priradení",
+      "clientsActive": "Aktívni",
+      "clientsOnline": "Online teraz",
+      "clientsDisabled": "Zakázaní",
+      "clientsDepleted": "Ukončení",
+      "clientsAssignedHint": "Klienti priradení k vstupným pripojeniam na tomto uzle.",
+      "clientsActiveHint": "Priradení klienti s platným prístupom; nemusia byť práve pripojení.",
+      "clientsOnlineHint": "Klienti zistení online na tomto uzle.",
+      "ipAddress": "IP adresa"
     },
     "settings": {
       "defaultTag": "Predvolené",
@@ -2864,7 +2869,6 @@
   "commandPalette": {
     "title": "Rýchle vyhľadávanie a príkazy",
     "placeholder": "Zadajte príkaz alebo hľadajte klientov, vstupy či stránky…",
-    "search": "Hľadať…",
     "navigation": "Navigácia",
     "actions": "Akcie",
     "navigate": "Prejsť na",
