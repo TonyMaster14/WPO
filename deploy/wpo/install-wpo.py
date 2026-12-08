@@ -446,13 +446,26 @@ def install(args):
             print("Журнал установки: "+str(INSTALL_LOG),flush=True)
             raise
 
-def collect_site_language(initial=None):
-    if initial in ("ru","en"): return initial
-    while True:
-        print("Язык сайта:\n1. Русский\n2. Английский",flush=True)
-        choice=input("Выберите пункт [1]: ").strip() or "1"
-        if choice in ("1","2"): return {"1":"ru","2":"en"}[choice]
-        print("Выберите 1 или 2.",flush=True)
+def collect_site_language(initial=None, *, node_name="", node_domain=""):
+    """Select a public node information page, without IP lookups or prompts."""
+    if initial in ("ru", "en"):
+        return initial
+    # Match location labels, not the domain's TLD or the language of its name.
+    # A Finnish node may have a Russian name or share the same domain suffix.
+    russian = r"(?:мск|москва|россия|рф|msk|moscow|moskva|moskow|moskov|russia|ru|rus)\d*"
+    first_label = node_domain.split(".", 1)[0].casefold()
+    name = node_name.casefold()
+    if "🇷🇺" in name:
+        return "ru"
+    # Explicit non-Russian flags take precedence over a stale domain label.
+    if re.search(r"[\U0001F1E6-\U0001F1FF]{2}", name):
+        return "en"
+    tokens = re.findall(r"[^\W_]+", name)
+    if any(re.fullmatch(russian, token) for token in tokens):
+        return "ru"
+    if re.fullmatch(russian, first_label):
+        return "ru"
+    return "en"
 
 def set_site_language(language):
     state_path=ROOT/"state.json"
@@ -468,7 +481,8 @@ def install_impl(args):
     panel,node,sub,domains=collect_domains(args)
     label=node_label(args.name or input("Название ноды ["+node+"]: ").strip() or node,
         "")
-    language=collect_site_language(getattr(args,"site_language",None))
+    language=collect_site_language(getattr(args,"site_language",None), node_name=label, node_domain=node)
+    print("Язык информационной страницы: "+("Русский" if language=="ru" else "Английский"),flush=True)
     resume=resumable_build(panel,node,sub,domains)
     resume_acme=resume and (ROOT/"install-stage").read_text().strip()=="Выпуск сертификатов ACME"
     preflight(domains,args.expected_ip,resume=resume)
@@ -937,7 +951,7 @@ def main():
     p.add_argument("--update-app",action="store_true",help="Отдельное обновление приложения")
     p.add_argument("--update",action="store_true",help="Обновить установленную WPO")
     p.add_argument("--mode",choices=["panel","node"])
-    p.add_argument("--site-language",choices=["ru","en"])
+    p.add_argument("--site-language",choices=["ru","en"],help="Язык сайта ноды (по умолчанию автоматически по названию и домену ноды)")
     p.add_argument("--set-site-language",choices=["ru","en"])
     for field in ["panel","node","sub","email","manager","name"]: p.add_argument("--"+field)
     p.add_argument("--archive",type=Path)
