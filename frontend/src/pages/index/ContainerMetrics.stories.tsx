@@ -50,7 +50,8 @@ export const Measured: Story = {
   args: { unavailable: false },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText('18.46 MiB / 512 MiB')).toBeVisible();
+    await expect(canvas.getByText('18.46 MiB')).toBeVisible();
+    await expect(canvas.getByText('512 MiB')).toBeVisible();
     await expect(canvas.getByText('CT')).toBeVisible();
     await expect(canvas.queryByText('OS')).not.toBeInTheDocument();
   },
@@ -60,7 +61,8 @@ export const Unavailable: Story = {
   args: { unavailable: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.queryByText('18.46 MiB / 512 MiB')).not.toBeInTheDocument();
+    await expect(canvas.queryByText('18.46 MiB')).not.toBeInTheDocument();
+    await expect(canvas.queryByText('512 MiB')).not.toBeInTheDocument();
     await expect(canvas.queryByText('%')).not.toBeInTheDocument();
     await expect(canvas.getAllByText('—').length).toBeGreaterThan(0);
   },
