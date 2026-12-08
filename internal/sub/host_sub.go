@@ -72,12 +72,35 @@ func (s *SubService) clientHostBinding(inbound *model.Inbound, client model.Clie
 	return hostBindingNone, nil
 }
 
+// Do not resurrect a raw inbound after its last managed host is removed or disabled.
+// Inbounds which have never had hosts retain their legacy subscription behavior.
+func (s *SubService) hasManagedHosts(inboundID int) bool {
+	if len(s.hostsByInbound[inboundID]) > 0 {
+		return true
+	}
+	db := database.GetDB()
+	if db == nil {
+		return false
+	}
+	var count int64
+	if s.hostsByInbound == nil {
+		if err := db.Model(&model.Host{}).Where("inbound_id = ?", inboundID).Count(&count).Error; err != nil || count > 0 {
+			return true
+		}
+	}
+	err := db.Model(&model.HostTombstone{}).Where("inbound_id = ?", inboundID).Count(&count).Error
+	return err != nil || count > 0
+}
+
 // clientHostEndpoints returns the endpoints of the client's usable bound hosts on this inbound, or
 // baseEps when nothing is bound here; (nil, true) fails closed, and the caller still accounts the client.
 func (s *SubService) clientHostEndpoints(inbound *model.Inbound, client model.Client, format string, baseEps []map[string]any) ([]map[string]any, bool) {
 	state, hosts := s.clientHostBinding(inbound, client)
 	switch state {
 	case hostBindingNone:
+		if len(baseEps) == 0 && s.hasManagedHosts(inbound.Id) {
+			return nil, true
+		}
 		return baseEps, false
 	case hostBindingClosed:
 		return nil, true
@@ -100,6 +123,9 @@ func (s *SubService) clientHostVariants(inbound *model.Inbound, client model.Cli
 	state, hosts := s.clientHostBinding(inbound, client)
 	switch state {
 	case hostBindingNone:
+		if len(all) == 1 && all[0].host == nil && s.hasManagedHosts(inbound.Id) {
+			return nil, true
+		}
 		return all, false
 	case hostBindingClosed:
 		return nil, true

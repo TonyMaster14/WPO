@@ -310,3 +310,22 @@ func TestSub_HostOrderRespectsClientHostBindings(t *testing.T) {
 		}
 	}
 }
+
+func TestSub_DeletedManagedHostDoesNotReappear(t *testing.T) {
+	seedSubDB(t)
+	a := seedSubInbound(t, "order-sub", "a", 46971, 0, wsTLSStream)
+	b := seedSubInbound(t, "order-sub", "b", 46972, 1, wsTLSStream)
+	seedHost(t, &model.Host{InboundId: a.Id, GroupId: "a", Address: "a.example.com"})
+	seedHost(t, &model.Host{InboundId: b.Id, GroupId: "b", Address: "b.example.com"})
+	if _, err := database.DeleteHosts(database.GetDB(), "inbound_id = ?", b.Id); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"hosts-first", "inbound-first"} {
+		setHostSortMode(t, mode)
+		for _, format := range []string{"raw", "json", "clash"} {
+			if got := renderedHostAddresses(t, format, NewSubService("")); !reflect.DeepEqual(got, []string{"a.example.com"}) {
+				t.Fatalf("%s/%s: deleted host reappeared: %v", mode, format, got)
+			}
+		}
+	}
+}

@@ -262,6 +262,7 @@ func (s *HostService) GetHostGroup(groupId string) (*entity.HostGroup, error) {
 }
 
 func (s *HostService) AddHostGroup(req *entity.HostGroup) ([]*model.Host, error) {
+	defer InvalidateSubData()
 	groupId := req.GroupId
 	if groupId == "" {
 		groupId = random.NumLower(16)
@@ -287,6 +288,7 @@ func (s *HostService) AddHostGroup(req *entity.HostGroup) ([]*model.Host, error)
 }
 
 func (s *HostService) UpdateHostGroup(groupId string, req *entity.HostGroup) ([]*model.Host, error) {
+	defer InvalidateSubData()
 	if err := validateFinalMaskJSONSalamander(req.FinalMask); err != nil {
 		return nil, err
 	}
@@ -377,6 +379,7 @@ func (s *HostService) UpdateHostGroup(groupId string, req *entity.HostGroup) ([]
 }
 
 func (s *HostService) DeleteHostGroup(groupId string) error {
+	defer InvalidateSubData()
 	return database.GetDB().Transaction(func(tx *gorm.DB) error {
 		_, err := database.DeleteHosts(tx, "group_id = ?", groupId)
 		return err
@@ -384,10 +387,12 @@ func (s *HostService) DeleteHostGroup(groupId string) error {
 }
 
 func (s *HostService) SetHostGroupEnable(groupId string, enable bool) error {
+	defer InvalidateSubData()
 	return database.GetDB().Model(&model.Host{}).Where("group_id = ?", groupId).Update("is_disabled", !enable).Error
 }
 
 func (s *HostService) SetHostsGroupEnable(groupIds []string, enable bool) error {
+	defer InvalidateSubData()
 	if len(groupIds) == 0 {
 		return nil
 	}
@@ -395,6 +400,7 @@ func (s *HostService) SetHostsGroupEnable(groupIds []string, enable bool) error 
 }
 
 func (s *HostService) DeleteHostsGroup(groupIds []string) error {
+	defer InvalidateSubData()
 	if len(groupIds) == 0 {
 		return nil
 	}
