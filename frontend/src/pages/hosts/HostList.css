@@ -122,3 +122,19 @@
 .host-remark { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; }
 .host-remark-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+
+/* Match the right edge of the third tile in the unchanged four-slot summary.
+   On smaller containers retain the available width and horizontal scrolling. */
+.hosts-card { width: calc(75% - 2px); }
+.host-rows {
+  min-width: 720px;
+  --host-columns: 24px 188px 65px minmax(112px, .75fr) minmax(150px, 1fr) minmax(126px, .7fr);
+}
+.host-name-header { text-align: start; }
+.host-remark { justify-content: flex-start; text-align: start; gap: 8px; }
+.host-address { min-width: 0; display: flex; align-items: center; justify-content: center; gap: 5px; }
+.host-address-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.host-address-more { flex: 0 0 auto; color: var(--ant-color-text-secondary); font-size: 11px; }
+.host-protocols { justify-content: flex-end; gap: 4px; }
+.host-protocol-chip { padding-inline: 8px; border-radius: 6px; font-weight: 500; }
+@container (max-width: 850px) { .hosts-card { width: 100%; } }
