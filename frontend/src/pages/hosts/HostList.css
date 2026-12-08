@@ -4,7 +4,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 24px;
 }
 .host-summary {
   display: grid;
@@ -110,10 +110,14 @@
   .host-summary-icon { font-size: 19px; flex-basis: 19px; }
   .host-summary-count { min-width: 36px; font-size: 20px; padding: 0 5px; }
 }
-@media (max-width: 600px) {
-  .host-summary { grid-template-columns: minmax(0, 1fr); }
-  .host-summary-tile { min-height: 46px; }
-  .host-row { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; padding: 8px; }
-  .host-protocols { grid-column: 2; grid-row: 2; }
-  .host-row-actions { grid-column: 3; grid-row: 1 / span 2; gap: 3px; }
-}
+@media (max-width: 600px) { .host-summary { grid-template-columns: minmax(0, 1fr); } .host-summary-tile { min-height: 46px; } }
+
+.host-scroll { overflow-x: auto; padding-bottom: 4px; }
+.host-rows { min-width: 620px; --host-columns: 24px 188px 76px minmax(110px, 1fr) minmax(130px, .8fr); }
+.host-column-header, .host-row { display: grid; grid-template-columns: var(--host-columns); align-items: center; gap: 10px; padding: 8px 12px; text-align: center; }
+.host-column-header { min-height: 38px; font-size: 12px; font-weight: 600; color: var(--ant-color-text-secondary); border: 1px solid var(--ant-color-border-secondary); border-radius: 12px; background: var(--ant-color-fill-quaternary); }
+.host-row { min-height: 50px; }
+.host-row-actions { gap: 6px; justify-content: center; }
+.host-row-actions .ant-btn { width: 30px; min-width: 30px; height: 30px; padding: 0; }
+.host-enable, .host-protocols { display: flex; justify-content: center; align-items: center; }
+.host-remark { text-align: center; font-weight: 600; }

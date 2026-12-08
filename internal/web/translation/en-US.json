@@ -1115,6 +1115,7 @@
       },
       "fields": {
         "remark": "Remark",
+        "displayName": "Name",
         "serverDescription": "Description",
         "inbound": "Inbounds",
         "address": "Address",

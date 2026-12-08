@@ -114,7 +114,7 @@ export function useInboundColumns({
         title: t('pages.inbounds.operate'),
         key: 'action',
         align: 'center',
-        width: 70,
+        width: 92,
         render: (_, record) => (
           <RowActionsCell
             record={record}

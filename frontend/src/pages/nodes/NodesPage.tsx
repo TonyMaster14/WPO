@@ -233,10 +233,10 @@ export default function NodesPage() {
                       { key: 'offline', label: 'offlineNodes', icon: CloseCircleOutlined, count: displayNodes.filter(n => n.enable && n.status === 'offline').length },
                       { key: 'latency', label: 'avgLatency', icon: ThunderboltOutlined, count: totals.avgLatency },
                     ].map(({ key, label, icon: Icon, count }) => (
-                      <div key={key} className={`node-summary-tile ${key}`}>
-                        <Icon className="node-summary-icon" aria-hidden />
-                        <span className="node-summary-label">{t(`pages.nodes.${label}`)}</span>
-                        <span className="node-summary-count">
+                      <div key={key} className={`node-summary-tile wpo-summary-tile ${key}`}>
+                        <Icon className="node-summary-icon wpo-summary-icon" aria-hidden />
+                        <span className="node-summary-label wpo-summary-label">{t(`pages.nodes.${label}`)}</span>
+                        <span className="node-summary-count wpo-summary-count">
                           {key === 'latency' ? (count > 0 ? String(count) : '—') : String(count).padStart(2, '0')}
                           {key === 'latency' && count > 0 && <small>ms</small>}
                         </span>

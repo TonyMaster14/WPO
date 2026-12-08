@@ -219,7 +219,7 @@ export default function InboundList({
 
   return (
     <Card
-      hoverable
+      className="wpo-list-shell"
       title={
         <Space>
           <Button
@@ -368,6 +368,7 @@ export default function InboundList({
           </div>
         ) : (
           <Table
+            className="wpo-separated-table"
             columns={columns}
             dataSource={visibleInbounds}
             rowKey={(r) => r.id}

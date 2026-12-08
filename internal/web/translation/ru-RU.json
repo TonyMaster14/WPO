@@ -2407,6 +2407,7 @@
       },
       "fields": {
         "remark": "Примечание",
+        "displayName": "Название",
         "serverDescription": "Описание",
         "inbound": "Входящие",
         "address": "Адрес",
