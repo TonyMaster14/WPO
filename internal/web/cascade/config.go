@@ -98,6 +98,8 @@ func Entry(raw string,s Spec)(string,error){
  if s.Block{outbound=Object{"tag":tag,"protocol":"blackhole","settings":Object{}}}
  cfg["outbounds"]=append(without(obs,"tag",tag),outbound)
  r,rules,e:=routing(cfg);if e!=nil{return "",e}
+ // Resolve destination names before evaluating IP-based rules, including private ranges.
+ r["domainStrategy"]="IPOnDemand"
  for _,suffix:=range []string{"-private","-torrent","-ru","-ru-ip","-foreign"}{rules=without(rules,"ruleTag",tag+suffix)}
  scoped:=func(suffix,target string,extra Object)Object{m:=Object{"type":"field","ruleTag":tag+suffix,"inboundTag":s.Tags,"outboundTag":target};for k,v:=range extra{m[k]=v};return m}
  r["rules"]=append([]any{scoped("-private","blocked",Object{"ip":[]string{"geoip:private"}}),scoped("-torrent","blocked",Object{"protocol":[]string{"bittorrent"}}),scoped("-ru","direct",Object{"domain":domains}),scoped("-ru-ip","direct",Object{"ip":[]string{"geoip:ru"}}),scoped("-foreign",tag,nil)},rules...)

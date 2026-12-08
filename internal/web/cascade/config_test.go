@@ -18,3 +18,9 @@ func TestShadowsocksBridge(t *testing.T){
  if server["password"]!=s.Secret||server["method"]!=Method||server["port"]!=float64(Port){t.Fatal("bridge credential mismatch")}
  if strings.Contains(entry,"gosuslugi")||strings.Contains(entry,"avito"){t.Fatal("unexpected service rule")}
 }
+
+func TestEntryResolvesDomainsForIPRules(t *testing.T){
+ s:=spec(t);raw,e:=Entry(base,s);if e!=nil{t.Fatal(e)}
+ cfg,e:=decode(raw);if e!=nil{t.Fatal(e)}
+ if cfg["routing"].(map[string]any)["domainStrategy"]!="IPOnDemand"{t.Fatal("IP-based routing requires DNS resolution")}
+}
