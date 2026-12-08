@@ -239,3 +239,29 @@
 /* Dropdowns render in an Ant portal, so these uniquely named labels are global. */
 .wpo-language-option { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
 .wpo-language-flag { font-size: 19px; line-height: 1; flex: none; }
+
+/* Explicit grid inside tab panels: independent of Ant Design's tab display rules.
+   The available form width, rather than the browser window, controls wrapping. */
+.wpo-settings-content { container-type: inline-size; }
+.wpo-settings-content .wpo-field-grid,
+.wpo-settings-content .format-settings:has(> .setting-list-item),
+.wpo-settings-content .ant-card-body:has(> .setting-list-item) {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+.wpo-settings-content :is(.wpo-field-grid,.format-settings,.ant-card-body) > :not(.setting-list-item) {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.wpo-settings-content .setting-list-layout { align-content: space-between; }
+.wpo-settings-content .setting-list-item { width: auto; margin: 0; }
+@container (max-width: 640px) {
+  .wpo-settings-content .wpo-field-grid,
+  .wpo-settings-content .format-settings:has(> .setting-list-item),
+  .wpo-settings-content .ant-card-body:has(> .setting-list-item) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
