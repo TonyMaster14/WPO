@@ -1,8 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import VitalTile from '@/pages/index/VitalTile';
 import SystemStrip from '@/pages/index/SystemStrip';
 import { Status } from '@/models/status';
 import { renderWithProviders } from './test-utils';
+
+// The layout tests check the React gauge and chart placement, not uPlot's
+// canvas renderer (the DOM-only test environment has no 2D context).
+vi.mock('@/components/viz', () => ({
+  Sparkline: ({ data }: { data: number[] }) => <div data-testid="sparkline" data-points={data.length} />,
+}));
 
 const props = {
   icon: null,
@@ -22,7 +28,7 @@ describe('WPO Premium dashboard', () => {
     expect(container.querySelector('.ov-vital-detail-primary')?.textContent).toBe('564.48 MB');
     expect(container.querySelector('.ov-vital-detail-secondary')?.textContent).toBe('961.49 MB');
     expect(container.querySelectorAll('.ov-vital-ring circle')).toHaveLength(percent === 0 ? 1 : 2);
-    expect(container.querySelector('.ov-tile-chart')).not.toBeNull();
+    expect(container.querySelector('.ov-tile-chart [data-testid="sparkline"]')?.getAttribute('data-points')).toBe('2');
   });
 
   it('does not present an unavailable reading as zero', () => {
