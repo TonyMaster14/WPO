@@ -128,7 +128,7 @@ export default function AppSidebar() {
 
   const tabs = useMemo<{ key: string; icon: ComponentType; title: string }[]>(
     () => [
-      ...PANEL_ROUTES.filter((route) => !['/api-docs', '/sponsors', '/groups'].includes(route.path)).map((route) => ({
+      ...PANEL_ROUTES.filter((route) => !['/api-docs', '/sponsors', '/groups', '/routing', '/outbound'].includes(route.path)).map((route) => ({
         key: route.path,
         icon: route.icon,
         title: t(route.titleKey),
@@ -203,6 +203,8 @@ export default function AppSidebar() {
         icon: <ClusterOutlined aria-hidden />,
         label: t('pages.xray.Balancers'),
       },
+      { key: '/xray#outbound', icon: <CodeOutlined aria-hidden />, label: t('menu.outbounds') },
+      { key: '/xray#routing', icon: <ClusterOutlined aria-hidden />, label: t('menu.routing') },
       { key: '/xray#dns', icon: <DatabaseOutlined aria-hidden />, label: 'DNS' },
       {
         key: '/xray#advanced',
