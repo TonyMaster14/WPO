@@ -383,3 +383,28 @@ body.dark .ant-drawer-body .drawer-menu .ant-menu-item-group-list {
 .brand-block { gap: 8px; }
 .wpo-brand-icon { width: 28px; height: 28px; flex: none; }
 .ant-layout-sider-collapsed .brand-text { display: none; }
+
+/* Reuse the toolbar's movement, not its background or border styling.
+   Keep the existing selected/hover colours and all menu interactions. */
+:is(.sider-nav, .sider-utility, .drawer-menu) :is(.ant-menu-item, .ant-menu-submenu-title),
+:is(.sider-nav, .drawer-menu) .ant-menu-submenu-title {
+  transition: translate var(--wpo-lift-transition, 160ms ease),
+    background-color 0.2s, color 0.2s, border-color 0.2s;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :is(.sider-nav, .sider-utility, .drawer-menu) .ant-menu-item:not(.ant-menu-item-disabled):not([aria-disabled="true"]):hover,
+  :is(.sider-nav, .drawer-menu) .ant-menu-submenu:not(.ant-menu-submenu-disabled) > .ant-menu-submenu-title:not([aria-disabled="true"]):hover {
+    translate: 0 var(--wpo-lift-y, -2px);
+  }
+  :is(.sider-nav, .sider-utility, .drawer-menu) :is(.ant-menu-item, .ant-menu-submenu-title):active {
+    translate: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.sider-nav, .sider-utility, .drawer-menu) :is(.ant-menu-item, .ant-menu-submenu-title) {
+    translate: none !important;
+    transition: none !important;
+  }
+}
