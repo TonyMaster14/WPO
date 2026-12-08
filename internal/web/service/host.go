@@ -415,7 +415,7 @@ func (s *HostService) ReorderHostGroups(groupIds []string) error {
 		}
 		seen[id] = true
 	}
-	return database.GetDB().Transaction(func(tx *gorm.DB) error {
+	err := database.GetDB().Transaction(func(tx *gorm.DB) error {
 		var rows []*model.Host
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Order("id ASC").Find(&rows).Error; err != nil {
 			return err
@@ -439,8 +439,14 @@ func (s *HostService) ReorderHostGroups(groupIds []string) error {
 				return err
 			}
 		}
-		return nil
+		// Reordering hosts explicitly selects host order for subscriptions as well.
+		row := model.Setting{Key: "subHostSortMode"}
+		return tx.Where("key = ?", row.Key).Assign(model.Setting{Value: "hosts-first"}).FirstOrCreate(&row).Error
 	})
+	if err == nil {
+		InvalidateSubData()
+	}
+	return err
 }
 
 func (s *HostService) GetAllTags() ([]string, error) {

@@ -103,10 +103,17 @@ func TestReorderHosts(t *testing.T) {
 	h2 := mkHost(t, svc, ib.Id, "h2", 0)
 	h3 := mkHost(t, svc, ib.Id, "h3", 0)
 
+	mode := model.Setting{Key: "subHostSortMode"}
+	if err := database.GetDB().Where("key = ?", mode.Key).Assign(model.Setting{Value: "inbound-first"}).FirstOrCreate(&mode).Error; err != nil { t.Fatal(err) }
+	invalidated := 0
+	release := RegisterSubDataInvalidator(func() { invalidated++ })
+	defer release()
 	want := []string{h3.GroupId, h1.GroupId, h2.GroupId}
 	if err := svc.ReorderHostGroups(want); err != nil {
 		t.Fatalf("ReorderHostGroups: %v", err)
 	}
+	if mode, err := (&SettingService{}).GetSubHostSortMode(); err != nil || mode != "hosts-first" { t.Fatalf("subscription order mode = %q, error = %v", mode, err) }
+	if invalidated != 1 { t.Fatalf("subscription invalidation count = %d", invalidated) }
 	got, _ := svc.GetHostsByInbound(ib.Id)
 	for i, g := range got {
 		if g.GroupId != want[i] {
