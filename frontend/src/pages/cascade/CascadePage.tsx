@@ -41,7 +41,7 @@ export default function CascadePage() {
     <Layout className={isDark ? 'dark' : ''}>
       <AppSidebar />
       <Layout className="content-shell"><Layout.Content id="content-layout" className="content-area">
-        <Card title="Каскады">
+        <Card title="Каскад">
           <Space direction="vertical" size="large" style={{width:'100%'}}>
             <Alert type="info" showIcon message="Российские домены — через входную ноду. Остальные — через зарубежную. Автоматического прямого обхода нет." />
             <div><Typography.Text strong>Входная нода (Москва)</Typography.Text>
