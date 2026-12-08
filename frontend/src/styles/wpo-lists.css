@@ -45,9 +45,12 @@
 @media (max-width: 600px) { .wpo-summary-tile { padding: 8px; gap: 6px; } .wpo-summary-tile .wpo-summary-count { font-size: 20px; } }
 
 /* Five counters in a single desktop row; on phones allow horizontal scrolling instead of crushing labels. */
-.clients-summary-grid { grid-template-columns: repeat(5, minmax(158px, 1fr)); overflow-x: auto; padding-bottom: 4px; }
-.clients-summary-grid .wpo-summary-tile { gap: 8px; padding: 8px; }
+.clients-summary-grid { grid-template-columns: repeat(5, minmax(188px, 1fr)); overflow-x: auto; padding-bottom: 4px; }
+.clients-summary-grid .wpo-summary-tile { display: grid; grid-template-columns: 26px minmax(0, 1fr) 44px; column-gap: 8px; padding: 8px; align-items: center; min-height: 64px; }
 .clients-summary-grid .wpo-summary-icon { flex-basis: 27px; padding-inline-end: 7px; font-size: 20px; border-inline-end-color: color-mix(in srgb, var(--wpo-accent) 20%, var(--ant-color-border-secondary)); }
-.clients-summary-grid .wpo-summary-label { font-size: 12px; }
-.clients-summary-grid .wpo-summary-count { min-width: 38px; padding: 4px 6px; font-size: 21px; }
+.clients-summary-grid .wpo-summary-label { font-size: 11.5px; line-height: 1.2; min-width: 0; overflow-wrap: normal; word-break: normal; text-align: start; }
+.clients-summary-grid .wpo-summary-count { box-sizing: border-box; width: 44px; min-width: 0; height: 38px; padding: 3px; font-size: 21px; justify-self: end; overflow: hidden; }
+.clients-summary-grid .wpo-summary-count[data-digits='4'] { font-size: 15px; }
+.clients-summary-grid .wpo-summary-count[data-digits='5'] { font-size: 12px; }
+.clients-summary-grid .wpo-summary-count[data-digits='6'] { font-size: 10px; }
 .inbounds-summary-grid .wpo-summary-traffic, .inbounds-summary-grid .wpo-summary-traffic > span { font-size: 13px; white-space: nowrap; }

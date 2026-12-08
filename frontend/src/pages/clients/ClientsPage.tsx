@@ -177,7 +177,7 @@ function SummaryStat({ title, value, prefix, emails, selected, onSelect, tone = 
     >
       <span className="wpo-summary-icon">{prefix}</span>
       <span className="wpo-summary-label">{title}</span>
-      <span className="wpo-summary-count">{String(value).padStart(2, '0')}</span>
+      <span className="wpo-summary-count" data-digits={Math.min(6, String(value).length)} title={String(value)}>{String(value).padStart(2, '0')}</span>
     </div>
   );
   if (!emails) return stat;
