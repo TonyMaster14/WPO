@@ -43,7 +43,7 @@ export function CascadeForm() {
         finally { setBusy(false); }
     };
     if (block) {
-      modal.confirm({ title: 'Заблокировать зарубежный трафик?', onOk: submit });
+      modal.confirm({ title: 'Отключить каскад?', content: 'Зарубежный выход будет заблокирован.', onOk: submit });
     } else {
       void submit();
     }
@@ -61,9 +61,9 @@ export function CascadeForm() {
           <Select aria-label="Выходная нода" placeholder="Выберите ноду" options={options.filter(n => n.value !== entry)} value={exit} onChange={setExit} loading={loading} disabled={busy} />
         </label>
       </div>
-      <Space wrap>
+      <Space wrap className="cascade-actions" align="center">
         <Button type="primary" disabled={!entry || !exit || entry === exit || busy} loading={busy} onClick={() => apply(false)}>Применить каскад</Button>
-        <Button danger disabled={!entry || !exit || entry === exit || busy} onClick={() => apply(true)}>Блокировать зарубежный выход</Button>
+        <Button danger disabled={!entry || !exit || entry === exit || busy} onClick={() => apply(true)}>Отключить каскад</Button>
       </Space>
       {result && <Alert showIcon type="success" message={result} />}
     </section>
