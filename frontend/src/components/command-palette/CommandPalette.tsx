@@ -14,7 +14,6 @@ import {
   CopyOutlined,
   DashboardOutlined,
   DatabaseOutlined,
-  DiscordOutlined,
   ExportOutlined,
   FileTextOutlined,
   ImportOutlined,
@@ -417,13 +416,6 @@ export default function CommandPalette() {
         subtitle: t('pages.settings.emailSettings'),
         keywords: ['email', 'smtp', 'mail', 'crash alerts'],
         icon: <MailOutlined aria-hidden />,
-      },
-      {
-        path: '/settings#discord',
-        title: `${t('menu.settings')} · ${t('pages.settings.discordSettings')}`,
-        subtitle: t('pages.settings.discordSettings'),
-        keywords: ['discord', 'bot', 'channel', 'notifications', 'alerts'],
-        icon: <DiscordOutlined aria-hidden />,
       },
       {
         path: '/settings#subscription',
