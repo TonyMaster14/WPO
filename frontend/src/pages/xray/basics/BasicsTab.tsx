@@ -171,7 +171,7 @@ export default function BasicsTab({
       key: '1',
       label: catTabLabel(<SettingOutlined aria-hidden />, t('pages.xray.generalConfigs'), isMobile),
       children: (
-        <>
+        <div className="wpo-field-grid">
           <Alert
             type="warning"
             showIcon
@@ -293,14 +293,14 @@ export default function BasicsTab({
               />
             }
           />
-        </>
+        </div>
       ),
     },
     {
       key: '2',
       label: catTabLabel(<BarChartOutlined aria-hidden />, t('pages.xray.statistics'), isMobile),
       children: (
-        <>
+        <div className="wpo-field-grid">
           {[
             ['statsInboundUplink', t('pages.xray.statsInboundUplink')],
             ['statsInboundDownlink', t('pages.xray.statsInboundDownlink')],
@@ -349,7 +349,7 @@ export default function BasicsTab({
               />
             }
           />
-        </>
+        </div>
       ),
     },
     {
@@ -360,7 +360,7 @@ export default function BasicsTab({
         isMobile,
       ),
       children: (
-        <>
+        <div className="wpo-field-grid">
           <Alert
             type="warning"
             showIcon
@@ -397,14 +397,14 @@ export default function BasicsTab({
               />
             }
           />
-        </>
+        </div>
       ),
     },
     {
       key: '3',
       label: catTabLabel(<FileTextOutlined aria-hidden />, t('pages.xray.logConfigs'), isMobile),
       children: (
-        <>
+        <div className="wpo-field-grid">
           <Alert
             type="warning"
             showIcon
@@ -501,7 +501,7 @@ export default function BasicsTab({
               />
             }
           />
-        </>
+        </div>
       ),
     },
     {
