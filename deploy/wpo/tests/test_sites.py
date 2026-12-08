@@ -136,7 +136,7 @@ class LocalizedTemplateTests(unittest.TestCase):
             url=request.full_url if hasattr(request,"full_url") else request
             urls.append(url)
             if "api.github.com" in url:
-                return io.BytesIO(json.dumps(tree).encode())
+                return io.BytesIO(json.dumps(tree if "/distillium/sni-templates/" in url else {"tree":[]}).encode())
             return io.BytesIO(next(data for p,data in html.items() if url.endswith("/"+p)))
         with tempfile.TemporaryDirectory() as d, patch.object(sites.urllib.request,"urlopen",side_effect=fetch):
             root=Path(d)
