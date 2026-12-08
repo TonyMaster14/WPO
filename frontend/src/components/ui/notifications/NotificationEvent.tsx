@@ -12,7 +12,7 @@ interface Props {
 export function NotificationEvent({ label, checked, onToggle, children }: Props) {
   const { t } = useTranslation();
   return (
-    <div>
+    <div className="wpo-notification-event">
       <Checkbox checked={checked} onChange={onToggle}>
         {t(label)}
       </Checkbox>
