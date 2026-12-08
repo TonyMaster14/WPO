@@ -134,7 +134,11 @@
 .host-remark { justify-content: flex-start; text-align: start; gap: 8px; }
 .host-address { min-width: 0; display: flex; align-items: center; justify-content: center; gap: 5px; }
 .host-address-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-.host-address-more { flex: 0 0 auto; color: var(--ant-color-text-secondary); font-size: 11px; }
+a.host-address-text { color: var(--ant-color-link); }
+a.host-address-text:hover, a.host-address-text:focus-visible { text-decoration: underline; }
+.host-address-more { flex: 0 0 auto; color: var(--ant-color-text-secondary); font-size: 11px; background: none; border: 0; padding: 0; cursor: pointer; }
+.host-address-more:focus-visible { outline: 2px solid var(--ant-color-primary); outline-offset: 2px; }
+.host-extra-addresses { display: flex; flex-direction: column; gap: 4px; max-width: 280px; }
 .host-protocols { justify-content: flex-end; gap: 4px; }
 .host-protocol-chip { padding-inline: 8px; border-radius: 6px; font-weight: 500; }
 @container (max-width: 850px) { .hosts-card { width: 100%; } }
