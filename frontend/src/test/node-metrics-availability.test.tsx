@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import NodeList from '@/pages/nodes/NodeList';
 import { NodeRecordSchema } from '@/schemas/node';
@@ -35,7 +35,6 @@ describe('node metric availability', () => {
           onUpdateSelected={noop}
         />,
       );
-      if (isMobile) fireEvent.click(screen.getByRole('button', { name: 'More Information' }));
       expect(screen.queryByText('0.0%')).toBeNull();
       expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2);
     },
@@ -66,8 +65,8 @@ describe('node metric availability', () => {
       />,
     );
     expect(screen.getByText('0.0%')).not.toBeNull();
-    const headers = screen.getAllByRole('columnheader').map((h) => h.textContent);
-    const cells = within(screen.getAllByRole('row')[1]).getAllByRole('cell');
-    expect(cells[headers.indexOf('Uptime')].textContent).toBe('-');
+    const uptime = screen.getByText('Uptime').closest('.node-metric')! as HTMLElement;
+    expect(within(uptime).getByText('-')).not.toBeNull();
+    expect(screen.queryByRole('table')).toBeNull();
   });
 });
