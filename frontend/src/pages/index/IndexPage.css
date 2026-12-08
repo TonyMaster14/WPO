@@ -464,26 +464,39 @@
 
 .ov-ip {
   margin-top: 7px;
-  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ant-color-text);
   overflow-wrap: anywhere;
-  transition: filter 0.2s ease;
 }
 
 .ov-ip-v6 {
-  margin-top: 3px;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--ov-label);
 }
 
-/* — preserved from the previous overview — */
-
-.index-page .ip-toggle-icon {
-  cursor: pointer;
-  font-size: 15px;
-  margin-inline-start: auto;
+/* Same movement as the toolbar, with the original card shadows and colours. */
+.index-page .ov-page .ant-card.ant-card-hoverable {
+  transition: translate var(--wpo-lift-transition, 160ms ease),
+    transform 0.2s ease, box-shadow 0.25s ease, border-color 0.2s ease;
 }
 
-.index-page .ip-hidden {
-  filter: blur(6px);
+@media (hover: hover) and (pointer: fine) {
+  .index-page .ov-page .ant-card.ant-card-hoverable:hover {
+    translate: 0 var(--wpo-lift-y, -2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .index-page .ov-page .ant-card.ant-card-hoverable {
+    translate: none !important;
+    transition: none !important;
+  }
 }
 
 .ov-wpo-version { color: #48c879; font-weight: 600; white-space: nowrap; }
