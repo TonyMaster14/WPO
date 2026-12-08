@@ -38,6 +38,7 @@ import {
 import { DnsTab } from './dns';
 import { WarpModal, NordModal, PiaModal } from './overrides';
 import './XrayPage.css';
+import '@/styles/premium-settings.css';
 
 const SECTION_SLUGS = ['basic', 'routing', 'outbound', 'balancer', 'dns', 'advanced'];
 
@@ -358,7 +359,7 @@ export default function XrayPage() {
                   </Col>
 
                   <Col span={24}>
-                    <Card hoverable>{sectionBody}</Card>
+                    <Card className="wpo-settings-content">{sectionBody}</Card>
                   </Col>
                 </Row>
               )}
