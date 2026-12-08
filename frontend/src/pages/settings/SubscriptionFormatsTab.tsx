@@ -331,7 +331,7 @@ export default function SubscriptionFormatsTab({
             isMobile,
           ),
           children: (
-            <>
+            <div className="wpo-field-grid">
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.subFormats.finalMask')}
@@ -341,14 +341,14 @@ export default function SubscriptionFormatsTab({
                 value={allSetting.subJsonFinalMask}
                 onChange={(v) => updateSetting({ subJsonFinalMask: v })}
               />
-            </>
+            </div>
           ),
         },
         {
           key: '3',
           label: catTabLabel(<PartitionOutlined aria-hidden />, t('pages.settings.mux'), isMobile),
           children: (
-            <>
+            <div className="wpo-field-grid">
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.mux')}
@@ -395,14 +395,14 @@ export default function SubscriptionFormatsTab({
                   </SettingListItem>
                 </div>
               )}
-            </>
+            </div>
           ),
         },
         {
           key: '4',
           label: catTabLabel(<SendOutlined aria-hidden />, t('pages.settings.direct'), isMobile),
           children: (
-            <>
+            <div className="wpo-field-grid">
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.direct')}
@@ -444,14 +444,14 @@ export default function SubscriptionFormatsTab({
                   </SettingListItem>
                 </div>
               )}
-            </>
+            </div>
           ),
         },
         {
           key: '5',
           label: catTabLabel(<StopOutlined aria-hidden />, t('pages.settings.block'), isMobile),
           children: (
-            <>
+            <div className="wpo-field-grid">
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.block')}
@@ -484,7 +484,7 @@ export default function SubscriptionFormatsTab({
                   </SettingListItem>
                 </div>
               )}
-            </>
+            </div>
           ),
         },
       ]}
