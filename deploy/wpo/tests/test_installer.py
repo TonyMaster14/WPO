@@ -249,3 +249,44 @@ class ComponentPreparationTests(unittest.TestCase):
         with patch.object(m,"download_app",return_value=None):
             with self.assertRaisesRegex(RuntimeError,"не опубликовано"):
                 m.require_app()
+
+class NodeSiteLanguageTests(unittest.TestCase):
+    def test_automatic_language_without_prompts_or_network(self):
+        from unittest.mock import patch
+        cases = [
+            ("МСК", "node.example.com", "ru"),
+            ("Москва 2", "node.example.com", "ru"),
+            ("Moscow-01", "node.example.com", "ru"),
+            ("🇷🇺 Node", "node.example.com", "ru"),
+            ("Node", "msk01.example.com", "ru"),
+            ("Финляндия", "fi.example.ru", "en"),
+            ("Германия", "de.example.ru", "en"),
+            ("🇫🇮 Finland", "msk.example.com", "en"),
+            ("Germany", "de.example.com", "en"),
+            ("Node", "node.example.com", "en"),
+            ("Brussels", "be.example.com", "en"),
+        ]
+        with patch("builtins.input", side_effect=AssertionError("unexpected prompt")):
+            for name, domain, want in cases:
+                with self.subTest(name=name, domain=domain):
+                    self.assertEqual(m.collect_site_language(node_name=name, node_domain=domain), want)
+
+    def test_explicit_language_overrides_automatic_selection(self):
+        self.assertEqual(m.collect_site_language("en", node_name="Москва"), "en")
+        self.assertEqual(m.collect_site_language("ru", node_name="Finland"), "ru")
+
+    def test_existing_site_language_switch_persists(self):
+        import json
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            state = {"node": "msk.example.com", "panel": None, "sub": None, "site_language": "en"}
+            (root / "state.json").write_text(json.dumps(state))
+            with patch.object(m, "ROOT", root):
+                m.set_site_language("ru")
+                self.assertEqual(json.loads((root / "state.json").read_text())["site_language"], "ru")
+                self.assertIn('<html lang="ru">', (root / "sites/msk.example.com/index.html").read_text())
+                m.set_site_language("en")
+                self.assertEqual(json.loads((root / "state.json").read_text())["site_language"], "en")
+                self.assertIn('<html lang="en">', (root / "sites/msk.example.com/index.html").read_text())
