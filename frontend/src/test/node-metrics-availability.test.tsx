@@ -36,6 +36,7 @@ describe('node metric availability', () => {
         />,
       );
       expect(screen.queryByText('0.0%')).toBeNull();
+      expect(screen.queryByRole('progressbar', { name: 'CPU' })).toBeNull();
       expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2);
     },
   );
@@ -68,5 +69,12 @@ describe('node metric availability', () => {
     const uptime = screen.getByText('Uptime').closest('.node-metric')! as HTMLElement;
     expect(within(uptime).getByText('-')).not.toBeNull();
     expect(screen.queryByRole('table')).toBeNull();
+    const cpu = screen.getByRole('progressbar', { name: 'CPU' });
+    const memory = screen.getByRole('progressbar', { name: 'Memory' });
+    expect(cpu.getAttribute('aria-valuenow')).toBe('0');
+    expect(cpu.querySelector('.node-ring-fill')).toBeNull();
+    expect(memory.getAttribute('aria-valuenow')).toBe('44.4');
+    expect(memory.querySelector('.node-ring-fill')?.getAttribute('stroke-dasharray')).toBe('44.4 100');
+    expect(screen.getAllByRole('progressbar')).toHaveLength(2);
   });
 });
