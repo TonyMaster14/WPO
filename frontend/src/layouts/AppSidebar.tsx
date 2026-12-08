@@ -86,7 +86,7 @@ function saveSidebarPinned(pinned: boolean) {
   } catch {}
 }
 
-export default function AppSidebar() {
+export default function AppSidebar({ overlayOpen = false }: { overlayOpen?: boolean } = {}) {
   const { t } = useTranslation();
   const { isDark, isUltra, toggleTheme, toggleUltra } = useTheme();
   const navigate = useNavigate();
@@ -98,7 +98,7 @@ export default function AppSidebar() {
   const [hovered, setHovered] = useState(() => hoveredAcrossRemounts);
   const [pinned, setPinned] = useState(readSidebarPinned);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const railCollapsed = !hovered && !pinned;
+  const railCollapsed = (!hovered || overlayOpen) && !pinned;
   const railStyle = useMemo(
     () => ({ '--sider-rail': `${pinned ? SIDER_WIDTH : RAIL_WIDTH}px` }) as CSSProperties,
     [pinned],
@@ -109,6 +109,13 @@ export default function AppSidebar() {
     hoveredAcrossRemounts = value;
     setHovered(value);
   }, []);
+
+  useEffect(() => {
+    if (overlayOpen) {
+      updateHovered(false);
+      setDrawerOpen(false);
+    }
+  }, [overlayOpen, updateHovered]);
 
   const togglePinned = useCallback(() => {
     const next = !pinned;
@@ -300,7 +307,7 @@ export default function AppSidebar() {
       ref={rootRef}
       className={`ant-sidebar${pinned ? ' sidebar-pinned' : ''}`}
       style={railStyle}
-      onMouseEnter={() => updateHovered(true)}
+      onMouseEnter={() => { if (!overlayOpen) updateHovered(true); }}
       onMouseLeave={() => updateHovered(false)}
     >
       <Layout.Sider
@@ -359,7 +366,7 @@ export default function AppSidebar() {
       <Drawer
         placement="left"
         closable={false}
-        open={drawerOpen}
+        open={drawerOpen && !overlayOpen}
         rootClassName={currentTheme}
         size="min(82vw, 320px)"
         styles={{
@@ -418,7 +425,7 @@ export default function AppSidebar() {
         />
       </Drawer>
 
-      {!drawerOpen && (
+      {!drawerOpen && !overlayOpen && (
         <button
           className="drawer-handle"
           type="button"
