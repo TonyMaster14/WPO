@@ -612,3 +612,14 @@
 @media (max-width: 560px) {
   .ov-strip-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* White typography on the dark dashboard; semantic status and chart colours stay intact. */
+.index-page.is-dark .ov-page :is(
+  .ov-kicker, .ov-sub, .ov-tile-number, .ov-tile-unit, .ov-tile-detail,
+  .ov-tile-foot, .ov-ring-value, .ov-vital-detail-primary, .ov-vital-detail-secondary,
+  .ov-conn-number, .ov-legend-label, .ov-legend-num,
+  .ov-foot-value, .ov-strip-sub, .ov-strip-value, .ov-ip, .ov-ip-v6,
+  .ov-state-version, .ov-bar-actions .ant-btn
+) { color: #fff; }
+.index-page.is-dark .ov-page .ov-state-version:hover,
+.index-page.is-dark .ov-page .ov-state-version:focus-visible { color: var(--ant-color-primary); }
