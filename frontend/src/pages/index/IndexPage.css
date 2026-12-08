@@ -642,17 +642,18 @@
 
 /* Preserve the resource headings and other icon sizes. */
 .ov-cpu-chip { width: 21px; height: 21px; }
-/* Match the logout row's actual bottom edge to the system strip's inset.
-   Use one explicit gap; do not rely on the Ant Design item's bottom margin. */
+/* Keep the logout and system strip bottom edges aligned. Reserve the
+   shared bottom inset outside the colored sider, so the page background
+   remains visible below both instead of extending the sidebar fill. */
 @media (min-width: 1101px) {
   .index-page { --ov-bottom-gap: 24px; }
   .index-page .content-area { padding-bottom: var(--ov-bottom-gap); }
   .index-page .ant-sidebar > .ant-layout-sider {
-    height: 100vh;
-    height: 100dvh;
+    height: calc(100vh - var(--ov-bottom-gap));
+    height: calc(100dvh - var(--ov-bottom-gap));
   }
   .index-page .ant-sidebar > .ant-layout-sider .sider-utility {
-    padding: 4px 0 var(--ov-bottom-gap);
+    padding: 4px 0 0;
     border-top: 0;
   }
   .index-page .ant-sidebar > .ant-layout-sider .sider-utility > .ant-menu-item {
