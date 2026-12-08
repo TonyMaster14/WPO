@@ -3,16 +3,12 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
   Button,
-  Card,
-  Col,
   ConfigProvider,
   Input,
   Layout,
   Modal,
   Result,
-  Row,
   Spin,
-  Statistic,
   Typography,
   message,
 } from 'antd';
@@ -229,53 +225,24 @@ export default function NodesPage() {
                   }
                 />
               ) : (
-                <Row gutter={[isMobile ? 8 : 16, isMobile ? 8 : 12]}>
-                  <Col span={24}>
-                    <Card size="small" hoverable className="summary-card">
-                      <Row gutter={[16, isMobile ? 16 : 12]}>
-                        <Col xs={12} sm={12} md={6}>
-                          <Statistic
-                            title={t('pages.nodes.totalNodes')}
-                            value={String(displayNodes.length)}
-                            prefix={<CloudServerOutlined aria-hidden />}
-                          />
-                        </Col>
-                        <Col xs={12} sm={12} md={6}>
-                          <Statistic
-                            title={t('pages.nodes.onlineNodes')}
-                            value={String(displayNodes.filter(n => n.enable && n.status === "online").length)}
-                            prefix={
-                              <CheckCircleOutlined
-                                aria-hidden
-                                style={{ color: 'var(--ant-color-success)' }}
-                              />
-                            }
-                          />
-                        </Col>
-                        <Col xs={12} sm={12} md={6}>
-                          <Statistic
-                            title={t('pages.nodes.offlineNodes')}
-                            value={String(displayNodes.filter(n => n.enable && n.status === "offline").length)}
-                            prefix={
-                              <CloseCircleOutlined
-                                aria-hidden
-                                style={{ color: 'var(--ant-color-error)' }}
-                              />
-                            }
-                          />
-                        </Col>
-                        <Col xs={12} sm={12} md={6}>
-                          <Statistic
-                            title={t('pages.nodes.avgLatency')}
-                            value={totals.avgLatency > 0 ? `${totals.avgLatency} ms` : '-'}
-                            prefix={<ThunderboltOutlined aria-hidden />}
-                          />
-                        </Col>
-                      </Row>
-                    </Card>
-                  </Col>
-
-                  <Col span={24}>
+                <div className="nodes-workspace">
+                  <div className="node-summary">
+                    {[
+                      { key: 'total', label: 'totalNodes', icon: CloudServerOutlined, count: displayNodes.length },
+                      { key: 'online', label: 'onlineNodes', icon: CheckCircleOutlined, count: displayNodes.filter(n => n.enable && n.status === 'online').length },
+                      { key: 'offline', label: 'offlineNodes', icon: CloseCircleOutlined, count: displayNodes.filter(n => n.enable && n.status === 'offline').length },
+                      { key: 'latency', label: 'avgLatency', icon: ThunderboltOutlined, count: totals.avgLatency },
+                    ].map(({ key, label, icon: Icon, count }) => (
+                      <div key={key} className={`node-summary-tile ${key}`}>
+                        <Icon className="node-summary-icon" aria-hidden />
+                        <span className="node-summary-label">{t(`pages.nodes.${label}`)}</span>
+                        <span className="node-summary-count">
+                          {key === 'latency' ? (count > 0 ? String(count) : '—') : String(count).padStart(2, '0')}
+                          {key === 'latency' && count > 0 && <small>ms</small>}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                     <NodeList
                       nodes={displayNodes}
                       loading={loading}
@@ -287,8 +254,7 @@ export default function NodesPage() {
                       onProbe={onProbe}
                       onToggleEnable={onToggleEnable}
                     />
-                  </Col>
-                </Row>
+                </div>
               )}
             </Spin>
           </Layout.Content>

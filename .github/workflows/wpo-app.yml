@@ -43,7 +43,7 @@ jobs:
         working-directory: frontend
         run: |
           npm ci
-          npm test -- src/test/happ-presets.test.ts src/test/happ-settings-presets.test.tsx src/test/app-sidebar.test.tsx src/test/hosts-reorder.test.tsx
+          npm test -- src/test/happ-presets.test.ts src/test/happ-settings-presets.test.tsx src/test/app-sidebar.test.tsx src/test/hosts-reorder.test.tsx src/test/node-list-a11y.test.tsx src/test/node-list-rowkey.test.tsx src/test/node-list-rerender.test.tsx src/test/node-metrics-availability.test.tsx
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
