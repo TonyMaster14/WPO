@@ -316,9 +316,9 @@ class PublicSubscriptionSiteTests(unittest.TestCase):
             with patch.object(m,"ROOT",root):
                 m.write_public_subscription_page("sub.example.com")
             page=(target/"index.html").read_text()
-            self.assertIn("<title>Лесные заметки — Ближе к природе</title>",page)
-            self.assertIn('lang="ru"',page)
-            self.assertIn("<details>",page)
+            self.assertIn(page,m.PUBLIC_SUBSCRIPTION_TEMPLATES)
+            self.assertIn('lang="en"',page)
+            self.assertIn("<article>",page)
             self.assertNotIn("Web Panel Online",page)
             self.assertNotIn("Персональная подписка",page)
             self.assertNotIn("<script",page)
@@ -331,7 +331,7 @@ class PublicSubscriptionSiteTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)
             (root/"state.json").write_text(json.dumps({"panel":"panel.example.com","sub":"sub.example.com"}))
-            with patch.object(m,"ROOT",root), patch.object(m.urllib.request,"urlopen",return_value=io.BytesIO(m.PUBLIC_SUBSCRIPTION_HTML.encode())) as fetch, patch.object(m,"compose") as compose:
+            with patch.object(m,"ROOT",root), patch.object(m.secrets,"choice",return_value=m.PUBLIC_SUBSCRIPTION_TEMPLATES[0]), patch.object(m.urllib.request,"urlopen",return_value=io.BytesIO(m.PUBLIC_SUBSCRIPTION_TEMPLATES[0].encode())) as fetch, patch.object(m,"compose") as compose:
                 m.refresh_public_subscription_site()
                 fetch.assert_called_once_with("https://sub.example.com/",timeout=15)
                 compose.assert_not_called()
@@ -342,3 +342,29 @@ class PublicSubscriptionSiteTests(unittest.TestCase):
         for route in ("/sub/","/json/","/clash/"):
             self.assertIn(route,conf)
         self.assertIn("proxy_pass http://panel:2096",conf)
+
+    def test_public_templates_english_distinct_and_static(self):
+        import re
+        pages=m.PUBLIC_SUBSCRIPTION_TEMPLATES
+        self.assertGreaterEqual(len(pages),4)
+        self.assertEqual(len(set(pages)),len(pages))
+        for page in pages:
+            self.assertIn('lang="en"',page)
+            self.assertNotRegex(page,r'(?i)<(?:script|form|iframe|object|embed)\b')
+            self.assertNotRegex(page,r'(?i)(?:src|href)\s*=\s*["\']https?://')
+            self.assertNotRegex(page,r'[А-Яа-яЁё]')
+
+    def test_public_site_preserved_on_update_and_rotated_explicitly(self):
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            index=root/"sites"/"sub.example.com"/"index.html"
+            with patch.object(m,"ROOT",root):
+                m.write_public_subscription_page("sub.example.com")
+                before=index.read_text()
+                m.write_public_subscription_page("sub.example.com")
+                self.assertEqual(index.read_text(),before)
+                m.write_public_subscription_page("sub.example.com",replace=True)
+                self.assertNotEqual(index.read_text(),before)
+                self.assertIn(index.read_text(),m.PUBLIC_SUBSCRIPTION_TEMPLATES)
