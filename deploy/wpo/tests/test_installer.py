@@ -209,20 +209,20 @@ class UninstallTests(unittest.TestCase):
         self.assertNotIn("npm ci",(m.SOURCE/"Dockerfile.fast").read_text())
 
 class FastUpdateTests(unittest.TestCase):
-    def test_update_does_not_download_application(self):
+    def test_update_checks_published_application(self):
         from unittest.mock import patch
         import tempfile
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)
             (root/"state.json").write_text("{}")
-            with patch.object(m,"ROOT",root), patch.object(m,"repair_installation") as repair, patch.object(m,"download_app") as download:
+            with patch.object(m,"ROOT",root), patch.object(m,"repair_installation") as repair, patch.object(m,"download_app",return_value=None) as download:
                 m.update()
                 repair.assert_called_once()
-                download.assert_not_called()
+                download.assert_called_once()
 
     def test_panel_style_does_not_change_host_data(self):
         config=m.nginx_config("panel.example.com","fi.example.com","sub.example.com")
-        self.assertIn('href="/wpo-panel.css?v=4"',config)
+        self.assertIn('href="/wpo-panel.css?v=23"',config)
         self.assertIn('server nginx:9443 resolve backup',config)
 
     def test_distinct_reality_sni_routes_node_site(self):
@@ -230,3 +230,22 @@ class FastUpdateTests(unittest.TestCase):
         self.assertIn("fi.example.com nginx:9443;",conf)
         self.assertIn("default node_https;",conf)
         self.assertNotIn("fi.example.com nginx:9443;",m.nginx_config("panel.example.com","fi.example.com","sub.example.com"))
+
+class ComponentPreparationTests(unittest.TestCase):
+    def test_node_prepares_all_components(self):
+        from unittest.mock import patch
+        from pathlib import Path
+        binary=Path("/tmp/wpo-app")
+        with patch.object(m,"ThreadingHTTPServer") as server, patch.object(m,"Thread"), patch.object(m,"ensure_nginx_image") as nginx, patch.object(m,"build_image") as image, patch.object(m,"require_app",return_value=binary) as app, patch.object(m,"issue_certificate") as cert:
+            self.assertEqual(m.prepare_node_components("node.example.com","admin@example.com"),binary)
+            nginx.assert_called_once()
+            image.assert_called_once()
+            app.assert_called_once()
+            cert.assert_called_once_with("node.example.com","admin@example.com",1,1)
+            server.return_value.__enter__.return_value.shutdown.assert_called_once()
+
+    def test_missing_release_is_error(self):
+        from unittest.mock import patch
+        with patch.object(m,"download_app",return_value=None):
+            with self.assertRaisesRegex(RuntimeError,"не опубликовано"):
+                m.require_app()

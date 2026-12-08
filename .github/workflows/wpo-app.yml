@@ -1,4 +1,4 @@
-name: WPO app
+name: WPO
 on:
   workflow_dispatch:
   push:
@@ -21,6 +21,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Installer tests
+        run: python3 -m unittest discover -s deploy/wpo/tests
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Cascade tests
+        run: go test ./internal/web/cascade
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
@@ -30,10 +37,10 @@ jobs:
           outputs: type=local,dest=out
           cache-from: type=gha,scope=wpo-app
           cache-to: type=gha,scope=wpo-app,mode=max
-      - name: Publish app
+      - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gzip -n -9 -c out/x-ui > wpo-amd64.gz
           sha256sum wpo-amd64.gz > wpo-amd64.gz.sha256
-          gh release create "wpo-app-${GITHUB_SHA}" wpo-amd64.gz wpo-amd64.gz.sha256 --target "$GITHUB_SHA" --title "WPO app" --notes "Application update" --latest
+          gh release create "wpo-app-${GITHUB_SHA}" wpo-amd64.gz wpo-amd64.gz.sha256 --target "$GITHUB_SHA" --title "WPO · ${GITHUB_SHA:0:7}" --notes "WPO" --latest
