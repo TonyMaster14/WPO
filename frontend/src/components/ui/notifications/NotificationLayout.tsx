@@ -7,6 +7,7 @@ interface Props {
 export function NotificationLayout({ children }: Props) {
   return (
     <div
+      className="wpo-notification-layout"
       style={{
         display: 'grid',
         gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',

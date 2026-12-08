@@ -1,3 +1,4 @@
+import PremiumGroupHeading from '@/components/ui/PremiumGroupHeading';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, Input, InputNumber, Select, Space, Switch, Tabs } from 'antd';
@@ -63,6 +64,7 @@ export default function EmailTab({ allSetting, updateSetting }: EmailTabProps) {
           ),
           children: (
             <>
+              <PremiumGroupHeading title={t('pages.settings.premiumGroups.smtpServer')} icon="server" />
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.smtpEnable')}
@@ -132,6 +134,7 @@ export default function EmailTab({ allSetting, updateSetting }: EmailTabProps) {
                 />
               </SettingListItem>
 
+              <PremiumGroupHeading title={t('pages.settings.premiumGroups.smtpAddresses')} icon="mail" />
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.smtpFrom')}

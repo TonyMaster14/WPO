@@ -44,6 +44,7 @@ export default function SubJsonFinalMaskForm({ value, onChange }: SubJsonFinalMa
 
   return (
     <Form
+      className="wpo-finalmask-form"
       form={form}
       layout="horizontal"
       labelCol={{ flex: '160px' }}

@@ -11,7 +11,6 @@ import {
   ClusterOutlined,
   CodeOutlined,
   DatabaseOutlined,
-  DiscordOutlined,
   LogoutOutlined,
   MailOutlined,
   MenuOutlined,
@@ -169,11 +168,6 @@ export default function AppSidebar({ overlayOpen = false }: { overlayOpen?: bool
         key: '/settings#email',
         icon: <MailOutlined aria-hidden />,
         label: t('pages.settings.emailSettings'),
-      },
-      {
-        key: '/settings#discord',
-        icon: <DiscordOutlined aria-hidden />,
-        label: t('pages.settings.discordSettings'),
       },
       {
         key: '/settings#subscription',

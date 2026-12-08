@@ -11,6 +11,7 @@ interface Props {
 export function NotificationCard({ icon, title, extra, children }: Props) {
   return (
     <Card
+      className="wpo-notification-card"
       size="small"
       variant="outlined"
       title={

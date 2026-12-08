@@ -1,3 +1,4 @@
+import PremiumGroupHeading from '@/components/ui/PremiumGroupHeading';
 import { useCallback } from 'react';
 import { onNumber } from '@/utils/onNumber';
 import { useTranslation } from 'react-i18next';
@@ -177,6 +178,7 @@ export default function BasicsTab({
             className="mb-12 hint-alert"
             title={t('pages.xray.generalConfigsDesc')}
           />
+          <PremiumGroupHeading title={t('pages.settings.premiumGroups.xrayNetwork')} icon="network" />
           <SettingListItem
             title={t('pages.xray.FreedomStrategy')}
             description={t('pages.xray.FreedomStrategyDesc')}
@@ -323,6 +325,7 @@ export default function BasicsTab({
               }
             />
           ))}
+          <PremiumGroupHeading title={t('pages.settings.premiumGroups.xrayMetrics')} icon="server" />
           <SettingListItem
             title={t('pages.xray.metricsListen')}
             description={t('pages.xray.metricsListenDesc')}
@@ -408,6 +411,7 @@ export default function BasicsTab({
             className="mb-12 hint-alert"
             title={t('pages.xray.logConfigsDesc')}
           />
+          <PremiumGroupHeading title={t('pages.settings.premiumGroups.xrayLogs')} icon="settings" />
           <SettingListItem
             title={t('pages.xray.logLevel')}
             description={t('pages.xray.logLevelDesc')}

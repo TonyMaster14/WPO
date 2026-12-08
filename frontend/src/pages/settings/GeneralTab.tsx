@@ -1,3 +1,4 @@
+import PremiumGroupHeading from '@/components/ui/PremiumGroupHeading';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input, InputNumber, Select, Switch, Tabs } from 'antd';
@@ -187,6 +188,7 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
           ),
           children: (
             <>
+              <PremiumGroupHeading title={t('pages.settings.premiumGroups.panelConnection')} icon="network" />
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.panelListeningIP')}
@@ -235,6 +237,7 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                 />
               </SettingListItem>
 
+              <PremiumGroupHeading title={t('pages.settings.premiumGroups.sessionSecurity')} icon="security" />
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.sessionMaxAge')}
@@ -295,6 +298,7 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                 />
               </SettingListItem>
 
+              <PremiumGroupHeading title={t('pages.settings.premiumGroups.panelBehavior')} icon="settings" />
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.panelOutbound')}
@@ -499,6 +503,7 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
           label: catTabLabel(<ApartmentOutlined aria-hidden />, 'LDAP', isMobile),
           children: (
             <>
+              <PremiumGroupHeading title={t('pages.settings.premiumGroups.ldapServer')} icon="server" />
               <SettingListItem paddings="small" title={t('pages.settings.ldap.enable')}>
                 <Switch
                   checked={allSetting.ldapEnable}
@@ -541,6 +546,7 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                   onChange={(v) => updateSetting({ ldapInsecureSkipVerify: v })}
                 />
               </SettingListItem>
+              <PremiumGroupHeading title={t('pages.settings.premiumGroups.ldapIdentity')} icon="identity" />
               <SettingListItem paddings="small" title={t('pages.settings.ldap.bindDn')}>
                 <Input
                   value={allSetting.ldapBindDN}
@@ -619,6 +625,7 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                   onChange={(v) => updateSetting({ ldapInvertFlag: v })}
                 />
               </SettingListItem>
+              <PremiumGroupHeading title={t('pages.settings.premiumGroups.ldapSync')} icon="directory" />
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.ldap.syncSchedule')}

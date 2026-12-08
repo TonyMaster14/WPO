@@ -1,3 +1,4 @@
+import PremiumGroupHeading from '@/components/ui/PremiumGroupHeading';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -316,6 +317,7 @@ export default function SecurityTab({ allSetting, updateSetting, saveSetting }: 
             ),
             children: (
               <>
+                <PremiumGroupHeading title={t('pages.settings.premiumGroups.adminCredentials')} icon="identity" />
                 <SettingListItem paddings="small" title={t('pages.settings.oldUsername')}>
                   <Input
                     value={user.oldUsername}

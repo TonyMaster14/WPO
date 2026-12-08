@@ -1,3 +1,4 @@
+import PremiumGroupHeading from '@/components/ui/PremiumGroupHeading';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, Input, Select, Space, Switch, Tabs } from 'antd';
@@ -100,6 +101,7 @@ export default function TelegramTab({ allSetting, updateSetting }: TelegramTabPr
           ),
           children: (
             <>
+              <PremiumGroupHeading title={t('pages.settings.premiumGroups.telegramConnection')} icon="network" />
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.telegramBotEnable')}

@@ -62,6 +62,7 @@ export default function DiscordTab({ allSetting, updateSetting }: DiscordTabProp
   );
 
   return (
+    <section aria-label={t('pages.settings.discordSettings')}>
     <Tabs
       defaultActiveKey="1"
       items={[
@@ -205,5 +206,6 @@ export default function DiscordTab({ allSetting, updateSetting }: DiscordTabProp
         },
       ]}
     />
+    </section>
   );
 }

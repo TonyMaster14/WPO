@@ -63,8 +63,9 @@ export default function RouteTester({ inboundTags, isMobile }: RouteTesterProps)
   return (
     <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
       <Alert type="info" showIcon title={t('pages.xray.routeTesterDesc')} />
-      <Row gutter={[8, 8]} align="bottom">
+      <Row className="wpo-route-test-fields" gutter={[8, 8]} align="bottom">
         <Col xs={fieldSpan} sm={7}>
+          <span className="wpo-field-caption">{t('pages.xray.routeTesterDest')}</span>
           <Input
             aria-label={t('pages.xray.routeTesterDest')}
             placeholder={t('pages.xray.routeTesterDest')}
@@ -75,6 +76,7 @@ export default function RouteTester({ inboundTags, isMobile }: RouteTesterProps)
           />
         </Col>
         <Col xs={12} sm={3}>
+          <span className="wpo-field-caption">{t('pages.xray.routeTesterPort')}</span>
           <InputNumber
             aria-label={t('pages.xray.routeTesterPort')}
             style={{ width: '100%' }}
@@ -86,6 +88,7 @@ export default function RouteTester({ inboundTags, isMobile }: RouteTesterProps)
           />
         </Col>
         <Col xs={12} sm={3}>
+          <span className="wpo-field-caption">{t('pages.inbounds.network')}</span>
           <Select
             aria-label={t('pages.inbounds.network')}
             style={{ width: '100%' }}
@@ -98,6 +101,7 @@ export default function RouteTester({ inboundTags, isMobile }: RouteTesterProps)
           />
         </Col>
         <Col xs={12} sm={4}>
+          <span className="wpo-field-caption">{t('pages.xray.routeTesterInbound')}</span>
           <Select
             aria-label={t('pages.xray.routeTesterInbound')}
             style={{ width: '100%' }}
@@ -111,6 +115,7 @@ export default function RouteTester({ inboundTags, isMobile }: RouteTesterProps)
           />
         </Col>
         <Col xs={12} sm={4}>
+          <span className="wpo-field-caption">{t('pages.xray.routeTesterProtocol')}</span>
           <Select
             aria-label={t('pages.xray.routeTesterProtocol')}
             style={{ width: '100%' }}
