@@ -3,6 +3,7 @@ import { act } from '@testing-library/react';
 import OverviewFitChart from '@/pages/index/OverviewFitChart';
 import VitalTile from '@/pages/index/VitalTile';
 import SystemStrip from '@/pages/index/SystemStrip';
+import ThroughputCard from '@/pages/index/ThroughputCard';
 import { Status } from '@/models/status';
 import { renderWithProviders } from './test-utils';
 
@@ -37,6 +38,20 @@ describe('WPO Premium dashboard', () => {
     const { container } = renderWithProviders(<VitalTile {...props} percent={0} available={false} />);
     expect(container.querySelector('.ov-ring-value')?.textContent).toBe('—');
     expect(container.querySelectorAll('.ov-vital-ring circle')).toHaveLength(1);
+  });
+
+  it('groups the existing traffic metrics into three header and three footer tiles without replacing the chart', () => {
+    const { container } = renderWithProviders(<ThroughputCard
+      status={new Status({ netIO: { up: 1024, down: 2048 }, netTraffic: { sent: 4096, recv: 8192 } })}
+      up={[1024, 2048]} down={[2048, 4096]} labels={['a', 'b']} isMobile={false}
+    />);
+    const card = container.querySelector('.ov-throughput-card');
+    expect(card?.querySelectorAll('.ov-wide-legend > div')).toHaveLength(3);
+    expect(card?.querySelectorAll('.ov-wide-foot > div')).toHaveLength(3);
+    expect(card?.querySelectorAll('.ov-wide-legend .ov-legend-num')).toHaveLength(3);
+    expect(card?.querySelectorAll('.ov-wide-foot .ov-foot-value')).toHaveLength(3);
+    expect(card?.querySelectorAll('.ov-wide-foot .ov-foot-part')).toHaveLength(2);
+    expect(card?.querySelector('.ov-wide-chart [data-testid="sparkline"]')?.getAttribute('data-points')).toBe('2');
   });
 
   it('splits system status into three cards and keeps the address readable', () => {

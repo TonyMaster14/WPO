@@ -660,3 +660,52 @@
     margin-bottom: 0;
   }
 }
+
+/* Frame only throughput metrics, matching the existing TCP/UDP inset style.
+   Container-based wrapping keeps the charts and other dashboard cards intact. */
+.ov-throughput-card { container-type: inline-size; }
+.ov-throughput-card .ov-wide-head {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.ov-throughput-card .ov-wide-legend,
+.ov-throughput-card .ov-wide-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 8px;
+}
+.ov-throughput-card .ov-wide-legend {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+  margin-inline-start: 0;
+  text-align: start;
+}
+.ov-throughput-card .ov-wide-legend > div,
+.ov-throughput-card .ov-wide-foot > div {
+  min-width: 0;
+  border: 1px solid var(--ov-premium-border, var(--ant-color-border-secondary));
+  border-radius: 7px;
+  padding: 6px 9px;
+  background: var(--ov-inset, var(--ant-color-bg-layout));
+}
+.ov-throughput-card .ov-wide-legend > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  align-content: center;
+  gap: 4px 6px;
+  margin: 0;
+}
+.ov-throughput-card .ov-wide-legend .ov-legend-num { margin-inline-start: auto; }
+.ov-throughput-card .ov-wide-foot {
+  border-top: 0;
+  padding-top: 0;
+}
+.ov-throughput-card .ov-foot-value { font-size: 15px; }
+@container (max-width: 560px) {
+  .ov-throughput-card .ov-wide-legend,
+  .ov-throughput-card .ov-wide-foot { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ov-throughput-card .ov-throughput-context,
+  .ov-throughput-card .ov-wide-foot > div:last-child { grid-column: 1 / -1; }
+}
