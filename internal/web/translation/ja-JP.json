@@ -118,10 +118,7 @@
     "routing": "ルーティング",
     "outbounds": "アウトバウンド",
     "apiDocs": "API ドキュメント",
-    "donate": "寄付",
-    "sponsors": "スポンサー",
     "hosts": "ホスト",
-    "docs": "ドキュメント",
     "openMenu": "メニューを開く",
     "pinSidebar": "サイドバーを固定",
     "unpinSidebar": "サイドバーの固定を解除",
@@ -1046,7 +1043,8 @@
       "renewsUsed": "使用済み更新回数",
       "bulkAdTagHint": "設定するには 32 文字の 16 進数タグを入力し、クリアするには 'none' を入力します (MTProto 用)。",
       "renewIntervalDesc": "期限切れ後、前回の期限に指定日数（1 日 24 時間）を加算し、クライアントの通信量をリセットします。追加のリセットが不要なら、独立した通信量リセットは無効にしてください。",
-      "renewWeeklyDesc": "カレンダー更新はパネルのタイムゾーンの午前 0 時に行われ、クライアントの通信量もリセットします。追加のリセットが不要なら、独立した通信量リセットは無効にしてください。"
+      "renewWeeklyDesc": "カレンダー更新はパネルのタイムゾーンの午前 0 時に行われ、クライアントの通信量もリセットします。追加のリセットが不要なら、独立した通信量リセットは無効にしてください。",
+      "totalClients": "クライアント総数"
     },
     "groups": {
       "name": "名前",
@@ -1200,7 +1198,16 @@
       "pinnedCertPlaceholder": "base64 または hex の SHA-256",
       "fetchPin": "取得",
       "pinFetched": "ノードの現在の証明書を取得しました",
-      "pinFetchFailed": "証明書を取得できませんでした"
+      "pinFetchFailed": "証明書を取得できませんでした",
+      "clientsAssigned": "割り当て済み",
+      "clientsActive": "有効",
+      "clientsOnline": "オンライン",
+      "clientsDisabled": "無効",
+      "clientsDepleted": "終了",
+      "clientsAssignedHint": "このノードのインバウンドに割り当てられたクライアント。",
+      "clientsActiveHint": "有効なアクセス権を持つ割り当て済みクライアント。現在接続中とは限りません。",
+      "clientsOnlineHint": "このノードでオンラインと検出されたクライアント。",
+      "ipAddress": "IP アドレス"
     },
     "settings": {
       "defaultTag": "デフォルト",
@@ -2417,12 +2424,10 @@
         "clash": "Clash (mihomo)"
       },
       "fields": {
-        "remark": "備考",
         "serverDescription": "説明",
         "inbound": "インバウンド",
         "address": "アドレス",
         "port": "ポート",
-        "endpoint": "エンドポイント",
         "enable": "有効化",
         "actions": "操作",
         "security": "セキュリティ",
@@ -2448,7 +2453,7 @@
         "tags": "タグ",
         "nodeGuids": "ノード",
         "excludeFromSubTypes": "形式から除外",
-        "inheritAddress": "アドレス継承"
+        "displayName": "名前"
       },
       "hints": {
         "address": "空欄にするとインバウンド自身のアドレスを継承します。",
@@ -2864,7 +2869,6 @@
   "commandPalette": {
     "title": "コマンドパレット",
     "placeholder": "コマンドを入力するか、クライアント、インバウンド、ページを検索...",
-    "search": "検索...",
     "navigation": "ナビゲーション",
     "actions": "操作",
     "navigate": "移動",
