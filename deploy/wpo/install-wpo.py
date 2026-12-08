@@ -520,8 +520,15 @@ def install_impl(args):
     print("Загрузка и запуск компонентов..." if os.environ.get("WPO_RELEASE_IMAGE") else "Сборка и запуск компонентов...",flush=True)
     if not components_ready: build_image()
     write(ROOT/"nginx.conf",nginx_config(panel,node,sub))
-    write(ROOT/"compose.json",json.dumps(compose_config(panel,node,sub),indent=2))
-    compose("up","-d","node",*(["panel"] if panel else []))
+    config = compose_config(panel,node,sub)
+    # Fresh installations must use the same released application as updates.
+    binary = download_app()
+    if binary is None:
+        raise RuntimeError("Актуальное приложение WPO не опубликовано")
+    for name in (["node","panel"] if panel else ["node"]):
+        config["services"][name]["volumes"].append(str(binary)+":/app/x-ui:ro")
+    write(ROOT/"compose.json",json.dumps(config,indent=2))
+    compose("up","-d","--pull","never","node",*(["panel"] if panel else []))
     stage("Настройка учётных данных")
     # Set credentials before exposing Nginx.
     for port in ([12053,12054] if panel else [12053]):
