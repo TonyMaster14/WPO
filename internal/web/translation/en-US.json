@@ -1233,6 +1233,7 @@
       "remark": "Remark",
       "scheme": "Scheme",
       "address": "Address",
+      "ipAddress": "IP address",
       "port": "Port",
       "basePath": "Base Path",
       "apiToken": "API Token",

@@ -25,6 +25,7 @@ import '@/styles/wpo-lists.css';
 
 interface NodeListProps {
   nodes: NodeRecord[];
+  ipAddresses?: Record<string, string>;
   loading?: boolean;
   isMobile?: boolean;
   latestVersion?: string;
@@ -190,6 +191,7 @@ function nodeIdentity(name?: string) {
 
 export default function NodeList({
   nodes,
+  ipAddresses,
   loading = false,
   onAdd,
   onMtls,
@@ -201,7 +203,7 @@ export default function NodeList({
   const { t } = useTranslation();
   const relativeTime = useRelativeTime();
 
-  const [showAddress, setShowAddress] = useState(true);
+  const [showIP, setShowIP] = useState(true);
   const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
 
   // Map a node GUID to its display name so a transitive sub-node can show which
@@ -265,9 +267,9 @@ export default function NodeList({
         </Button>
         <Space wrap>
           <Tooltip title={t('pages.index.toggleIpVisibility')}>
-            <Button type="text" size="small" icon={showAddress ? <EyeOutlined aria-hidden /> : <EyeInvisibleOutlined aria-hidden />}
-              aria-label={t('pages.index.toggleIpVisibility')} aria-pressed={showAddress}
-              onClick={() => setShowAddress((value) => !value)} />
+            <Button type="text" size="small" icon={showIP ? <EyeOutlined aria-hidden /> : <EyeInvisibleOutlined aria-hidden />}
+              aria-label={t('pages.index.toggleIpVisibility')} aria-pressed={showIP}
+              onClick={() => setShowIP((value) => !value)} />
           </Tooltip>
           <Button icon={<SafetyCertificateOutlined aria-hidden />} onClick={onMtls}>
             {t('pages.nodes.mtls.title')}
@@ -278,8 +280,8 @@ export default function NodeList({
         <div className="node-scroll">
         <div className="node-cards">
           <div className="node-column-header" aria-hidden="true">
-            {['actions', 'enable', 'name', 'address', 'status', 'cpu', 'mem', 'xrayVersion', 'uptime', 'latency'].map((key) => (
-              <span key={key}>{t(`pages.nodes.${key}`)}</span>
+            {['actions', 'enable', 'name', 'address', 'ipAddress', 'status', 'cpu', 'mem', 'xrayVersion', 'uptime', 'latency'].map((key) => (
+              <span key={key}>{t(`pages.nodes.${key}`, key === 'ipAddress' ? { defaultValue: 'IP address' } : {})}</span>
             ))}
             <span>{t('clients')}</span>
             <span>{t('pages.nodes.lastHeartbeat')}</span>
@@ -288,6 +290,10 @@ export default function NodeList({
           {dataSource.map((record) => {
             const identity = nodeIdentity(record.name);
             const pending = !!record.installationPending;
+            const address = record.address || '';
+            const literalIP = address.includes(':') || /^\d{1,3}(\.\d{1,3}){3}$/.test(address);
+            const resolved = ipAddresses?.[address];
+            const ip = typeof resolved === 'string' ? resolved : literalIP ? address : '';
             const canManage = !pending && !record.transitive;
             const expanded = canManage && expandedIds.has(record.id);
             const { tip, iconColor } = statusIssue(record);
@@ -342,11 +348,13 @@ export default function NodeList({
                     </div>
                   </div>
                   <div className="node-address">
-                    {record.address ? (pending ? <span className="node-domain">{record.address}</span> : (
+                    {address && !literalIP ? (pending ? <span className="node-domain">{address}</span> : (
                       <a href={record.url} target="_blank" rel="noopener noreferrer"
-                        className={`node-domain ${showAddress ? 'address-visible' : 'address-hidden'}`}
-                        title={showAddress ? record.address : undefined}>{record.address}</a>
+                        className="node-domain" title={address}>{address}</a>
                     )) : '—'}
+                  </div>
+                  <div className="node-ip">
+                    {showIP ? (ip ? <span title={ip}>{ip}</span> : '—') : '••••••'}
                   </div>
                   <div className="node-health">
                     <StatusDot status={record.status} xrayState={record.xrayState} />

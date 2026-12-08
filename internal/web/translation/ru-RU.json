@@ -1111,6 +1111,7 @@
       "remark": "Примечание",
       "scheme": "Схема",
       "address": "Адрес",
+      "ipAddress": "IP-адрес",
       "port": "Порт",
       "basePath": "Базовый путь",
       "apiToken": "API Токен",
