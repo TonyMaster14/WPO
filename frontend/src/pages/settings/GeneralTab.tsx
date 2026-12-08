@@ -185,7 +185,7 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
             isMobile,
           ),
           children: (
-            <>
+            <div className="wpo-field-grid">
               <PremiumGroupHeading title={t('pages.settings.premiumGroups.panelConnection')} icon="network" />
               <SettingListItem
                 paddings="small"
@@ -350,7 +350,7 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                   options={langOptions}
                 />
               </SettingListItem>
-            </>
+            </div>
           ),
         },
         {
@@ -361,7 +361,7 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
             isMobile,
           ),
           children: (
-            <>
+            <div className="wpo-field-grid">
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.expireTimeDiff')}
@@ -391,7 +391,7 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                   onChange={onNumber((v) => updateSetting({ trafficDiff: v }))}
                 />
               </SettingListItem>
-            </>
+            </div>
           ),
         },
         {
@@ -402,7 +402,7 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
             isMobile,
           ),
           children: (
-            <>
+            <div className="wpo-field-grid">
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.publicKeyPath')}
@@ -423,7 +423,7 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                   onChange={(e) => updateSetting({ webKeyFile: e.target.value })}
                 />
               </SettingListItem>
-            </>
+            </div>
           ),
         },
         {
@@ -434,7 +434,7 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
             isMobile,
           ),
           children: (
-            <>
+            <div className="wpo-field-grid">
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.externalTrafficInformEnable')}
@@ -456,7 +456,7 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                   onChange={(e) => updateSetting({ externalTrafficInformURI: e.target.value })}
                 />
               </SettingListItem>
-            </>
+            </div>
           ),
         },
         {
@@ -467,7 +467,7 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
             isMobile,
           ),
           children: (
-            <>
+            <div className="wpo-field-grid">
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.timeZone')}
@@ -493,14 +493,14 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                   ]}
                 />
               </SettingListItem>
-            </>
+            </div>
           ),
         },
         {
           key: '6',
           label: catTabLabel(<ApartmentOutlined aria-hidden />, 'LDAP', isMobile),
           children: (
-            <>
+            <div className="wpo-field-grid">
               <PremiumGroupHeading title={t('pages.settings.premiumGroups.ldapServer')} icon="server" />
               <SettingListItem paddings="small" title={t('pages.settings.ldap.enable')}>
                 <Switch
@@ -715,7 +715,7 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
                   onChange={onNumber((v) => updateSetting({ ldapDefaultLimitIP: v }))}
                 />
               </SettingListItem>
-            </>
+            </div>
           ),
         },
       ]}
