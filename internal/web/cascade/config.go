@@ -90,7 +90,7 @@ func Entry(raw string,s Spec)(string,error){
  // Match Russian services on international domains even when their CDN IP is foreign.
  domains:=[]string{
   "domain:ru", "domain:su", "domain:xn--p1ai",
-  "geosite:category-ru", "domain:2ip.io",
+  "geosite:category-ru",
  }
  for _,d:=range s.Domains{d=strings.ToLower(strings.TrimSpace(d));if !domainPattern.MatchString(d)||strings.Contains(d,"..")||!strings.Contains(d,"."){return "",fmt.Errorf("invalid Russian domain")};domains=append(domains,"domain:"+d)}
  cfg,e:=decode(raw);if e!=nil{return "",e}

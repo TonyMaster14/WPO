@@ -51,7 +51,7 @@ func TestRussianServiceDomainsOnEntry(t *testing.T) {
 		for _, domain := range rule["domain"].([]any) {
 			seen[domain.(string)] = true
 		}
-		for _, domain := range []string{"domain:ru", "domain:su", "domain:xn--p1ai", "geosite:category-ru", "domain:2ip.io", "domain:example.com"} {
+		for _, domain := range []string{"domain:ru", "domain:su", "domain:xn--p1ai", "geosite:category-ru", "domain:example.com"} {
 			if !seen[domain] {
 				t.Errorf("missing Russian service matcher %s", domain)
 			}
