@@ -1330,63 +1330,47 @@ export default function ClientsPage() {
                 <Row gutter={[isMobile ? 8 : 16, isMobile ? 8 : 12]}>
                   <Col span={24}>
                     <div className="wpo-summary-grid clients-summary-grid">
-                        <SummaryStat
-                            title={t('clients')}
-                            value={summary.total}
-                            prefix={<TeamOutlined aria-hidden />}
-                            onSelect={() => selectBucket(null)}
-                          />
-                        
-                        <SummaryStat
-                            title={t('online')}
-                            value={summary.onlineCount}
-                            tone="online"
-                            emails={summary.online}
-                            prefix={<CheckCircleOutlined aria-hidden />}
-                            selected={isOnlyBucket('online')}
-                            onSelect={() => selectBucket('online')}
-                          />
-                        
-                        <SummaryStat
-                            title={t('depleted')}
-                            value={summary.depletedCount}
-                            tone="disabled"
-                            emails={summary.depleted}
-                            prefix={<StopOutlined aria-hidden />}
-                            selected={isOnlyBucket('depleted')}
-                            onSelect={() => selectBucket('depleted')}
-                          />
-                        
-                        <SummaryStat
-                            title={t('depletingSoon')}
-                            value={summary.expiringCount}
-                            tone="latency"
-                            emails={summary.expiring}
-                            prefix={<ClockCircleOutlined aria-hidden />}
-                            selected={isOnlyBucket('expiring')}
-                            onSelect={() => selectBucket('expiring')}
-                          />
-                        
-                        <SummaryStat
-                            title={t('disabled')}
-                            value={summary.deactiveCount}
-                            tone="muted"
-                            emails={summary.deactive}
-                            prefix={<DisconnectOutlined aria-hidden />}
-                            selected={isOnlyBucket('deactive')}
-                            onSelect={() => selectBucket('deactive')}
-                          />
-                        
-                        <SummaryStat
-                            title={t('subscription.active')}
-                            value={summary.active}
-                            tone="enabled"
-                            prefix={<CheckCircleOutlined aria-hidden />}
-                            selected={isOnlyBucket('active')}
-                            onSelect={() => selectBucket('active')}
-                          />
-                        
-                      
+                      <SummaryStat
+                        title={t('pages.clients.totalClients', { defaultValue: t('clients') })}
+                        value={summary.total}
+                        prefix={<TeamOutlined aria-hidden />}
+                        onSelect={() => selectBucket(null)}
+                      />
+                      <SummaryStat
+                        title={t('online')}
+                        value={summary.onlineCount}
+                        tone="online"
+                        emails={summary.online}
+                        prefix={<CheckCircleOutlined aria-hidden />}
+                        selected={isOnlyBucket('online')}
+                        onSelect={() => selectBucket('online')}
+                      />
+                      <SummaryStat
+                        title={t('subscription.active')}
+                        value={summary.active}
+                        tone="enabled"
+                        prefix={<CheckCircleOutlined aria-hidden />}
+                        selected={isOnlyBucket('active')}
+                        onSelect={() => selectBucket('active')}
+                      />
+                      <SummaryStat
+                        title={t('disabled')}
+                        value={summary.deactiveCount}
+                        tone="muted"
+                        emails={summary.deactive}
+                        prefix={<DisconnectOutlined aria-hidden />}
+                        selected={isOnlyBucket('deactive')}
+                        onSelect={() => selectBucket('deactive')}
+                      />
+                      <SummaryStat
+                        title={t('depletingSoon')}
+                        value={summary.expiringCount}
+                        tone="latency"
+                        emails={summary.expiring}
+                        prefix={<ClockCircleOutlined aria-hidden />}
+                        selected={isOnlyBucket('expiring')}
+                        onSelect={() => selectBucket('expiring')}
+                      />
                     </div>
                   </Col>
 
