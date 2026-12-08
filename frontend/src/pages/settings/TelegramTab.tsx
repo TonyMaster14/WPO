@@ -76,12 +76,10 @@ export default function TelegramTab({ allSetting, updateSetting }: TelegramTabPr
         (l: { value: string; name: string; icon: string }) => ({
           value: l.value,
           label: (
-            <>
-              <span role="img" aria-label={l.name}>
-                {l.icon}
-              </span>
-              &nbsp;&nbsp;<span>{l.name}</span>
-            </>
+            <span className="wpo-language-option">
+              <span className="wpo-language-flag" aria-hidden="true">{l.icon}</span>
+              <span>{l.name}</span>
+            </span>
           ),
         }),
       ),
