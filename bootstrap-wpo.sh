@@ -15,30 +15,58 @@ fi
 export WPO_RELEASE_IMAGE=ghcr.io/tonymaster14/wpo:wpo-0.4.29
 install_dir=/usr/local/lib/wpo-installer
 install -d -m 0755 "$install_dir"
-python3 - "$install_dir" <<'PY'
-import pathlib, sys, urllib.request, os, tempfile
-root=pathlib.Path(sys.argv[1])
-base="https://raw.githubusercontent.com/TonyMaster14/WPO/main/deploy/wpo/"
-for name in ("install-wpo.py", "prepare-sites.py", "templates/catalog.json"):
-    target=root/name
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with urllib.request.urlopen(urllib.request.Request(base+name+'?v='+str(__import__('time').time_ns()), headers={'Cache-Control':'no-cache'}),timeout=30) as response:
-        data=response.read(2_000_000)
-    fd,tmp=tempfile.mkstemp(dir=target.parent)
-    with os.fdopen(fd,"wb") as f:
-        f.write(data)
-    os.replace(tmp,target)
+# Use the same published revision for installer code and application binary.
+WPO_RELEASE_TAG=$(python3 - "$install_dir" <<'PY'
+import json, os, pathlib, re, sys, tempfile, urllib.request
+root = pathlib.Path(sys.argv[1])
+api = "https://api.github.com/repos/TonyMaster14/WPO/releases/latest"
+headers = {"User-Agent": "WPO-installer", "Cache-Control": "no-cache"}
+with urllib.request.urlopen(urllib.request.Request(api, headers=headers), timeout=30) as response:
+    release = json.load(response)
+tag = release.get("tag_name", "")
+if not re.fullmatch(r"wpo-app-[a-f0-9]{40}", tag) or release.get("draft") or release.get("prerelease"):
+    raise SystemExit("Нет опубликованной стабильной сборки WPO.")
+if not {"wpo-amd64.gz", "wpo-amd64.gz.sha256"}.issubset({a["name"] for a in release.get("assets", [])}):
+    raise SystemExit("Опубликованная сборка WPO неполная.")
+revision = tag.removeprefix("wpo-app-")
+base = "https://raw.githubusercontent.com/TonyMaster14/WPO/" + revision + "/deploy/wpo/"
+with tempfile.TemporaryDirectory(prefix=".release-", dir=root) as work:
+    stage = pathlib.Path(work)
+    names = ("install-wpo.py", "prepare-sites.py", "templates/catalog.json")
+    for name in names:
+        with urllib.request.urlopen(urllib.request.Request(base + name, headers=headers), timeout=30) as response:
+            data = response.read(2_000_001)
+        if not data or len(data) > 2_000_000:
+            raise SystemExit("Некорректный файл установщика: " + name)
+        if name.endswith(".py"):
+            compile(data, name, "exec")
+        else:
+            json.loads(data)
+        target = stage / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        target.chmod(0o644)
+    for name in names:
+        target = root / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(stage / name, target)
+print(tag)
 PY
+)
+export WPO_RELEASE_TAG
+echo "WPO | Стабильная сборка: $WPO_RELEASE_TAG"
 cat > /usr/local/bin/wpo <<'WPO'
 #!/usr/bin/env bash
 set -euo pipefail
 export WPO_RELEASE_IMAGE=ghcr.io/tonymaster14/wpo:wpo-0.4.29
-if [[ ${1:-} == update ]]; then
+if [[ ${1:-} == update || ${1:-} == --update || ${1:-} == --update-app ]]; then
+  action=$1
   shift
+  [[ $action != update ]] || action=--update
   f=$(mktemp)
   trap 'rm -f "$f"' EXIT
   curl -fsSL "https://raw.githubusercontent.com/TonyMaster14/WPO/main/bootstrap-wpo.sh?v=$(date +%s)" -o "$f"
-  bash "$f" --update "$@"
+  bash "$f" "$action" "$@"
   exit
 fi
 exec python3 /usr/local/lib/wpo-installer/install-wpo.py "$@"

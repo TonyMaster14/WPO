@@ -264,6 +264,8 @@ class NodeSiteLanguageTests(unittest.TestCase):
             ("MSK", "node.example.com", "ru"),
             ("msk", "node.example.com", "ru"),
             ("Msk", "node.example.com", "ru"),
+            ("Novosibirsk", "node.example.com", "ru"),
+            ("НОВОСИБИРСК", "node.example.com", "ru"),
             ("Sweden", "node.example.com", "en"),
             ("FINLAND", "node.example.com", "en"),
             ("Москва 2", "node.example.com", "ru"),
@@ -372,3 +374,26 @@ class PublicSubscriptionSiteTests(unittest.TestCase):
                 m.write_public_subscription_page("sub.example.com",replace=True)
                 self.assertNotEqual(index.read_text(),before)
                 self.assertIn(index.read_text(),m.PUBLIC_SUBSCRIPTION_TEMPLATES)
+
+class StableReleaseTests(unittest.TestCase):
+    def test_pinned_release_not_latest(self):
+        import io,json,tempfile
+        from unittest.mock import patch
+        tag="wpo-app-"+"a"*40
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            runtime=root/"runtime"
+            runtime.mkdir()
+            binary=runtime/tag
+            binary.write_bytes(b"test")
+            release={"tag_name":tag,"assets":[]}
+            with patch.object(m,"ROOT",root),patch.dict(m.os.environ,{"WPO_RELEASE_TAG":tag}),patch.object(m.urllib.request,"urlopen",return_value=io.BytesIO(json.dumps(release).encode())) as fetch:
+                self.assertEqual(m.download_app(),binary)
+                self.assertTrue(fetch.call_args.args[0].full_url.endswith("/releases/tags/"+tag))
+
+    def test_pinned_release_mismatch_rejected(self):
+        import io,json
+        from unittest.mock import patch
+        with patch.dict(m.os.environ,{"WPO_RELEASE_TAG":"wpo-app-"+"a"*40}),patch.object(m.urllib.request,"urlopen",return_value=io.BytesIO(json.dumps({"tag_name":"wpo-app-"+"b"*40,"assets":[]}).encode())):
+            with self.assertRaisesRegex(RuntimeError,"не соответствует"):
+                m.download_app()
