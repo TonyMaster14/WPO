@@ -482,3 +482,21 @@
 @media (max-width: 480px) {
   .login-app .login-card { padding: 26px 20px 24px; }
 }
+
+/* Center the single mark and wordmark as a unit, then center the original
+   installer heartbeat beneath that unit. The installer supplies the same SVG. */
+.login-app .brand { width: 100%; text-align: center; }
+.login-app .brand-name { align-self: center; width: max-content; max-width: 100%; line-height: 1.15; }
+.login-app .brand-name > .wpo-login-icon {
+  display: block;
+  width: 29px;
+  height: 29px;
+  flex: 0 0 29px;
+  object-fit: contain;
+}
+.login-app .brand-accent {
+  align-self: center;
+  margin-inline: auto;
+  flex-shrink: 0;
+  background-position: center;
+}
