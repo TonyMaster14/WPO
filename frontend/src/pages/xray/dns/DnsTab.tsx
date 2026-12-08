@@ -251,7 +251,7 @@ export default function DnsTab({ templateSettings, setTemplateSettings }: DnsTab
           isMobile,
         ),
         children: (
-          <>
+          <div className="wpo-field-grid">
             <SettingListItem
               paddings="small"
               title={t('pages.xray.dns.enable')}
@@ -372,7 +372,7 @@ export default function DnsTab({ templateSettings, setTemplateSettings }: DnsTab
                 />
               </>
             )}
-          </>
+          </div>
         ),
       },
     ];
