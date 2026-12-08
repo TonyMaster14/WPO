@@ -1,25 +1,28 @@
 import { useTranslation } from 'react-i18next';
-import { Card, Tooltip } from 'antd';
+import { Card } from 'antd';
 import {
   ClockCircleOutlined,
   DatabaseOutlined,
-  EyeInvisibleOutlined,
-  EyeOutlined,
   GlobalOutlined,
 } from '@ant-design/icons';
 
 import { SizeFormatter, TimeFormatter } from '@/utils';
-import { activateOnKey } from '@/utils/a11y';
 import type { Status } from '@/models/status';
 
 interface SystemStripProps {
   status: Status;
-  showIp: boolean;
-  onToggleIp: () => void;
 }
 
-export default function SystemStrip({ status, showIp, onToggleIp }: SystemStripProps) {
+function displayIP(value: string | number): string {
+  if (typeof value !== 'string') return '';
+  const address = value.trim();
+  return /^(?:n\/?a|unknown|none|null|undefined|0|[-—])$/i.test(address) ? '' : address;
+}
+
+export default function SystemStrip({ status }: SystemStripProps) {
   const { t } = useTranslation();
+  const ipv4 = displayIP(status.publicIP.ipv4);
+  const ipv6 = displayIP(status.publicIP.ipv6);
 
   return (
     <Card hoverable styles={{ body: { padding: 0 } }}>
@@ -70,31 +73,10 @@ export default function SystemStrip({ status, showIp, onToggleIp }: SystemStripP
           <div className="ov-kicker ov-kicker-icon">
             <GlobalOutlined aria-hidden />
             {t('pages.index.ipAddresses')}
-            <Tooltip title={t('pages.index.toggleIpVisibility')}>
-              {showIp ? (
-                <EyeOutlined
-                  className="ip-toggle-icon"
-                  role="button"
-                  tabIndex={0}
-                  aria-label={t('pages.index.toggleIpVisibility')}
-                  onClick={onToggleIp}
-                  onKeyDown={activateOnKey(onToggleIp)}
-                />
-              ) : (
-                <EyeInvisibleOutlined
-                  className="ip-toggle-icon"
-                  role="button"
-                  tabIndex={0}
-                  aria-label={t('pages.index.toggleIpVisibility')}
-                  onClick={onToggleIp}
-                  onKeyDown={activateOnKey(onToggleIp)}
-                />
-              )}
-            </Tooltip>
           </div>
-          <div className={`ov-ip${showIp ? '' : ' ip-hidden'}`}>
-            <div className="ov-mono">{status.publicIP.ipv4}</div>
-            <div className="ov-mono ov-ip-v6">{status.publicIP.ipv6}</div>
+          <div className="ov-ip">
+            {ipv4 && <div className="ov-mono">{ipv4}</div>}
+            {ipv6 && <div className="ov-mono ov-ip-v6">{ipv6}</div>}
           </div>
         </div>
       </div>
