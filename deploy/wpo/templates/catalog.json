@@ -1,12 +1,13 @@
 {
-  "version": 2,
+  "version": 3,
   "source": "https://github.com/eGamesAPI/remnawave-reverse-proxy/blob/main/src/modules/selfsteal_templates.sh",
   "collections": [
     {
       "name": "Simple",
       "repository": "https://github.com/eGamesAPI/simple-web-templates",
       "revision": "6b7690b37af85c35117b6da65a36b1b3e0503477",
-      "license_status": "unverified; review individual template and assets before use"
+      "license_status": "unverified; review individual template and assets before use",
+      "language_detection": "static-html"
     },
     {
       "name": "SNI",
@@ -18,20 +19,56 @@
           "games-site",
           "modmanager",
           "YouTube",
-          "speedtest"
+          "speedtest",
+          "503-1",
+          "convertit",
+          "downloader"
         ],
         "en": [
           "10gag",
           "converter",
-          "filecloud"
+          "filecloud",
+          "convertit",
+          "downloader"
         ]
+      },
+      "localized_scripts": {
+        "convertit": "assets/script.js",
+        "downloader": "assets/v1/js.js"
+      },
+      "excluded": {
+        "503-2": "Sends visitor IP lookup to external service; not enabled automatically"
       }
     },
     {
       "name": "Nothing",
       "repository": "https://github.com/prettyleaf/nothing-sni",
       "revision": "58a6d1b012ad87d6194c64feb81c0a8801db3f93",
-      "license_status": "unverified; review individual template and assets before use"
+      "license_status": "unverified; review individual template and assets before use",
+      "layout": "single-html",
+      "languages": {
+        "en": [
+          "1.html",
+          "2.html",
+          "3.html",
+          "4.html",
+          "5.html",
+          "6.html",
+          "7.html",
+          "8.html",
+          "9.html",
+          "10.html",
+          "11.html",
+          "12.html",
+          "13.html",
+          "14.html"
+        ],
+        "ru": [
+          "15.html",
+          "16.html",
+          "17.html"
+        ]
+      }
     }
   ]
 }

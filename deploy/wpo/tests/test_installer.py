@@ -255,6 +255,13 @@ class NodeSiteLanguageTests(unittest.TestCase):
         from unittest.mock import patch
         cases = [
             ("МСК", "node.example.com", "ru"),
+            ("MOSCOW", "node.example.com", "ru"),
+            ("moscow", "node.example.com", "ru"),
+            ("MSK", "node.example.com", "ru"),
+            ("msk", "node.example.com", "ru"),
+            ("Msk", "node.example.com", "ru"),
+            ("Sweden", "node.example.com", "en"),
+            ("FINLAND", "node.example.com", "en"),
             ("Москва 2", "node.example.com", "ru"),
             ("Moscow-01", "node.example.com", "ru"),
             ("🇷🇺 Node", "node.example.com", "ru"),
