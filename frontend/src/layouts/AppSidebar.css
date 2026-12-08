@@ -464,26 +464,16 @@ body.dark .drawer-menu > .ant-menu-item:not(.ant-menu-item-selected):not(:hover)
 .ant-layout-sider-collapsed .sider-nav > .ant-menu-submenu > .ant-menu-submenu-title {
   justify-content: center;
 }
+/* The original W image already has its own square frame. Keep the
+   surrounding wordmark unframed, exactly as in the original branding. */
 .sider-brand .brand-block,
 .drawer-header .brand-block {
-  border: 1px solid var(--ant-color-border-secondary);
-  background: var(--ant-color-fill-quaternary);
-  border-radius: 9px;
-  padding: 6px 9px;
-  box-sizing: border-box;
+  border: none;
+  background: transparent;
+  padding: 0;
   flex: 0 0 auto;
-  min-height: 42px;
-}
-body.dark :is(.sider-brand, .drawer-header) .brand-block {
-  border-color: #2d4265;
-  background: #17243b;
-}
-html[data-theme='ultra-dark'] body.dark :is(.sider-brand, .drawer-header) .brand-block {
-  border-color: #303037;
-  background: #15151b;
 }
 .ant-layout-sider-collapsed .sider-brand .brand-block {
   justify-content: center;
-  padding-inline: 8px;
 }
 .sider-brand .brand-actions { gap: 12px; }
