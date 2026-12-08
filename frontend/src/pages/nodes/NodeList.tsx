@@ -185,6 +185,39 @@ function nodeIdentity(name?: string) {
   return { flag, name: title };
 }
 
+// Only genuine percentages have a progress arc. Other metrics have a
+// decorative ring, so version numbers, uptime and latency imply no limit.
+function MetricRing({ value, percent, label, tone }: {
+  value: string;
+  percent?: number;
+  label?: string;
+  tone?: 'cpu' | 'mem';
+}) {
+  const measured = typeof percent === 'number' && Number.isFinite(percent);
+  const fill = measured ? Math.max(0, Math.min(100, percent!)) : undefined;
+  return (
+    <span
+      className={`node-ring${tone ? ' ' + tone : ''}${measured ? ' measured' : ''}`}
+      role={measured ? 'progressbar' : undefined}
+      aria-label={measured ? label : undefined}
+      aria-valuemin={measured ? 0 : undefined}
+      aria-valuemax={measured ? 100 : undefined}
+      aria-valuenow={fill}
+      aria-valuetext={measured ? value : undefined}
+    >
+      <svg className="node-ring-svg" viewBox="0 0 64 64" aria-hidden="true">
+        <circle className="node-ring-track" cx="32" cy="32" r="28" fill="none" strokeWidth="3" />
+        {fill !== undefined && fill > 0 && (
+          <circle className="node-ring-fill" cx="32" cy="32" r="28" fill="none"
+            pathLength="100" strokeWidth="3.5" strokeLinecap="round"
+            strokeDasharray={`${fill} 100`} transform="rotate(-90 32 32)" />
+        )}
+      </svg>
+      <span className={`node-ring-value${value.length > 7 ? ' long' : ''}`}>{value}</span>
+    </span>
+  );
+}
+
 export default function NodeList({
   nodes,
   loading = false,
@@ -282,8 +315,8 @@ export default function NodeList({
             const { tip, iconColor } = statusIssue(record);
             const unavailable = (metric: string) => !!record.unavailableMetrics?.includes(metric);
             const metrics = [
-              { key: 'cpu', value: formatPct(record.cpuPct, !unavailable('cpu')) },
-              { key: 'mem', value: formatPct(record.memPct, !unavailable('mem')) },
+              { key: 'cpu', value: formatPct(record.cpuPct, !unavailable('cpu')), percent: unavailable('cpu') ? undefined : record.cpuPct, tone: 'cpu' as const },
+              { key: 'mem', value: formatPct(record.memPct, !unavailable('mem')), percent: unavailable('mem') ? undefined : record.memPct, tone: 'mem' as const },
               { key: 'xrayVersion', value: record.xrayVersion || '-' },
               { key: 'panelVersion', value: record.panelVersion || '-' },
               { key: 'uptime', value: formatUptime(record.uptimeSecs, !unavailable('uptime')) },
@@ -297,7 +330,7 @@ export default function NodeList({
               { key: 'clientsDepleted', value: record.depletedCount || 0, color: 'red' },
             ];
             return (
-              <article key={record.key} data-row-key={record.key} className={`node-card${record.transitive ? ' node-sub-card' : ''}`}>
+              <article key={record.key} data-row-key={record.key} className={`node-card${record.transitive ? ' node-sub-card' : ''}${pending ? ' node-pending' : ''}`}>
                 <div className="node-card-head">
                   <div className="node-identity">
                     {canManage && (
@@ -347,12 +380,11 @@ export default function NodeList({
                     <div className="node-metrics">
                       {metrics.map((metric) => (
                         <div className="node-metric" key={metric.key}>
+                          <MetricRing value={metric.value} percent={metric.percent} tone={metric.tone} label={t(`pages.nodes.${metric.key}`)} />
                           <span className="node-metric-label">{t(`pages.nodes.${metric.key}`)}</span>
-                          <span className="node-metric-value">{metric.value}</span>
                         </div>
                       ))}
                       <div className="node-metric">
-                        <span className="node-metric-label">{t('clients')}</span>
                         <Popover
                           trigger={['hover', 'focus', 'click']}
                           title={t('clients')}
@@ -368,9 +400,10 @@ export default function NodeList({
                           </div>}
                         >
                           <button type="button" className="node-client-trigger" aria-label={`${t('clients')}: ${record.clientCount || 0}`}>
-                            {record.clientCount || 0}
+                            <MetricRing value={String(record.clientCount || 0)} />
                           </button>
                         </Popover>
+                        <span className="node-metric-label">{t('clients')}</span>
                       </div>
                     </div>
                     <div className="node-last-ping">{t('pages.nodes.lastHeartbeat')}: {relativeTime(record.lastHeartbeat)}</div>
