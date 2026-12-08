@@ -316,7 +316,7 @@ export default function SecurityTab({ allSetting, updateSetting, saveSetting }: 
               isMobile,
             ),
             children: (
-              <>
+              <div className="wpo-field-grid">
                 <PremiumGroupHeading title={t('pages.settings.premiumGroups.adminCredentials')} icon="identity" />
                 <SettingListItem paddings="small" title={t('pages.settings.oldUsername')}>
                   <Input
@@ -352,7 +352,7 @@ export default function SecurityTab({ allSetting, updateSetting, saveSetting }: 
                     </Button>
                   </Space>
                 </div>
-              </>
+              </div>
             ),
           },
           {
