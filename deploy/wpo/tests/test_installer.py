@@ -118,7 +118,7 @@ class UninstallTests(unittest.TestCase):
         output=io.StringIO()
         with patch.object(m.os,"geteuid",return_value=0), patch.object(m.sys,"argv",["installer"]), patch("builtins.input",side_effect=["9","n","0"]) as prompt, patch.object(m,"run") as run, patch.object(m.shutil,"rmtree") as rm, redirect_stdout(output):
             m.main()
-        self.assertEqual(output.getvalue().count("Установка Web Panel Online"),2)
+        self.assertEqual(output.getvalue().count("WPO  ·  Web Panel Online"),2)
         self.assertEqual(prompt.call_count,3)
         run.assert_not_called()
         rm.assert_not_called()

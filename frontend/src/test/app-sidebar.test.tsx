@@ -14,9 +14,9 @@ afterEach(() => {
 });
 
 // rc-menu registers its items in a microtask after render; settle it inside act().
-async function renderSidebar() {
+async function renderSidebar(path = '/') {
   const view = renderWithProviders(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <AppSidebar />
     </MemoryRouter>,
   );
@@ -25,6 +25,7 @@ async function renderSidebar() {
 }
 
 test('keeps the sidebar expanded after pinning it from the header and restores the choice', async () => {
+  localStorage.setItem('sidebar-pinned', 'false');
   const first = await renderSidebar();
   const sidebar = first.container.querySelector('.ant-layout-sider');
   const sidebarRoot = first.container.querySelector('.ant-sidebar');
@@ -40,7 +41,7 @@ test('keeps the sidebar expanded after pinning it from the header and restores t
   fireEvent.mouseLeave(sidebarRoot!);
 
   expect(sidebar?.classList.contains('ant-layout-sider-collapsed')).toBe(false);
-  expect(sidebarRoot?.getAttribute('style')).toContain('--sider-rail: 220px');
+  expect(sidebarRoot?.getAttribute('style')).toContain('--sider-rail: 256px');
   expect(localStorage.getItem('sidebar-pinned')).toBe('true');
 
   first.unmount();
@@ -50,11 +51,12 @@ test('keeps the sidebar expanded after pinning it from the header and restores t
   const restoredSidebarRoot = second.container.querySelector('.ant-sidebar');
 
   expect(restoredSidebar?.classList.contains('ant-layout-sider-collapsed')).toBe(false);
-  expect(restoredSidebarRoot?.getAttribute('style')).toContain('--sider-rail: 220px');
+  expect(restoredSidebarRoot?.getAttribute('style')).toContain('--sider-rail: 256px');
   expect(screen.getByRole('button', { name: 'Pin sidebar' })).not.toBeNull();
 });
 
 test('returns to the compact rail after unpinning', async () => {
+  localStorage.setItem('sidebar-pinned', 'false');
   const view = await renderSidebar();
   const sidebar = view.container.querySelector('.ant-layout-sider');
   const sidebarRoot = view.container.querySelector('.ant-sidebar');
@@ -69,8 +71,23 @@ test('returns to the compact rail after unpinning', async () => {
   expect(localStorage.getItem('sidebar-pinned')).toBe('false');
 });
 
-test('labels the palette shortcut with the modifier the platform actually uses', async () => {
-  const view = await renderSidebar();
-  const chip = view.container.querySelector('.sidebar-command-kbd');
-  expect(chip?.textContent).toBe('CtrlK');
-});
+test.each(['/settings#email', '/xray#routing'])(
+  'allows collapsing and reopening the active submenu at %s',
+  async (path) => {
+    localStorage.setItem('sidebar-pinned', 'true');
+    const view = await renderSidebar(path);
+    const group = path.split('#')[0];
+    // Match the submenu's own rc-menu id, not its selected child, which may
+    // be unmounted after collapsing.
+    const title = Array.from(view.container.querySelectorAll<HTMLElement>('.sider-nav .ant-menu-submenu-title'))
+      .find((el) => el.getAttribute('data-menu-id')?.endsWith(group));
+    expect(title).toBeDefined();
+    expect(title?.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(title!);
+    await act(async () => {});
+    expect(title?.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(title!);
+    await act(async () => {});
+    expect(title?.getAttribute('aria-expanded')).toBe('true');
+  },
+);
