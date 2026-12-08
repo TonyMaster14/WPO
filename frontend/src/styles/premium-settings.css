@@ -191,3 +191,47 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)) !important;
   gap: 8px !important;
 }
+
+.wpo-settings-content .wpo-route-test-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 !important;
+  align-items: stretch;
+}
+.wpo-settings-content .wpo-route-test-fields > .ant-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px !important;
+  max-width: 100% !important;
+  min-width: 0;
+  background: var(--wpo-settings-field);
+  border: 1px solid var(--wpo-settings-border);
+  border-radius: 10px;
+}
+.wpo-settings-content .wpo-route-test-fields > .ant-col:last-child {
+  grid-column: 1 / -1;
+  background: transparent;
+  border: none;
+  padding: 0 !important;
+  align-items: flex-start;
+}
+.wpo-settings-content .wpo-route-test-fields > .ant-col:last-child .ant-btn { width: auto; }
+.wpo-settings-content .wpo-field-caption { color: var(--wpo-settings-text); font-size: 13px; font-weight: 600; }
+.wpo-settings-content .wpo-finalmask-form {
+  background: var(--wpo-settings-field);
+  border: 1px solid var(--wpo-settings-border);
+  border-radius: 10px;
+  padding: 12px;
+}
+.wpo-settings-content .wpo-finalmask-form .ant-form-item-label > label { color: var(--wpo-settings-text); }
+.wpo-settings-content .cm-editor {
+  border: 1px solid var(--wpo-settings-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+@media (max-width: 1050px) {
+  .wpo-settings-content .wpo-route-test-fields { grid-template-columns: minmax(0, 1fr); }
+}
