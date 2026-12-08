@@ -61,7 +61,7 @@ export function buildHappPresetDeeplink(preset: string, includeAdblock = false):
               'cloudflare-dns.com': '1.1.1.1',
               'common.dot.dns.yandex.net': '77.88.8.8',
             },
-            DirectSites: ['domain:ru', 'domain:su', 'domain:xn--p1ai', 'geosite:category-ru', 'geosite:private'],
+            DirectSites: ['domain:tdm.mos.ru', 'domain:avito.ru', 'domain:gosuslugi.ru', 'domain:mos.ru', 'domain:2ip.io', 'domain:ru', 'domain:su', 'domain:xn--p1ai', 'geosite:category-ru', 'geosite:private'],
             DirectIp: ['geoip:ru', 'geoip:private'],
             ProxySites: [],
             ProxyIp: [],

@@ -74,7 +74,7 @@ describe('Happ presets and helpers', () => {
       Name: 'RU-FIN',
       GlobalProxy: 'true',
       RouteOrder: 'block-direct-proxy',
-      DirectSites: ['domain:ru', 'domain:su', 'domain:xn--p1ai', 'geosite:category-ru', 'geosite:private'],
+      DirectSites: ['domain:tdm.mos.ru', 'domain:avito.ru', 'domain:gosuslugi.ru', 'domain:mos.ru', 'domain:2ip.io', 'domain:ru', 'domain:su', 'domain:xn--p1ai', 'geosite:category-ru', 'geosite:private'],
       DirectIp: ['geoip:ru', 'geoip:private'],
       ProxySites: [],
       ProxyIp: [],
