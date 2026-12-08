@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card, theme } from 'antd';
 
-import { Sparkline } from '@/components/viz';
+import OverviewFitChart from './OverviewFitChart';
 import type { Status } from '@/models/status';
 
 interface ConnectionsCardProps {
@@ -57,11 +57,11 @@ export default function ConnectionsCard({
       </div>
 
       <div className="ov-wide-chart">
-        <Sparkline
+        <OverviewFitChart
           data={tcp}
           data2={udp}
           labels={labels}
-          height={isMobile ? 120 : 170}
+          minHeight={isMobile ? 120 : 170}
           strokeWidth={1.5}
           fillOpacity={0.24}
           showTooltip
