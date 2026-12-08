@@ -118,10 +118,7 @@
     "routing": "路由",
     "outbounds": "出站",
     "apiDocs": "API 文件",
-    "donate": "捐贈",
-    "sponsors": "贊助商",
     "hosts": "主機",
-    "docs": "文件",
     "openMenu": "開啟選單",
     "pinSidebar": "固定側邊欄",
     "unpinSidebar": "取消固定側邊欄",
@@ -1046,7 +1043,8 @@
       "renewsUsed": "已用續期次數",
       "bulkAdTagHint": "輸入 32 位十六進位標籤以設定，或輸入 'none' 清除 MTProto 贊助頻道。",
       "renewIntervalDesc": "到期後從上次截止時間增加指定天數（每天 24 小時），並重置客戶端流量。若不需要額外重置，請關閉獨立的流量重置。",
-      "renewWeeklyDesc": "日曆續期按面板時區的午夜執行，並重置客戶端流量。若不需要額外重置，請關閉獨立的流量重置。"
+      "renewWeeklyDesc": "日曆續期按面板時區的午夜執行，並重置客戶端流量。若不需要額外重置，請關閉獨立的流量重置。",
+      "totalClients": "用戶端總數"
     },
     "groups": {
       "name": "名稱",
@@ -1200,7 +1198,16 @@
       "pinnedCertPlaceholder": "base64 或 hex 的 SHA-256",
       "fetchPin": "取得",
       "pinFetched": "已取得節點目前憑證",
-      "pinFetchFailed": "無法取得憑證"
+      "pinFetchFailed": "無法取得憑證",
+      "clientsAssigned": "已分配",
+      "clientsActive": "有效",
+      "clientsOnline": "目前在線",
+      "clientsDisabled": "已停用",
+      "clientsDepleted": "已結束",
+      "clientsAssignedHint": "分配至此節點入站連線的用戶端。",
+      "clientsActiveHint": "具有有效存取權限的已分配用戶端，不一定目前在線。",
+      "clientsOnlineHint": "在此節點偵測到在線的用戶端。",
+      "ipAddress": "IP 位址"
     },
     "settings": {
       "defaultTag": "預設",
@@ -2417,12 +2424,10 @@
         "clash": "Clash (mihomo)"
       },
       "fields": {
-        "remark": "備註",
         "serverDescription": "描述",
         "inbound": "入站",
         "address": "地址",
         "port": "連接埠",
-        "endpoint": "端點",
         "enable": "啟用",
         "actions": "操作",
         "security": "安全",
@@ -2448,7 +2453,7 @@
         "tags": "標籤",
         "nodeGuids": "節點",
         "excludeFromSubTypes": "從格式中排除",
-        "inheritAddress": "繼承地址"
+        "displayName": "名稱"
       },
       "hints": {
         "address": "留空以繼承入站本身的地址。",
@@ -2864,7 +2869,6 @@
   "commandPalette": {
     "title": "命令面板",
     "placeholder": "輸入命令或搜尋客戶端、入站、頁面...",
-    "search": "搜尋...",
     "navigation": "頁面導航",
     "actions": "系統操作",
     "navigate": "導航",
