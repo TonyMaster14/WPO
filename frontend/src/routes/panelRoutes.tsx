@@ -40,7 +40,7 @@ export const PANEL_ROUTES: PanelRoute[] = [
   { path: '/clients', titleKey: 'menu.clients', icon: TeamOutlined, component: ClientsPage },
   { path: '/groups', titleKey: 'menu.groups', icon: TagsOutlined, component: GroupsPage },
   { path: '/nodes', titleKey: 'menu.nodes', icon: ClusterOutlined, component: NodesPage },
-  { path: '/cascade', titleKey: 'Каскады', icon: SwapOutlined, component: CascadePage },
+  { path: '/cascade', titleKey: 'Каскад', icon: SwapOutlined, component: CascadePage },
   { path: '/hosts', titleKey: 'menu.hosts', icon: GlobalOutlined, component: HostsPage },
   { path: '/outbound', titleKey: 'menu.outbounds', icon: ExportOutlined, component: XrayPage },
   { path: '/routing', titleKey: 'menu.routing', icon: SwapOutlined, component: XrayPage },
