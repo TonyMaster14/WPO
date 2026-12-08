@@ -94,7 +94,6 @@ export default function SettingsPage() {
   const [entryPort] = useState(() => window.location.port);
   const [entryIsIP] = useState(() => isIp(window.location.hostname));
 
-  const [alertVisible, setAlertVisible] = useState(true);
   const location = useLocation();
   const slug = location.hash.replace(/^#/, '');
   const activeSlug = tabSlugs.includes(slug) ? slug : 'general';
@@ -157,47 +156,6 @@ export default function SettingsPage() {
     });
   }
 
-  const confAlerts = useMemo<string[]>(() => {
-    const out: string[] = [];
-    if (window.location.protocol !== 'https:') {
-      out.push(t('pages.settings.warnHttp'));
-    }
-    if (allSetting.webPort === 2053) {
-      out.push(t('pages.settings.warnDefaultPort'));
-    }
-    const segs = window.location.pathname.split('/').length < 4;
-    if (segs && allSetting.webBasePath === '/') {
-      out.push(t('pages.settings.warnDefaultBasePath'));
-    }
-    if (allSetting.subEnable) {
-      let subPath = allSetting.subPath;
-      if (allSetting.subURI) {
-        try {
-          subPath = new URL(allSetting.subURI).pathname;
-        } catch {
-          /* noop */
-        }
-      }
-      if (subPath === '/sub/') {
-        out.push(t('pages.settings.warnDefaultSubPath'));
-      }
-    }
-    if (allSetting.subJsonEnable) {
-      let p = allSetting.subJsonPath;
-      if (allSetting.subJsonURI) {
-        try {
-          p = new URL(allSetting.subJsonURI).pathname;
-        } catch {
-          /* noop */
-        }
-      }
-      if (p === '/json/') {
-        out.push(t('pages.settings.warnDefaultJsonPath'));
-      }
-    }
-    return out;
-  }, [allSetting, t]);
-
   const pageClass = useMemo(() => {
     const classes = ['settings-page'];
     if (isDark) classes.push('is-dark');
@@ -251,26 +209,6 @@ export default function SettingsPage() {
                 <div className="loading-spacer" />
               ) : (
                 <>
-                  {confAlerts.length > 0 && alertVisible && (
-                    <Alert
-                      type="error"
-                      showIcon
-                      closable={{ onClose: () => setAlertVisible(false) }}
-                      className="conf-alert"
-                      title={t('pages.settings.securityWarnings')}
-                      description={
-                        <>
-                          <b>{t('pages.settings.panelExposed')}</b>
-                          <ul>
-                            {confAlerts.map((msg, i) => (
-                              <li key={i}>{msg}</li>
-                            ))}
-                          </ul>
-                        </>
-                      }
-                    />
-                  )}
-
                   <Row gutter={[isMobile ? 8 : 16, isMobile ? 0 : 12]}>
                     <Col span={24}>
                       <Card hoverable>
