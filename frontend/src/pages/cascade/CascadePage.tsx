@@ -19,22 +19,23 @@ export default function CascadePage() {
     value: n.id, label: n.name + ' — ' + n.address, disabled: n.status !== 'online',
   }));
   function apply(block: boolean) {
-    if (!entry || !exit || entry === exit) return;
-    modal.confirm({
-      title: block ? 'Заблокировать зарубежный трафик?' : 'Применить каскад?',
-      content: 'Правила затронут подключения VLESS Reality и Hysteria 2 входной ноды на порту 443. Остальные ноды не меняются.',
-      onOk: async () => {
+    if (busy || !entry || !exit || entry === exit) return;
+    const submit = async () => {
         setBusy(true); setResult('');
         try {
           const response = await HttpUtil.post('/panel/api/nodes/cascade', {
             entryId: entry, exitId: exit, domains: domains.split(/[\s,;]+/).filter(Boolean), block,
-          });
+          }, { headers: { 'Content-Type': 'application/json' }, silent: true, timeout: 120000 });
           if (!response?.success) throw new Error(response?.msg || 'Не удалось применить каскад');
           setResult(block ? 'Зарубежный трафик заблокирован.' : 'Конфигурация применена. Требуется сквозная проверка подключения.');
         } catch (e) { msg.error(e instanceof Error ? e.message : 'Ошибка каскада'); }
         finally { setBusy(false); }
-      },
-    });
+    };
+    if (block) {
+      modal.confirm({ title: 'Заблокировать зарубежный трафик?', onOk: submit });
+    } else {
+      void submit();
+    }
   }
   return <ConfigProvider theme={antdThemeConfig}>
     {modalContext}{msgContext}
