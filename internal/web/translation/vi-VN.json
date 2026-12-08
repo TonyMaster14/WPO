@@ -118,10 +118,7 @@
     "routing": "Định tuyến",
     "outbounds": "Outbound",
     "apiDocs": "Tài liệu API",
-    "donate": "Quyên góp",
-    "sponsors": "Nhà tài trợ",
     "hosts": "Hosts",
-    "docs": "Tài liệu",
     "openMenu": "Mở menu",
     "pinSidebar": "Ghim thanh bên",
     "unpinSidebar": "Bỏ ghim thanh bên",
@@ -1046,7 +1043,8 @@
       "renewsUsed": "Số lần gia hạn đã dùng",
       "bulkAdTagHint": "Nhập thẻ hex 32 ký tự để đặt hoặc 'none' để xóa kênh tài trợ trên MTProto.",
       "renewIntervalDesc": "Sau khi hết hạn, cộng số ngày đã đặt (mỗi ngày 24 giờ) vào thời điểm hết hạn trước đó và đặt lại lưu lượng của khách hàng. Tắt việc đặt lại lưu lượng độc lập trừ khi bạn muốn đặt lại thêm.",
-      "renewWeeklyDesc": "Gia hạn theo lịch diễn ra lúc nửa đêm theo múi giờ của bảng điều khiển và cũng đặt lại lưu lượng của khách hàng. Tắt việc đặt lại lưu lượng độc lập trừ khi bạn muốn đặt lại thêm."
+      "renewWeeklyDesc": "Gia hạn theo lịch diễn ra lúc nửa đêm theo múi giờ của bảng điều khiển và cũng đặt lại lưu lượng của khách hàng. Tắt việc đặt lại lưu lượng độc lập trừ khi bạn muốn đặt lại thêm.",
+      "totalClients": "Tổng số máy khách"
     },
     "groups": {
       "name": "Tên",
@@ -1200,7 +1198,16 @@
       "pinnedCertPlaceholder": "SHA-256 base64 hoặc hex",
       "fetchPin": "Lấy",
       "pinFetched": "Đã lấy chứng chỉ hiện tại của node",
-      "pinFetchFailed": "Không thể lấy chứng chỉ"
+      "pinFetchFailed": "Không thể lấy chứng chỉ",
+      "clientsAssigned": "Đã gán",
+      "clientsActive": "Đang hoạt động",
+      "clientsOnline": "Đang trực tuyến",
+      "clientsDisabled": "Đã tắt",
+      "clientsDepleted": "Đã kết thúc",
+      "clientsAssignedHint": "Máy khách được gán cho kết nối đến trên nút này.",
+      "clientsActiveHint": "Máy khách đã gán có quyền truy cập hợp lệ; không nhất thiết đang kết nối.",
+      "clientsOnlineHint": "Máy khách được phát hiện trực tuyến trên nút này.",
+      "ipAddress": "Địa chỉ IP"
     },
     "settings": {
       "defaultTag": "Mặc định",
@@ -2417,12 +2424,10 @@
         "clash": "Clash (mihomo)"
       },
       "fields": {
-        "remark": "Ghi chú",
         "serverDescription": "Mô tả",
         "inbound": "Inbounds",
         "address": "Địa chỉ",
         "port": "Cổng",
-        "endpoint": "Endpoint",
         "enable": "Kích hoạt",
         "actions": "Hành động",
         "security": "Bảo mật",
@@ -2448,7 +2453,7 @@
         "tags": "Tag",
         "nodeGuids": "Nút",
         "excludeFromSubTypes": "Loại trừ khỏi định dạng",
-        "inheritAddress": "Kế thừa địa chỉ"
+        "displayName": "Tên"
       },
       "hints": {
         "address": "Để trống để kế thừa địa chỉ của chính inbound.",
@@ -2864,7 +2869,6 @@
   "commandPalette": {
     "title": "Bảng lệnh",
     "placeholder": "Nhập lệnh hoặc tìm kiếm khách hàng, cổng vào, trang...",
-    "search": "Tìm kiếm...",
     "navigation": "Điều hướng",
     "actions": "Hành động",
     "navigate": "Điều hướng",
