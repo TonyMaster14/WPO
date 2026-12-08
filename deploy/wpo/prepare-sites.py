@@ -113,6 +113,8 @@ def service_site(root, language):
 <section class="wrap" id="access"><div class="panel"><h2>{access_title}</h2><p>{access_text}</p></div></section><section class="wrap" id="support"><h2>{support_title}</h2><p>{support_text}</p></section></main>
 <footer><div class="wrap">Web Panel Online · {footer}</div></footer></body></html>"""
 
+    if language == "ru":
+        content = "<!doctype html>\n<html lang=\"ru\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>WPO — Москва | Сетевой сервис</title><link rel=\"icon\" href=\"/wpo-node-icon-v20.ico\" sizes=\"16x16 32x32 48x48\"><style>\n*{box-sizing:border-box}body{margin:0;background:#f4f5f1;color:#162b35;font:16px system-ui,sans-serif}main,nav,footer{max-width:1080px;margin:auto;padding:24px}nav{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px}nav strong{display:flex;align-items:center;gap:10px}a{color:inherit}nav a{text-decoration:none}.hero{padding:clamp(32px,8vw,90px) 28px;background:#142f3b;color:#fff;border-radius:24px;position:relative;overflow:hidden}.hero small{color:#a8d9cf;letter-spacing:.12em}.hero h1{font-size:clamp(36px,7vw,72px);max-width:760px;line-height:1.08;margin:20px 0}.hero p{max-width:580px;color:#d3e6e5;line-height:1.7}.cta{display:inline-block;background:#d9f1e6;color:#142f3b;padding:14px 22px;border-radius:10px;text-decoration:none;font-weight:650;margin-top:12px}section{padding:32px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}article{background:white;border:1px solid #dce2df;padding:24px;border-radius:16px}article small{color:#397a6b}p{line-height:1.65}footer{color:#52656a;border-top:1px solid #dce2df}\n</style></head><body><nav><strong><img src=\"/wpo-icon.png\" width=\"32\" height=\"32\" alt=\"\">Web Panel Online</strong><a href=\"#help\">Помощь и доступ</a></nav><main><header class=\"hero\"><small>МОСКВА · СЕТЕВОЙ СЕРВИС</small><h1>Ваши подключения.<br>В одном месте.</h1><p>Русскоязычная страница сетевого сервиса WPO. Управление доступом и подписками осуществляется администратором сервиса.</p><a class=\"cta\" href=\"#help\">Как получить доступ →</a></header><section><h2>Возможности</h2><div class=\"grid\"><article><small>01</small><h3>Подключения</h3><p>Настройки подключения предоставляются администратором.</p></article><article><small>02</small><h3>Подписки</h3><p>Срок действия и параметры доступа определяются индивидуально.</p></article><article><small>03</small><h3>Поддержка</h3><p>При возникновении вопросов обратитесь к администратору сервиса.</p></article></div></section><section id=\"help\"><h2>Помощь и доступ</h2><p>Для получения инструкции по подключению воспользуйтесь контактами, предоставленными вашим администратором WPO.</p></section></main><footer>Web Panel Online · Информация о сетевом сервисе</footer></body></html>"
     (root/"index.html").write_text(content, encoding="utf-8")
 
 
@@ -121,7 +123,7 @@ def ensure_node_site(domain, output, archive=None, language=None):
     target=output/domain
     marker=target/".wpo-template.json"
     try:
-        if json.loads(marker.read_text()).get("version")==6 and json.loads(marker.read_text()).get("language")==language and complete_site(target): return
+        if json.loads(marker.read_text()).get("version")== (7 if language == "ru" else 6) and json.loads(marker.read_text()).get("language")==language and complete_site(target): return
     except (OSError, ValueError): pass
     output.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output) as tmp:
@@ -139,7 +141,7 @@ def ensure_node_site(domain, output, archive=None, language=None):
             if language is not None: service_site(staging/domain, language)
             else: fallback_site(staging/domain)
             print("Использован встроенный шаблон сайта",flush=True)
-        (staging/domain/".wpo-template.json").write_text(json.dumps({"version":6,"template":"validated","language":language}))
+        (staging/domain/".wpo-template.json").write_text(json.dumps({"version":7 if language == "ru" else 6,"template":"validated","language":language}))
         if target.exists(): target.rename(staging/"previous")
         try: (staging/domain).rename(target)
         except Exception:
