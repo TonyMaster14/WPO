@@ -185,3 +185,9 @@
 .wpo-settings-content .wpo-notification-event .ant-space { flex-wrap: wrap; }
 .wpo-settings-content .wpo-notification-event .ant-checkbox-wrapper { color: var(--wpo-settings-text); }
 .wpo-settings-content .wpo-notification-event .ant-typography-secondary { color: var(--wpo-settings-muted); }
+
+.wpo-settings-content .setting-list-item:has(.wpo-notification-layout) { grid-column: 1 / -1; }
+.wpo-settings-content .wpo-notification-layout {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)) !important;
+  gap: 8px !important;
+}
