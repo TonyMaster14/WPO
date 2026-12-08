@@ -11,7 +11,8 @@ import (
 )
 
 const Prefix = "wpo-cascade-"
-const Port = 999
+const Port = 9999
+const Method = "chacha20-ietf-poly1305"
 
 type Object = map[string]any
 type Spec struct {
@@ -72,8 +73,7 @@ func Relay(raw string,s Spec)(string,error){
  ibs,e:=array(cfg,"inbounds");if e!=nil{return "",e}
  tag:=Prefix+s.ID+"-relay"
  for _,v:=range ibs{if m,ok:=v.(map[string]any);ok&&m["tag"]!=tag&&m["port"]==float64(Port){return "",fmt.Errorf("relay port already occupied")}}
- path:="/etc/letsencrypt/live/"+s.Host+"/"
- cfg["inbounds"]=append(without(ibs,"tag",tag),Object{"tag":tag,"listen":"0.0.0.0","port":Port,"protocol":"vless","settings":Object{"decryption":"none","clients":[]Object{{"id":s.Secret}}},"streamSettings":Object{"network":"tcp","security":"tls","tlsSettings":Object{"certificates":[]Object{{"certificateFile":path+"fullchain.pem","keyFile":path+"privkey.pem"}}}}})
+ cfg["inbounds"]=append(without(ibs,"tag",tag),Object{"tag":tag,"listen":"0.0.0.0","port":Port,"protocol":"shadowsocks","settings":Object{"method":Method,"password":s.Secret,"network":"tcp,udp"}})
  r,rules,e:=routing(cfg);if e!=nil{return "",e}
  rules=without(without(rules,"ruleTag",tag+"-private"),"ruleTag",tag+"-direct")
  r["rules"]=append([]any{Object{"type":"field","ruleTag":tag+"-private","inboundTag":[]string{tag},"ip":[]string{"geoip:private"},"outboundTag":"blocked"},Object{"type":"field","ruleTag":tag+"-direct","inboundTag":[]string{tag},"outboundTag":"direct"}},rules...)
@@ -87,14 +87,14 @@ func Entry(raw string,s Spec)(string,error){
  if len(s.Tags)==0||len(s.Tags)>64{return "",fmt.Errorf("select at least one inbound")}
  for _,tag:=range s.Tags{if tag==""||tag=="api"||strings.HasPrefix(tag,Prefix){return "",fmt.Errorf("invalid inbound tag")}}
  if len(s.Domains)>500{return "",fmt.Errorf("too many domain rules")}
- domains:=[]string{"domain:ru","domain:su","domain:xn--p1ai","domain:gosuslugi.ru","domain:avito.ru"}
+ domains:=[]string{"domain:ru","domain:su","domain:xn--p1ai"}
  for _,d:=range s.Domains{d=strings.ToLower(strings.TrimSpace(d));if !domainPattern.MatchString(d)||strings.Contains(d,"..")||!strings.Contains(d,"."){return "",fmt.Errorf("invalid Russian domain")};domains=append(domains,"domain:"+d)}
  cfg,e:=decode(raw);if e!=nil{return "",e}
  obs,e:=array(cfg,"outbounds");if e!=nil{return "",e}
  if !hasOutbound(obs,"direct","freedom")||!hasOutbound(obs,"blocked","blackhole"){return "",fmt.Errorf("required direct/blocked outbounds are missing")}
  tag:=Prefix+s.ID+"-exit"
  for _,v:=range obs{if m,ok:=v.(map[string]any);ok{if t,ok:=m["tag"].(string);ok&&strings.HasPrefix(t,Prefix)&&t!=tag{return "",fmt.Errorf("another cascade already exists on entry")}}}
- outbound:=Object{"tag":tag,"protocol":"vless","settings":Object{"address":s.Host,"port":Port,"id":s.Secret,"encryption":"none"},"streamSettings":Object{"network":"tcp","security":"tls","tlsSettings":Object{"serverName":s.Host,"allowInsecure":false}}}
+ outbound:=Object{"tag":tag,"protocol":"shadowsocks","settings":Object{"servers":[]Object{{"address":s.Host,"port":Port,"method":Method,"password":s.Secret}}}}
  if s.Block{outbound=Object{"tag":tag,"protocol":"blackhole","settings":Object{}}}
  cfg["outbounds"]=append(without(obs,"tag",tag),outbound)
  r,rules,e:=routing(cfg);if e!=nil{return "",e}
@@ -111,9 +111,8 @@ func RelaySecret(raw,id string)(string,error){
  for _,v:=range ibs{
   m,ok:=v.(map[string]any);if !ok||m["tag"]!=Prefix+id+"-relay"{continue}
   settings,ok:=m["settings"].(map[string]any);if !ok{return "",fmt.Errorf("invalid existing relay")}
-  clients,e:=array(settings,"clients");if e!=nil||len(clients)!=1{return "",fmt.Errorf("invalid existing relay client")}
-  c,ok:=clients[0].(map[string]any);if !ok{return "",fmt.Errorf("invalid existing relay client")}
-  secret,_:=c["id"].(string);if !uuidPattern.MatchString(secret){return "",fmt.Errorf("invalid existing relay credential")};return secret,nil
+  if m["protocol"]=="vless"{return NewSecret()}
+  secret,_:=settings["password"].(string);if !uuidPattern.MatchString(secret){return "",fmt.Errorf("invalid existing relay credential")};return secret,nil
  }
  return NewSecret()
 }

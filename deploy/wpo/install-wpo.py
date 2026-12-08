@@ -192,7 +192,7 @@ def compose_config(panel, node, sub, tls=True):
             return {"image":IMAGE, "restart":"unless-stopped", "environment":{
                 "XUI_ENABLE_FAIL2BAN":"false","XUI_INIT_WEB_BASE_PATH":"/","XUI_PORT":"2053"},
                 "ports":ports, "volumes":[str(ROOT/name)+":/etc/x-ui","/etc/letsencrypt:/etc/letsencrypt:ro"]}
-        services["node"] = runtime("node", ["127.0.0.1:12053:2053","443:443/udp","999:999/tcp"])
+        services["node"] = runtime("node", ["127.0.0.1:12053:2053","443:443/udp","999:999/tcp","9999:9999/tcp","9999:9999/udp"])
         if panel:
             services["panel"] = runtime("panel", ["127.0.0.1:12054:2053"])
     return {"services":services}
@@ -285,7 +285,7 @@ def preflight(domains, expected_ips, resume=False):
     check_addresses(domains, expected_ips)
     # Check host ports across available IP families before any package changes.
     for port,kind in [(80,socket.SOCK_STREAM),(443,socket.SOCK_STREAM),(443,socket.SOCK_DGRAM),
-                      (2053,socket.SOCK_STREAM),(999,socket.SOCK_STREAM),(12053,socket.SOCK_STREAM),(12054,socket.SOCK_STREAM)]:
+                      (2053,socket.SOCK_STREAM),(999,socket.SOCK_STREAM),(9999,socket.SOCK_STREAM),(9999,socket.SOCK_DGRAM),(12053,socket.SOCK_STREAM),(12054,socket.SOCK_STREAM)]:
         for family,addr in [(socket.AF_INET,"0.0.0.0"),(socket.AF_INET6,"::")]:
             try: sock=socket.socket(family,kind)
             except OSError:
@@ -799,7 +799,10 @@ def update_app():
             if not expected or actual!=expected:
                 raise RuntimeError("Версия действующей службы не совпадает: "+name+" ("+actual+" / "+expected+")")
             print(("Версия панели: " if name=="panel" else "Версия ноды: ")+actual,flush=True)
-    if all(mount in cfg["services"][name]["volumes"] for name in names):
+    ports = cfg["services"]["node"]["ports"]
+    bridge_ports = ["9999:9999/tcp", "9999:9999/udp"]
+    ports_changed = any(p not in ports for p in bridge_ports)
+    if all(mount in cfg["services"][name]["volumes"] for name in names) and not ports_changed:
         try:
             verify_versions()
             print("Уже установлена актуальная версия.",flush=True)
@@ -807,6 +810,7 @@ def update_app():
         except Exception:
             print("Проверка версии не пройдена. Повторный запуск служб.",flush=True)
     backup()
+    ports.extend(p for p in bridge_ports if p not in ports)
     for name in names:
         volumes=cfg["services"][name]["volumes"]
         cfg["services"][name]["volumes"]=[v for v in volumes if ":/app/x-ui" not in v]+[mount]
