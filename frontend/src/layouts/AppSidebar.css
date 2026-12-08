@@ -445,3 +445,45 @@ body.dark .drawer-menu > .ant-menu-item:not(.ant-menu-item-selected):not(:hover)
 .ant-layout-sider-collapsed .sider-nav > .ant-menu-submenu > .ant-menu-submenu-title {
   padding-inline: 0 !important;
 }
+
+/* Final WPO navigation polish: taller primary rows, unchanged rail widths.
+   Nested settings and Xray entries retain their original compact height. */
+:is(.sider-nav, .sider-utility, .drawer-menu) > .ant-menu-item,
+:is(.sider-nav, .drawer-menu) > .ant-menu-submenu > .ant-menu-submenu-title {
+  height: 54px;
+  line-height: 52px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+}
+:is(.sider-nav, .sider-utility, .drawer-menu) > .ant-menu-item > .ant-menu-title-content,
+:is(.sider-nav, .drawer-menu) > .ant-menu-submenu > .ant-menu-submenu-title > .ant-menu-title-content {
+  line-height: 1.4;
+}
+.ant-layout-sider-collapsed :is(.sider-nav, .sider-utility) > .ant-menu-item,
+.ant-layout-sider-collapsed .sider-nav > .ant-menu-submenu > .ant-menu-submenu-title {
+  justify-content: center;
+}
+.sider-brand .brand-block,
+.drawer-header .brand-block {
+  border: 1px solid var(--ant-color-border-secondary);
+  background: var(--ant-color-fill-quaternary);
+  border-radius: 9px;
+  padding: 6px 9px;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  min-height: 42px;
+}
+body.dark :is(.sider-brand, .drawer-header) .brand-block {
+  border-color: #2d4265;
+  background: #17243b;
+}
+html[data-theme='ultra-dark'] body.dark :is(.sider-brand, .drawer-header) .brand-block {
+  border-color: #303037;
+  background: #15151b;
+}
+.ant-layout-sider-collapsed .sider-brand .brand-block {
+  justify-content: center;
+  padding-inline: 8px;
+}
+.sider-brand .brand-actions { gap: 12px; }
