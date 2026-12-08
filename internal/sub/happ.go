@@ -1,6 +1,8 @@
 package sub
 
 import (
+	"strconv"
+	"time"
 	"regexp"
 	"strings"
 
@@ -148,4 +150,21 @@ func ApplyHappHeaders(c *gin.Context, cfg HappConfig, isHapp bool) {
 			c.Writer.Header().Set("Per-App-Proxy-List", list)
 		}
 	}
+}
+
+// happDisplayUserinfo keeps traffic counters and short-term expiration intact.
+// A zero expiry means no displayed expiration; the database cutoff is untouched.
+func happDisplayUserinfo(header string, now time.Time) string {
+	parts := strings.Split(header, ";")
+	for i, part := range parts {
+		key, value, ok := strings.Cut(strings.TrimSpace(part), "=")
+		if !ok || !strings.EqualFold(strings.TrimSpace(key), "expire") {
+			continue
+		}
+		expiry, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
+		if err == nil && expiry > now.AddDate(0, 6, 0).Unix() {
+			parts[i] = " expire=0"
+		}
+	}
+	return strings.Join(parts, ";")
 }
