@@ -452,7 +452,7 @@ def collect_site_language(initial=None, *, node_name="", node_domain=""):
         return initial
     # Match location labels, not the domain's TLD or the language of its name.
     # A Finnish node may have a Russian name or share the same domain suffix.
-    russian = r"(?:мск|москва|россия|рф|msk|moscow|moskva|moskow|moskov|russia|ru|rus)\d*"
+    russian = r"(?:мск|москва|россия|рф|msk|moscow|moskva|moskow|moskov|russia|ru|rus|новосибирск|novosibirsk|nsk|нск)\d*"
     first_label = node_domain.split(".", 1)[0].casefold()
     name = node_name.casefold()
     if "🇷🇺" in name:
@@ -482,7 +482,16 @@ def install_impl(args):
     label=node_label(args.name or input("Название ноды ["+node+"]: ").strip() or node,
         "")
     language=collect_site_language(getattr(args,"site_language",None), node_name=label, node_domain=node)
-    print("Язык шаблона сайта: "+("Русский" if language=="ru" else "Английский"),flush=True)
+    print("\n" + "─"*54,flush=True)
+    print("WPO  /  "+("ПАНЕЛЬ + НОДА" if panel else "ОТДЕЛЬНАЯ НОДА"),flush=True)
+    if panel:
+        print("  Панель:     "+panel+"  (авторизация WPO)",flush=True)
+    print("  Нода:       "+node+"  ("+label+")",flush=True)
+    print("  Сайт ноды:  "+("русский" if language=="ru" else "английский")+" · автовыбор",flush=True)
+    if sub:
+        print("  Подписки:   "+sub+"  (английский публичный сайт)",flush=True)
+        print("  Личные ссылки подписок: стандартная страница WPO",flush=True)
+    print("─"*54+"\n",flush=True)
     resume=resumable_build(panel,node,sub,domains)
     resume_acme=resume and (ROOT/"install-stage").read_text().strip()=="Выпуск сертификатов ACME"
     preflight(domains,args.expected_ip,resume=resume)
@@ -662,7 +671,10 @@ def backup():
     print("Резервная копия данных:",path)
 
 def download_app():
-    base = "https://api.github.com/repos/TonyMaster14/WPO/releases/latest"
+    tag_hint = os.environ.get("WPO_RELEASE_TAG")
+    if tag_hint and not re.fullmatch(r"wpo-app-[a-f0-9]{40}", tag_hint):
+        raise RuntimeError("Некорректная версия сборки WPO")
+    base = "https://api.github.com/repos/TonyMaster14/WPO/releases/" + ("tags/"+tag_hint if tag_hint else "latest")
     try:
         with urllib.request.urlopen(urllib.request.Request(base, headers={"User-Agent":"WPO"}), timeout=30) as response:
             release = json.load(response)
@@ -673,6 +685,8 @@ def download_app():
         raise RuntimeError("Готовое обновление приложения пока не опубликовано")
     assets = {a["name"]:a for a in release["assets"]}
     tag = release["tag_name"]
+    if tag_hint and tag != tag_hint:
+        raise RuntimeError("Версия приложения не соответствует версии установщика")
     runtime = ROOT/"runtime"
     runtime.mkdir(mode=0o700, exist_ok=True)
     binary = runtime/tag
@@ -1051,7 +1065,7 @@ def main():
         return
     if not a.mode:
         while True:
-            print("Установка Web Panel Online\n1. Установить панель + ноду\n2. Установить только ноду\n3. Состояние служб\n4. Сертификаты\n5. Обновить\n6. Резервное копирование\n7. Восстановление\n8. Диагностика\n9. Удалить всё\n0. Выход")
+            print("\n"+"═"*54+"\n  WPO  ·  Web Panel Online\n"+"═"*54+"\n  УСТАНОВКА\n  1. Установить панель + ноду\n  2. Установить только ноду\n\n  ОБСЛУЖИВАНИЕ\n  3. Состояние служб\n  4. Сертификаты\n  5. Обновить\n  6. Резервное копирование\n  7. Восстановление\n  8. Диагностика\n\n  9. Удалить всё\n  0. Выход\n"+"─"*54)
             choice=input("Выберите пункт: ")
             if choice=="0": return
             if choice=="9":
