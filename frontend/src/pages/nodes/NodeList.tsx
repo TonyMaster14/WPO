@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Badge, Button, Space, Spin, Switch, Tag, Tooltip } from 'antd';
+import { Badge, Button, Popover, Space, Spin, Switch, Tag, Tooltip } from 'antd';
 import type { BadgeProps } from 'antd';
 import {
   ApartmentOutlined,
@@ -13,7 +13,6 @@ import {
   PlusOutlined,
   RightOutlined,
   SafetyCertificateOutlined,
-  TeamOutlined,
   ThunderboltOutlined,
 } from '@ant-design/icons';
 
@@ -161,6 +160,31 @@ function useRelativeTime() {
   );
 }
 
+// Prefer an explicit flag in the name; otherwise infer only from known location
+// words, never from a generic TLD or IP. Unknown names get a neutral server icon.
+function nodeIdentity(name?: string) {
+  const title = name || '';
+  const explicit = title.match(/[\u{1F1E6}-\u{1F1FF}]{2}/u)?.[0];
+  if (explicit) return { flag: explicit, name: title.replace(explicit, '').trim() || title };
+  const words = title.toLowerCase().split(/[^\p{L}\p{N}]+/u);
+  const known: [string, string[]][] = [
+    ['🇷🇺', ['russia', 'russian', 'moscow', 'moskow', 'msk', 'novosibirsk', 'nsk', 'россия', 'москва', 'мск', 'новосибирск', 'нск']],
+    ['🇫🇮', ['finland', 'finnish', 'helsinki', 'финляндия', 'хельсинки']],
+    ['🇩🇪', ['germany', 'frankfurt', 'berlin', 'германия', 'франкфурт', 'берлин']],
+    ['🇸🇪', ['sweden', 'stockholm', 'швеция', 'стокгольм']],
+    ['🇳🇱', ['netherlands', 'holland', 'amsterdam', 'нидерланды', 'амстердам']],
+    ['🇫🇷', ['france', 'paris', 'франция', 'париж']],
+    ['🇬🇧', ['london', 'uk', 'англия', 'лондон']],
+    ['🇺🇸', ['usa', 'us', 'сша']],
+    ['🇪🇪', ['estonia', 'tallinn', 'эстония', 'таллин']],
+    ['🇵🇱', ['poland', 'warsaw', 'польша', 'варшава']],
+    ['🇳🇴', ['norway', 'oslo', 'норвегия', 'осло']],
+    ['🇨🇭', ['switzerland', 'zurich', 'швейцария', 'цюрих']],
+  ];
+  const flag = known.find(([, aliases]) => words.some((word) => aliases.includes(word)))?.[0];
+  return { flag, name: title };
+}
+
 export default function NodeList({
   nodes,
   loading = false,
@@ -174,7 +198,7 @@ export default function NodeList({
   const { t } = useTranslation();
   const relativeTime = useRelativeTime();
 
-  const [showAddress, setShowAddress] = useState(false);
+  const [showAddress, setShowAddress] = useState(true);
   const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
 
   // Map a node GUID to its display name so a transitive sub-node can show which
@@ -251,6 +275,7 @@ export default function NodeList({
         <div className="node-cards">
           {!dataSource.length && <div className="node-empty"><ClusterOutlined aria-hidden />{t('noData')}</div>}
           {dataSource.map((record) => {
+            const identity = nodeIdentity(record.name);
             const pending = !!record.installationPending;
             const canManage = !pending && !record.transitive;
             const expanded = canManage && expandedIds.has(record.id);
@@ -263,7 +288,6 @@ export default function NodeList({
               { key: 'panelVersion', value: record.panelVersion || '-' },
               { key: 'uptime', value: formatUptime(record.uptimeSecs, !unavailable('uptime')) },
               { key: 'latency', value: record.latencyMs && record.latencyMs > 0 ? `${record.latencyMs} ms` : '-' },
-              { key: 'lastHeartbeat', value: relativeTime(record.lastHeartbeat) },
             ];
             const clientMetrics = [
               { key: 'clientsAssigned', value: record.clientCount || 0, color: 'neutral' },
@@ -282,8 +306,15 @@ export default function NodeList({
                         aria-label={record.name || String(record.id)} onClick={() => toggleExpanded(record.id)} />
                     )}
                     {record.transitive && <ApartmentOutlined aria-hidden />}
+                    <span className="node-flag" aria-hidden>{identity.flag || <ClusterOutlined />}</span>
                     <div className="node-identity-text">
-                      <span className="node-name">{record.name}</span>
+                      <span className="node-name">{identity.name}</span>
+                      {record.address && (
+                        pending ? <span className="node-domain">{record.address}</span> : (
+                          <a href={record.url} target="_blank" rel="noopener noreferrer"
+                            className={`node-domain ${showAddress ? 'address-visible' : 'address-hidden'}`}>{record.address}</a>
+                        )
+                      )}
                       {record.remark && <span className="node-remark">{record.remark}</span>}
                     </div>
                   </div>
@@ -311,15 +342,6 @@ export default function NodeList({
                     )}
                   </div>
                 </div>
-                {record.address && (
-                  <div className="node-address">
-                    <span className="node-metric-label">{t('pages.nodes.address')}</span>
-                    {pending ? <span>{record.address}</span> : (
-                      <a href={record.url} target="_blank" rel="noopener noreferrer"
-                        className={showAddress ? 'address-visible' : 'address-hidden'}>{record.url}</a>
-                    )}
-                  </div>
-                )}
                 {!pending && (
                   <>
                     <div className="node-metrics">
@@ -329,18 +351,29 @@ export default function NodeList({
                           <span className="node-metric-value">{metric.value}</span>
                         </div>
                       ))}
+                      <div className="node-metric">
+                        <span className="node-metric-label">{t('clients')}</span>
+                        <Popover
+                          trigger={['hover', 'focus', 'click']}
+                          title={t('clients')}
+                          content={<div className="node-client-detail">
+                            {clientMetrics.map((metric) => (
+                              <div key={metric.key} className={`node-client-metric ${metric.color}`}>
+                                <span>{t(`pages.nodes.${metric.key}`)}</span>
+                                <span className="node-client-number">{metric.value}</span>
+                              </div>
+                            ))}
+                            <small>{t('pages.nodes.clientsAssignedHint')}</small>
+                            <small>{t('pages.nodes.clientsOnlineHint')}</small>
+                          </div>}
+                        >
+                          <button type="button" className="node-client-trigger" aria-label={`${t('clients')}: ${record.clientCount || 0}`}>
+                            {record.clientCount || 0}
+                          </button>
+                        </Popover>
+                      </div>
                     </div>
-                    <div className="node-client-strip">
-                      <span className="node-client-heading"><TeamOutlined aria-hidden /> {t('clients')}</span>
-                      {clientMetrics.map((metric) => (
-                        <div key={metric.key} className={`node-client-metric ${metric.color}`}>
-                          <Tooltip title={metric.key === 'clientsAssigned' ? t('pages.nodes.clientsAssignedHint') : metric.key === 'clientsOnline' ? t('pages.nodes.clientsOnlineHint') : metric.key === 'clientsActive' ? t('pages.nodes.clientsActiveHint') : undefined}>
-                            <span className="node-metric-label">{t(`pages.nodes.${metric.key}`)}</span>
-                          </Tooltip>
-                          <span className="node-client-number">{metric.value}</span>
-                        </div>
-                      ))}
-                    </div>
+                    <div className="node-last-ping">{t('pages.nodes.lastHeartbeat')}: {relativeTime(record.lastHeartbeat)}</div>
                   </>
                 )}
                 {expanded && <div className="node-history"><NodeHistoryPanel node={record} /></div>}
