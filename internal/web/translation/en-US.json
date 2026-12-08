@@ -119,9 +119,6 @@
     "routing": "Routing",
     "outbounds": "Outbounds",
     "apiDocs": "API Docs",
-    "donate": "Donate",
-    "sponsors": "Sponsors",
-    "docs": "Documentation",
     "openMenu": "Open menu",
     "pinSidebar": "Pin sidebar",
     "unpinSidebar": "Unpin sidebar",
@@ -1115,13 +1112,11 @@
         "clash": "Clash (mihomo)"
       },
       "fields": {
-        "remark": "Remark",
         "displayName": "Name",
         "serverDescription": "Description",
         "inbound": "Inbounds",
         "address": "Address",
         "port": "Port",
-        "endpoint": "Endpoint",
         "enable": "Enable",
         "actions": "Actions",
         "security": "Security",
@@ -1146,8 +1141,7 @@
         "randomCount": "Random IP count",
         "tags": "Tags",
         "nodeGuids": "Nodes",
-        "excludeFromSubTypes": "Exclude from formats",
-        "inheritAddress": "Inherits"
+        "excludeFromSubTypes": "Exclude from formats"
       },
       "hints": {
         "address": "Leave blank to inherit the inbound's own address.",
@@ -2875,7 +2869,6 @@
   "commandPalette": {
     "title": "Command Palette",
     "placeholder": "Type a command or search clients, inbounds, pages...",
-    "search": "Search...",
     "navigation": "Navigation",
     "actions": "Actions",
     "navigate": "Navigate",
