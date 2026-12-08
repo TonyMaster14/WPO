@@ -1,3 +1,4 @@
+import PremiumGroupHeading from '@/components/ui/PremiumGroupHeading';
 import { Alert, Button, Input, InputNumber, Select, Switch, Tabs } from 'antd';
 import {
   BranchesOutlined,
@@ -55,6 +56,7 @@ export default function SubscriptionGeneralTab({
           ),
           children: (
             <>
+              <PremiumGroupHeading title={t('pages.settings.premiumGroups.subscriptionFormats')} icon="directory" />
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.subEnable')}
@@ -111,6 +113,7 @@ export default function SubscriptionGeneralTab({
                   ]}
                 />
               </SettingListItem>
+              <PremiumGroupHeading title={t('pages.settings.premiumGroups.subscriptionServer')} icon="server" />
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.subListen')}
@@ -180,6 +183,7 @@ export default function SubscriptionGeneralTab({
           ),
           children: (
             <>
+              <PremiumGroupHeading title={t('pages.settings.premiumGroups.subscriptionDisplay')} icon="settings" />
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.subEncrypt')}
@@ -234,6 +238,7 @@ export default function SubscriptionGeneralTab({
                 />
               </SettingListItem>
 
+              <PremiumGroupHeading title={t('pages.settings.premiumGroups.subscriptionNotices')} icon="notifications" />
               <SettingListItem
                 paddings="small"
                 title={t('pages.settings.subExpiredTemplate')}
