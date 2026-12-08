@@ -67,7 +67,24 @@ describe('Happ presets and helpers', () => {
     });
   });
 
-  it.each(['iran-bypass', 'china-direct', 'global', 'lan-bypass'])(
+  it('routes Russian destinations directly and leaves all other traffic on the selected proxy', () => {
+    const link = buildHappPresetDeeplink('ru-fin');
+    const profile = JSON.parse(atob(link.replace('happ://routing/onadd/', '')));
+    expect(profile).toMatchObject({
+      Name: 'RU-FIN',
+      GlobalProxy: 'true',
+      RouteOrder: 'block-direct-proxy',
+      DirectSites: ['domain:ru', 'domain:su', 'domain:xn--p1ai', 'geosite:category-ru', 'geosite:private'],
+      DirectIp: ['geoip:ru', 'geoip:private'],
+      ProxySites: [],
+      ProxyIp: [],
+      DomainStrategy: 'IPOnDemand',
+      BlockSites: [],
+      BlockIp: [],
+    });
+  });
+
+  it.each(['iran-bypass', 'ru-fin', 'china-direct', 'global', 'lan-bypass'])(
     'adds ad blocking only when opted in for %s without changing its routing',
     (preset) => {
       const decode = (link: string) => JSON.parse(atob(link.replace('happ://routing/onadd/', '')));

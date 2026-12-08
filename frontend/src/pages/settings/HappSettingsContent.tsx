@@ -37,7 +37,11 @@ export default function HappSettingsContent({
   const applyPreset = () => {
     const payload = buildHappPresetDeeplink(selectedPreset, includeAdblock);
     if (payload) {
-      updateSetting({ subRoutingRules: payload });
+      // RU-FIN is opt-in and applies to all subscriptions, including raw Xray JSON.
+      // Set both representations together to avoid conflicting client rules.
+      updateSetting(selectedPreset === 'ru-fin'
+        ? { subRoutingRules: payload, subJsonRoutingRules: payload, subEnableRouting: true }
+        : { subRoutingRules: payload });
       messageApi.success(t('pages.settings.subHappPresetApplied'));
     }
   };
@@ -110,6 +114,7 @@ export default function HappSettingsContent({
                       onChange={setSelectedPreset}
                       options={[
                         { value: 'iran-bypass', label: t('pages.settings.subHappPresetIran') },
+                        { value: 'ru-fin', label: 'RU-FIN (Russia Direct)' },
                         { value: 'china-direct', label: t('pages.settings.subHappPresetChina') },
                         { value: 'global', label: t('pages.settings.subHappPresetGlobal') },
                         { value: 'lan-bypass', label: t('pages.settings.subHappPresetLocal') },

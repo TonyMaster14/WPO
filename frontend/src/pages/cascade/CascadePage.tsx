@@ -44,7 +44,7 @@ export default function CascadePage() {
       <Layout className="content-shell"><Layout.Content id="content-layout" className="content-area">
         <Card title="Каскад">
           <Space direction="vertical" size="large" style={{width:'100%'}}>
-            <Alert type="info" showIcon message="Российские домены — через входную ноду. Остальные — через зарубежную. Автоматического прямого обхода нет." />
+            <Alert type="info" showIcon message="Серверный каскад: российский трафик через входную ноду, остальной через выходную. Для прямого выхода российских ресурсов с устройства примените RU-FIN в настройках подписки Happ, сохраните настройки и обновите подписку. Профиль действует на все подписки." />
             <div><Typography.Text strong>Входная нода</Typography.Text>
               <Select style={{width:'100%',marginTop:8}} placeholder="Выберите ноду" options={options.filter(n=>n.value!==exit)} value={entry} onChange={setEntry} loading={loading} /></div>
             <div><Typography.Text strong>Выходная нода</Typography.Text>

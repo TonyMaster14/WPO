@@ -43,6 +43,35 @@ export function buildHappPresetDeeplink(preset: string, includeAdblock = false):
           }),
         )
       );
+    case 'ru-fin':
+      return (
+        'happ://routing/onadd/' +
+        toBase64Utf8(
+          JSON.stringify({
+            Name: 'RU-FIN',
+            GlobalProxy: 'true',
+            RouteOrder: 'block-direct-proxy',
+            RemoteDNSType: 'DoH',
+            RemoteDNSDomain: 'https://cloudflare-dns.com/dns-query',
+            RemoteDNSIP: '1.1.1.1',
+            DomesticDNSType: 'DoH',
+            DomesticDNSDomain: 'https://common.dot.dns.yandex.net/dns-query',
+            DomesticDNSIP: '77.88.8.8',
+            DnsHosts: {
+              'cloudflare-dns.com': '1.1.1.1',
+              'common.dot.dns.yandex.net': '77.88.8.8',
+            },
+            DirectSites: ['domain:ru', 'domain:su', 'domain:xn--p1ai', 'geosite:category-ru', 'geosite:private'],
+            DirectIp: ['geoip:ru', 'geoip:private'],
+            ProxySites: [],
+            ProxyIp: [],
+            BlockSites: blockSites,
+            BlockIp: [],
+            DomainStrategy: 'IPOnDemand',
+            FakeDNS: 'false',
+          }),
+        )
+      );
     case 'china-direct':
       return (
         'happ://routing/onadd/' +
