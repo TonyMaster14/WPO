@@ -309,8 +309,11 @@ class PublicSubscriptionSiteTests(unittest.TestCase):
             with patch.object(m,"ROOT",root):
                 m.write_public_subscription_page("sub.example.com")
             page=(target/"index.html").read_text()
-            self.assertIn("Центр подключения",page)
-            self.assertIn("Персональная подписка",page)
+            self.assertIn("<title>Fieldnotes — Everyday outdoors</title>",page)
+            self.assertIn('lang="en"',page)
+            self.assertIn("<details>",page)
+            self.assertNotIn("Web Panel Online",page)
+            self.assertNotIn("Персональная подписка",page)
             self.assertNotIn("<script",page)
             self.assertEqual(private.read_text(),"unchanged")
             self.assertEqual((target/"index.html").stat().st_mode & 0o777,0o644)
