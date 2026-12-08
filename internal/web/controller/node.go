@@ -5,6 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"strings"
+	"sync"
 	"slices"
 	"strconv"
 	"time"
@@ -30,6 +33,7 @@ func NewNodeController(g *gin.RouterGroup) *NodeController {
 
 func (a *NodeController) initRouter(g *gin.RouterGroup) {
 	g.GET("/list", a.list)
+	g.GET("/addresses", a.addresses)
 	g.GET("/installation", a.listInstallations)
 	g.POST("/installation", a.updateInstallation)
 	g.POST("/cascade", a.configureCascade)
@@ -100,6 +104,72 @@ func (a *NodeController) list(c *gin.Context) {
 		return
 	}
 	jsonObj(c, nodes, nil)
+}
+
+// addresses resolves saved node hostnames for display only. It never changes
+// node configuration, routing or connectivity checks.
+func (a *NodeController) addresses(c *gin.Context) {
+	nodes, err := a.nodeService.GetNodeTreeView()
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.nodes.toasts.list"), err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 3*time.Second)
+	defer cancel()
+	result := make(map[string]string)
+	seen := make(map[string]bool)
+	jobs := make(chan string, len(nodes))
+	for _, n := range nodes {
+		if n.Address != "" && !seen[n.Address] {
+			seen[n.Address] = true
+			jobs <- n.Address
+		}
+	}
+	close(jobs)
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	for i := 0; i < 8 && i < len(seen); i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for address := range jobs {
+				if ctx.Err() != nil {
+					return
+				}
+				ip := resolveNodeDisplayIP(ctx, address)
+				if ip != "" {
+					mu.Lock()
+					result[address] = ip
+					mu.Unlock()
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	c.Header("Cache-Control", "no-store")
+	jsonObj(c, result, nil)
+}
+
+func resolveNodeDisplayIP(ctx context.Context, address string) string {
+	host := strings.Trim(strings.TrimSpace(address), "[]")
+	if ip := net.ParseIP(host); ip != nil {
+		return ip.String()
+	}
+	ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	if err != nil {
+		return ""
+	}
+	for _, ip := range ips {
+		if v4 := ip.IP.To4(); v4 != nil {
+			return v4.String()
+		}
+	}
+	for _, ip := range ips {
+		if ip.IP != nil {
+			return ip.IP.String()
+		}
+	}
+	return ""
 }
 
 func (a *NodeController) get(c *gin.Context) {
