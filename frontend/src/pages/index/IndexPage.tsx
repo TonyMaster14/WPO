@@ -199,7 +199,7 @@ export default function IndexPage() {
                   <div className="ov-vitals">
                     <VitalTile
                       icon={
-                        <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor"
+                        <svg className="ov-cpu-chip" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor"
                           strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                           <rect x="5" y="5" width="14" height="14" rx="2" />
                           <rect x="9" y="9" width="6" height="6" rx="1" />
