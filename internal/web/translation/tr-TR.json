@@ -118,10 +118,7 @@
     "routing": "Yönlendirme",
     "outbounds": "Giden Bağlantılar",
     "apiDocs": "API Belgeleri",
-    "donate": "Bağış Yap",
-    "sponsors": "Sponsorlar",
     "hosts": "Host'lar",
-    "docs": "Belgeler",
     "openMenu": "Menüyü aç",
     "pinSidebar": "Kenar çubuğunu sabitle",
     "unpinSidebar": "Kenar çubuğu sabitlemesini kaldır",
@@ -1046,7 +1043,8 @@
       "renewsUsed": "Kullanılan yenileme",
       "bulkAdTagHint": "Aramak için 32 karakterlik onaltılık etiket girin veya MTProto üzerinde temizlemek için 'none' yazın.",
       "renewIntervalDesc": "Süre dolduktan sonra önceki bitiş zamanına belirlenen sayıda 24 saatlik gün ekler ve istemci trafiğini sıfırlar. Ek bir sıfırlama istemiyorsanız bağımsız trafik sıfırlamalarını devre dışı bırakın.",
-      "renewWeeklyDesc": "Takvim yenilemesi panelin saat diliminde gece yarısı gerçekleşir ve istemci trafiğini de sıfırlar. Ek bir sıfırlama istemiyorsanız bağımsız trafik sıfırlamalarını devre dışı bırakın."
+      "renewWeeklyDesc": "Takvim yenilemesi panelin saat diliminde gece yarısı gerçekleşir ve istemci trafiğini de sıfırlar. Ek bir sıfırlama istemiyorsanız bağımsız trafik sıfırlamalarını devre dışı bırakın.",
+      "totalClients": "Toplam istemci"
     },
     "groups": {
       "name": "İsim",
@@ -1200,7 +1198,16 @@
       "pinnedCertPlaceholder": "base64 veya hex SHA-256",
       "fetchPin": "Getir",
       "pinFetched": "Düğümün geçerli sertifikası alındı",
-      "pinFetchFailed": "Sertifika alınamadı"
+      "pinFetchFailed": "Sertifika alınamadı",
+      "clientsAssigned": "Atanan",
+      "clientsActive": "Etkin",
+      "clientsOnline": "Şu an çevrimiçi",
+      "clientsDisabled": "Devre dışı",
+      "clientsDepleted": "Sona eren",
+      "clientsAssignedHint": "Bu düğümdeki gelen bağlantılara atanan istemciler.",
+      "clientsActiveHint": "Geçerli erişimi olan atanmış istemciler; şu anda bağlı olmaları gerekmez.",
+      "clientsOnlineHint": "Bu düğümde çevrimiçi olduğu algılanan istemciler.",
+      "ipAddress": "IP adresi"
     },
     "settings": {
       "defaultTag": "Varsayılan",
@@ -2417,12 +2424,10 @@
         "clash": "Clash (mihomo)"
       },
       "fields": {
-        "remark": "Açıklama",
         "serverDescription": "Tanım",
         "inbound": "Gelen Bağlantılar",
         "address": "Adres",
         "port": "Port",
-        "endpoint": "Uç Nokta",
         "enable": "Etkin",
         "actions": "İşlemler",
         "security": "Güvenlik",
@@ -2448,7 +2453,7 @@
         "nodeGuids": "Düğümler",
         "excludeFromSubTypes": "Formatlardan hariç tut",
         "verifyPeerCertByName": "Peer sertifikasını ada göre doğrula",
-        "inheritAddress": "Adresi devralır"
+        "displayName": "Ad"
       },
       "hints": {
         "address": "Gelen bağlantının kendi adresini devralmak için boş bırakın.",
@@ -2864,7 +2869,6 @@
   "commandPalette": {
     "title": "Komut Paleti",
     "placeholder": "Komut yazın veya istemcileri, gelen bağlantıları, sayfaları arayın...",
-    "search": "Ara...",
     "navigation": "Gezinme",
     "actions": "İşlemler",
     "navigate": "Gezin",

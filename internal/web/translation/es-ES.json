@@ -118,10 +118,7 @@
     "routing": "Enrutamiento",
     "outbounds": "Salidas",
     "apiDocs": "Documentación de la API",
-    "donate": "Donar",
-    "sponsors": "Patrocinadores",
     "hosts": "Hosts",
-    "docs": "Documentación",
     "openMenu": "Abrir menú",
     "pinSidebar": "Fijar barra lateral",
     "unpinSidebar": "Desfijar barra lateral",
@@ -1046,7 +1043,8 @@
       "renewsUsed": "Renovaciones usadas",
       "bulkAdTagHint": "Introduce una etiqueta hexadecimal de 32 caracteres para asignar, o 'none' para borrarla en MTProto.",
       "renewIntervalDesc": "Tras expirar, añade el número configurado de días de 24 horas al vencimiento anterior y reinicia el tráfico del cliente. Mantén desactivados los reinicios de tráfico independientes salvo que quieras un reinicio adicional.",
-      "renewWeeklyDesc": "La renovación por calendario se realiza a medianoche en la zona horaria del panel y también reinicia el tráfico del cliente. Mantén desactivados los reinicios de tráfico independientes salvo que quieras un reinicio adicional."
+      "renewWeeklyDesc": "La renovación por calendario se realiza a medianoche en la zona horaria del panel y también reinicia el tráfico del cliente. Mantén desactivados los reinicios de tráfico independientes salvo que quieras un reinicio adicional.",
+      "totalClients": "Total de clientes"
     },
     "groups": {
       "name": "Nombre",
@@ -1200,7 +1198,16 @@
       "pinnedCertPlaceholder": "SHA-256 en base64 o hex",
       "fetchPin": "Obtener",
       "pinFetched": "Se obtuvo el certificado actual del nodo",
-      "pinFetchFailed": "No se pudo obtener el certificado"
+      "pinFetchFailed": "No se pudo obtener el certificado",
+      "clientsAssigned": "Asignados",
+      "clientsActive": "Activos",
+      "clientsOnline": "En línea ahora",
+      "clientsDisabled": "Deshabilitados",
+      "clientsDepleted": "Finalizados",
+      "clientsAssignedHint": "Clientes asignados a las entradas de este nodo.",
+      "clientsActiveHint": "Clientes asignados con acceso válido; no necesariamente conectados ahora.",
+      "clientsOnlineHint": "Clientes detectados en línea en este nodo.",
+      "ipAddress": "Dirección IP"
     },
     "settings": {
       "defaultTag": "Predeterminado",
@@ -2417,12 +2424,10 @@
         "clash": "Clash (mihomo)"
       },
       "fields": {
-        "remark": "Notas",
         "serverDescription": "Descripción",
         "inbound": "Inbounds",
         "address": "Dirección",
         "port": "Puerto",
-        "endpoint": "Punto final",
         "enable": "Habilitar",
         "actions": "Acciones",
         "security": "Seguridad",
@@ -2448,7 +2453,7 @@
         "tags": "Etiquetas",
         "nodeGuids": "Nodos",
         "excludeFromSubTypes": "Excluir de formatos",
-        "inheritAddress": "Hereda dirección"
+        "displayName": "Nombre"
       },
       "hints": {
         "address": "Déjalo en blanco para heredar la dirección propia del inbound.",
@@ -2864,7 +2869,6 @@
   "commandPalette": {
     "title": "Paleta de comandos",
     "placeholder": "Escriba un comando o busque clientes, inbounds, páginas...",
-    "search": "Buscar...",
     "navigation": "Navegación",
     "actions": "Acciones",
     "navigate": "Navegar",

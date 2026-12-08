@@ -235,3 +235,7 @@
 @media (max-width: 1050px) {
   .wpo-settings-content .wpo-route-test-fields { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Dropdowns render in an Ant portal, so these uniquely named labels are global. */
+.wpo-language-option { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.wpo-language-flag { font-size: 19px; line-height: 1; flex: none; }

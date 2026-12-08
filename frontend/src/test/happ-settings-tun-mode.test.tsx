@@ -16,7 +16,7 @@ function openTab(name: string) {
 
 function selectFor(title: string): HTMLElement {
   const row = Array.from(document.querySelectorAll('.ant-select')).find((s) =>
-    (s.closest('li,div[class*="setting"]')?.textContent ?? '').includes(title),
+    (s.closest('.setting-list-item')?.textContent ?? '').includes(title),
   );
   if (!row) throw new Error(`select for '${title}' not found`);
   return row as HTMLElement;

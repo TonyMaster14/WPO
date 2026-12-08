@@ -118,10 +118,7 @@
     "routing": "路由",
     "outbounds": "出站",
     "apiDocs": "API 文档",
-    "donate": "捐赠",
-    "sponsors": "赞助商",
     "hosts": "主机",
-    "docs": "文档",
     "openMenu": "打开菜单",
     "pinSidebar": "固定侧边栏",
     "unpinSidebar": "取消固定侧边栏",
@@ -1046,7 +1043,8 @@
       "renewsUsed": "已用续期次数",
       "bulkAdTagHint": "输入 32 位十六进制标签以设置，或输入 'none' 清除 MTProto 赞助频道。",
       "renewIntervalDesc": "到期后从上次截止时间增加指定天数（每天 24 小时），并重置客户端流量。若不需要额外重置，请关闭独立的流量重置。",
-      "renewWeeklyDesc": "日历续期按面板时区的午夜执行，并重置客户端流量。若不需要额外重置，请关闭独立的流量重置。"
+      "renewWeeklyDesc": "日历续期按面板时区的午夜执行，并重置客户端流量。若不需要额外重置，请关闭独立的流量重置。",
+      "totalClients": "客户端总数"
     },
     "groups": {
       "name": "名称",
@@ -1200,7 +1198,16 @@
       "pinnedCertPlaceholder": "base64 或 hex 的 SHA-256",
       "fetchPin": "获取",
       "pinFetched": "已获取节点当前证书",
-      "pinFetchFailed": "无法获取证书"
+      "pinFetchFailed": "无法获取证书",
+      "clientsAssigned": "已分配",
+      "clientsActive": "有效",
+      "clientsOnline": "当前在线",
+      "clientsDisabled": "已禁用",
+      "clientsDepleted": "已结束",
+      "clientsAssignedHint": "分配到此节点入站连接的客户端。",
+      "clientsActiveHint": "拥有有效访问权限的已分配客户端，不一定当前在线。",
+      "clientsOnlineHint": "在此节点检测到在线的客户端。",
+      "ipAddress": "IP 地址"
     },
     "settings": {
       "defaultTag": "默认",
@@ -2417,12 +2424,10 @@
         "clash": "Clash (mihomo)"
       },
       "fields": {
-        "remark": "备注",
         "serverDescription": "描述",
         "inbound": "入站",
         "address": "地址",
         "port": "端口",
-        "endpoint": "端点",
         "enable": "启用",
         "actions": "操作",
         "security": "安全",
@@ -2448,7 +2453,7 @@
         "tags": "标签",
         "nodeGuids": "节点",
         "excludeFromSubTypes": "从格式中排除",
-        "inheritAddress": "继承地址"
+        "displayName": "名称"
       },
       "hints": {
         "address": "留空则继承入站自身的地址。",
@@ -2864,7 +2869,6 @@
   "commandPalette": {
     "title": "命令面板",
     "placeholder": "输入命令或搜索客户端、入站、页面...",
-    "search": "搜索...",
     "navigation": "页面导航",
     "actions": "系统操作",
     "navigate": "导航",

@@ -118,10 +118,7 @@
     "routing": "Roteamento",
     "outbounds": "Saídas",
     "apiDocs": "Documentação da API",
-    "donate": "Doar",
-    "sponsors": "Patrocinadores",
     "hosts": "Hosts",
-    "docs": "Documentação",
     "openMenu": "Abrir menu",
     "pinSidebar": "Fixar barra lateral",
     "unpinSidebar": "Desafixar barra lateral",
@@ -1046,7 +1043,8 @@
       "renewsUsed": "Renovações usadas",
       "bulkAdTagHint": "Insira uma tag hexadecimal de 32 caracteres para definir ou 'none' para limpar no MTProto.",
       "renewIntervalDesc": "Após a expiração, adiciona o número configurado de dias de 24 horas ao prazo anterior e redefine o tráfego do cliente. Mantenha as redefinições independentes de tráfego desativadas, a menos que queira uma redefinição adicional.",
-      "renewWeeklyDesc": "A renovação por calendário ocorre à meia-noite no fuso horário do painel e também redefine o tráfego do cliente. Mantenha as redefinições independentes de tráfego desativadas, a menos que queira uma redefinição adicional."
+      "renewWeeklyDesc": "A renovação por calendário ocorre à meia-noite no fuso horário do painel e também redefine o tráfego do cliente. Mantenha as redefinições independentes de tráfego desativadas, a menos que queira uma redefinição adicional.",
+      "totalClients": "Total de clientes"
     },
     "groups": {
       "name": "Nome",
@@ -1200,7 +1198,16 @@
       "pinnedCertPlaceholder": "SHA-256 em base64 ou hex",
       "fetchPin": "Obter",
       "pinFetched": "Certificado atual do nó obtido",
-      "pinFetchFailed": "Não foi possível obter o certificado"
+      "pinFetchFailed": "Não foi possível obter o certificado",
+      "clientsAssigned": "Atribuídos",
+      "clientsActive": "Ativos",
+      "clientsOnline": "Online agora",
+      "clientsDisabled": "Desativados",
+      "clientsDepleted": "Encerrados",
+      "clientsAssignedHint": "Clientes atribuídos às entradas deste nó.",
+      "clientsActiveHint": "Clientes atribuídos com acesso válido; não necessariamente conectados agora.",
+      "clientsOnlineHint": "Clientes detectados online neste nó.",
+      "ipAddress": "Endereço IP"
     },
     "settings": {
       "defaultTag": "Padrão",
@@ -2417,12 +2424,10 @@
         "clash": "Clash (mihomo)"
       },
       "fields": {
-        "remark": "Observação",
         "serverDescription": "Descrição",
         "inbound": "Entradas",
         "address": "Endereço",
         "port": "Porta",
-        "endpoint": "Endpoint",
         "enable": "Ativado",
         "actions": "Ações",
         "security": "Segurança",
@@ -2448,7 +2453,7 @@
         "tags": "Tags",
         "nodeGuids": "Nós",
         "excludeFromSubTypes": "Excluir dos formatos",
-        "inheritAddress": "Herda endereço"
+        "displayName": "Nome"
       },
       "hints": {
         "address": "Deixe em branco para herdar o próprio endereço da entrada.",
@@ -2864,7 +2869,6 @@
   "commandPalette": {
     "title": "Paleta de comandos",
     "placeholder": "Digite um comando ou busque clientes, inbounds, páginas...",
-    "search": "Buscar...",
     "navigation": "Navegação",
     "actions": "Ações",
     "navigate": "Navegar",
