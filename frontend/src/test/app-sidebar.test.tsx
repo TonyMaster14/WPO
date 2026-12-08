@@ -91,3 +91,22 @@ test.each(['/settings#email', '/xray#routing'])(
     expect(title?.getAttribute('aria-expanded')).toBe('true');
   },
 );
+
+test.each(['/settings#email', '/xray#routing'])(
+  'can switch to another tab before collapsing at %s',
+  async (path) => {
+    localStorage.setItem('sidebar-pinned', 'true');
+    const view = await renderSidebar(path);
+    const group = path.split('#')[0];
+    const next = group === '/settings' ? '/settings#general' : '/xray#basic';
+    const title = Array.from(view.container.querySelectorAll<HTMLElement>('.sider-nav .ant-menu-submenu-title'))
+      .find((el) => el.getAttribute('data-menu-id')?.endsWith(group));
+    const child = view.container.querySelector<HTMLElement>('.sider-nav [data-menu-id$="' + next + '"]');
+    expect(child).not.toBeNull();
+    fireEvent.click(child!);
+    await act(async () => {});
+    fireEvent.click(title!);
+    await act(async () => {});
+    expect(title?.getAttribute('aria-expanded')).toBe('false');
+  },
+);

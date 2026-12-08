@@ -884,7 +884,7 @@ def repair_installation():
 def update():
     if not (ROOT/"state.json").is_file(): raise RuntimeError("WPO не установлена")
     repair_installation()
-    print("Интерфейс обновлён.",flush=True)
+    print("Конфигурация проверена. Проверка опубликованной сборки приложения...",flush=True)
     update_app()
     print("Обновление завершено.",flush=True)
 
@@ -895,6 +895,7 @@ def update_app():
     if binary is None:
         print("Проверка и исправления завершены. Новое приложение ещё не опубликовано.",flush=True)
         return
+    print("Сборка приложения: "+binary.name,flush=True)
     current=(ROOT/"compose.json").read_text()
     cfg=json.loads(current)
     names=[name for name in ("node","panel") if name in cfg["services"]]

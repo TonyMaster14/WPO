@@ -17,7 +17,7 @@ const initial = [
 ];
 
 function rowOrder() {
-  return [...document.querySelectorAll('tr[data-row-key]')].map((row) =>
+  return [...document.querySelectorAll('[data-row-key]')].map((row) =>
     row.getAttribute('data-row-key'),
   );
 }
@@ -33,7 +33,7 @@ async function openHosts() {
 }
 
 function drag(from: string, to: string, after = false, cancel = false) {
-  const target = document.querySelector(`tr[data-row-key="${to}"]`);
+  const target = document.querySelector(`[data-row-key="${to}"]`);
   if (!target) throw new Error('missing drop row');
   pointAt(target);
   fireEvent.pointerDown(
@@ -66,6 +66,14 @@ describe('Hosts page reordering', () => {
       }
       return new Msg(true, '', {});
     });
+  });
+
+  it('renders independent compact cards and digital counts without a table or domain columns', async () => {
+    const { container } = await openHosts();
+    expect(container.querySelectorAll('.host-row')).toHaveLength(3);
+    expect(container.querySelector('table')).toBeNull();
+    expect(screen.queryByText('a.example.com')).toBeNull();
+    expect([...container.querySelectorAll('.host-summary-count')].map((el) => el.textContent)).toEqual(['03', '03', '00']);
   });
 
   it('persists one cross-inbound reorder on drop and reloads the saved order', async () => {
@@ -107,7 +115,7 @@ describe('Hosts page reordering', () => {
     );
   });
 
-  it('persists a touch drag in the mobile RTL table', async () => {
+  it('persists a touch drag in the mobile RTL cards', async () => {
     const nativeMatchMedia = window.matchMedia;
     vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
       ...nativeMatchMedia(query),
@@ -115,7 +123,7 @@ describe('Hosts page reordering', () => {
     }));
     const { container } = await openHosts();
     container.dir = 'rtl';
-    pointAt(document.querySelector('tr[data-row-key="a"]'));
+    pointAt(document.querySelector('[data-row-key="a"]'));
     const event = { pointerId: 4, button: 0, pointerType: 'touch', clientX: 10, clientY: 32 };
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Drag to reorder Host B' }), {
       ...event,
@@ -171,9 +179,9 @@ describe('Hosts page reordering', () => {
     expect(rowOrder()).toEqual(['a', 'b', 'c']);
   });
 
-  it('keeps Up/Down controls and row actions separate from dragging', async () => {
+  it('keeps keyboard reordering and row actions separate from dragging', async () => {
     await openHosts();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Move down' })[0]);
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Drag to reorder Host A' }), { key: 'ArrowDown' });
     await waitFor(() => expect(rowOrder()).toEqual(['b', 'a', 'c']));
     expect(HttpUtil.post).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);

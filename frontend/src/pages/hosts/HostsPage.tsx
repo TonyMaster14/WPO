@@ -2,21 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Button,
-  Card,
-  Col,
   ConfigProvider,
   Layout,
   Modal,
   Result,
-  Row,
   Spin,
-  Statistic,
   message,
 } from 'antd';
-import { CheckCircleOutlined, GlobalOutlined, StopOutlined } from '@ant-design/icons';
+import { DatabaseOutlined, PoweroffOutlined, StopOutlined } from '@ant-design/icons';
 
 import { useTheme } from '@/hooks/useTheme';
-import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useHostsQuery, type HostRecord } from '@/api/queries/useHostsQuery';
 import { useHostMutations } from '@/api/queries/useHostMutations';
 import { useInboundOptions } from '@/api/queries/useInboundOptions';
@@ -29,7 +24,6 @@ import HostFormModal from './HostFormModal';
 export default function HostsPage() {
   const { t } = useTranslation();
   const { isDark, isUltra, antdThemeConfig } = useTheme();
-  const { isMobile } = useMediaQuery();
   const [modal, modalContextHolder] = Modal.useModal();
   const [messageApi, messageContextHolder] = message.useMessage();
   useEffect(() => {
@@ -195,51 +189,24 @@ export default function HostsPage() {
                   }
                 />
               ) : (
-                <Row gutter={[isMobile ? 8 : 16, isMobile ? 8 : 12]}>
-                  <Col span={24}>
-                    <Card size="small" hoverable className="summary-card">
-                      <Row gutter={[16, 12]}>
-                        <Col xs={8} sm={8} md={8}>
-                          <Statistic
-                            title={t('pages.hosts.summary.total')}
-                            value={String(summary.total)}
-                            prefix={<GlobalOutlined aria-hidden />}
-                          />
-                        </Col>
-                        <Col xs={8} sm={8} md={8}>
-                          <Statistic
-                            title={t('pages.hosts.summary.enabled')}
-                            value={String(summary.enabled)}
-                            prefix={
-                              <CheckCircleOutlined
-                                aria-hidden
-                                style={{ color: 'var(--ant-color-success)' }}
-                              />
-                            }
-                          />
-                        </Col>
-                        <Col xs={8} sm={8} md={8}>
-                          <Statistic
-                            title={t('pages.hosts.summary.disabled')}
-                            value={String(summary.disabled)}
-                            prefix={
-                              <StopOutlined
-                                aria-hidden
-                                style={{ color: 'var(--ant-color-text-quaternary)' }}
-                              />
-                            }
-                          />
-                        </Col>
-                      </Row>
-                    </Card>
-                  </Col>
-
-                  <Col span={24}>
+                <div className="hosts-workspace">
+                  <div className="host-summary">
+                    {[
+                      { key: 'total', icon: DatabaseOutlined, count: summary.total },
+                      { key: 'enabled', icon: PoweroffOutlined, count: summary.enabled },
+                      { key: 'disabled', icon: StopOutlined, count: summary.disabled },
+                    ].map(({ key, icon: Icon, count }) => (
+                      <div key={key} className={`host-summary-tile ${key}`}>
+                        <Icon className="host-summary-icon" aria-hidden />
+                        <span className="host-summary-label">{t(`pages.hosts.summary.${key}`)}</span>
+                        <span className="host-summary-count">{String(count).padStart(2, '0')}</span>
+                      </div>
+                    ))}
+                  </div>
                     <HostList
                       hosts={visibleHosts}
                       inboundOptions={inboundOptions}
                       loading={loading}
-                      isMobile={isMobile}
                       selectedGroupIds={selectedGroupIds}
                       onSelectionChange={setSelectedGroupIds}
                       onAdd={onAdd}
@@ -252,8 +219,7 @@ export default function HostsPage() {
                       onBulkEnable={onBulkEnable}
                       onBulkDelete={onBulkDelete}
                     />
-                  </Col>
-                </Row>
+                </div>
               )}
             </Spin>
           </Layout.Content>
