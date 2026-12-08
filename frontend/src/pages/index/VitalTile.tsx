@@ -38,6 +38,11 @@ export default function VitalTile({
     [data, meanColor],
   );
 
+  const usage = available && Number.isFinite(percent) ? Math.min(100, Math.max(0, percent)) : 0;
+  const detailParts = detail.includes(' · ') ? detail.split(' · ') : detail.split(' / ');
+  const primaryDetail = detailParts[0];
+  const secondaryDetail = detailParts.slice(1).join(' / ');
+
   return (
     <Card hoverable className="ov-tile" styles={{ body: { padding: 0 } }}>
       <div className="ov-tile-head">
@@ -45,12 +50,26 @@ export default function VitalTile({
         <span className="ov-kicker">{label}</span>
       </div>
 
-      <div className="ov-tile-value">
-        <span className="ov-tile-number">{available ? percent.toFixed(1) : '—'}</span>
-        {available && <span className="ov-tile-unit">%</span>}
+      <div className="ov-vital-body">
+        <div className="ov-vital-ring">
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <circle className="ov-ring-track" cx="50" cy="50" r="43" strokeWidth="6" />
+            {usage > 0 && (
+              <circle cx="50" cy="50" r="43" pathLength="100" fill="none"
+                stroke={statusColor} strokeWidth="6" strokeLinecap="round"
+                strokeDasharray={usage + ' 100'} transform="rotate(-90 50 50)" />
+            )}
+          </svg>
+          <div className="ov-ring-value">
+            <span>{available && Number.isFinite(percent) ? percent.toFixed(1) : '—'}</span>
+            {available && Number.isFinite(percent) && <span className="ov-ring-percent">%</span>}
+          </div>
+        </div>
+        <div className="ov-vital-detail">
+          <div className="ov-vital-detail-primary">{available ? primaryDetail : '—'}</div>
+          {available && secondaryDetail && <div className="ov-vital-detail-secondary">{secondaryDetail}</div>}
+        </div>
       </div>
-
-      <div className="ov-tile-detail">{available ? detail : '—'}</div>
 
       <div className="ov-tile-foot">
         <span>{available ? footLeft : '—'}</span>
@@ -60,7 +79,7 @@ export default function VitalTile({
       <div className="ov-tile-chart">
         <Sparkline
           data={data}
-          height={isMobile ? 48 : 62}
+          height={isMobile ? 28 : 32}
           strokeWidth={1.5}
           fillOpacity={0.3}
           showGrid={false}
