@@ -11,7 +11,8 @@ import {
   EyeInvisibleOutlined,
   EyeOutlined,
   PlusOutlined,
-  RightOutlined,
+  PlusCircleOutlined,
+  MinusCircleOutlined,
   SafetyCertificateOutlined,
   ThunderboltOutlined,
   TeamOutlined,
@@ -20,6 +21,7 @@ import {
 import NodeHistoryPanel from './NodeHistoryPanel';
 import type { NodeRecord } from '@/api/queries/useNodesQuery';
 import './NodeList.css';
+import '@/styles/wpo-lists.css';
 
 interface NodeListProps {
   nodes: NodeRecord[];
@@ -276,7 +278,7 @@ export default function NodeList({
         <div className="node-scroll">
         <div className="node-cards">
           <div className="node-column-header" aria-hidden="true">
-            {['actions', 'enable', 'name', 'address', 'status', 'cpu', 'mem', 'xrayVersion', 'panelVersion', 'uptime', 'latency'].map((key) => (
+            {['actions', 'enable', 'name', 'address', 'status', 'cpu', 'mem', 'xrayVersion', 'uptime', 'latency'].map((key) => (
               <span key={key}>{t(`pages.nodes.${key}`)}</span>
             ))}
             <span>{t('clients')}</span>
@@ -294,7 +296,6 @@ export default function NodeList({
               { key: 'cpu', value: formatPct(record.cpuPct, !unavailable('cpu')) },
               { key: 'mem', value: formatPct(record.memPct, !unavailable('mem')) },
               { key: 'xrayVersion', value: record.xrayVersion || '-' },
-              { key: 'panelVersion', value: record.panelVersion || '-' },
               { key: 'uptime', value: formatUptime(record.uptimeSecs, !unavailable('uptime')) },
               { key: 'latency', value: record.latencyMs && record.latencyMs > 0 ? `${record.latencyMs} ms` : '-' },
             ];
@@ -308,10 +309,10 @@ export default function NodeList({
             return (
               <article key={record.key} data-row-key={record.key} className={`node-card${record.transitive ? ' node-sub-card' : ''}`}>
                 <div className="node-row">
-                  <div className="node-actions">
+                  <div className="node-actions wpo-row-actions">
                     {canManage && (
                       <Button type="text" size="small" className={`node-expand${expanded ? ' is-expanded' : ''}`}
-                        icon={<RightOutlined aria-hidden />} aria-expanded={expanded}
+                        icon={expanded ? <MinusCircleOutlined aria-hidden /> : <PlusCircleOutlined aria-hidden />} aria-expanded={expanded}
                         aria-label={record.name || String(record.id)} onClick={() => toggleExpanded(record.id)} />
                     )}
                     {record.transitive ? (

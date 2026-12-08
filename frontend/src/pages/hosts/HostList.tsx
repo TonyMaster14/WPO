@@ -2,6 +2,8 @@ import { useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Checkbox, Popover, Spin, Switch, Tag, Tooltip } from 'antd';
 import {
+  ArrowUpOutlined,
+  ArrowDownOutlined,
   DeleteOutlined,
   EditOutlined,
   GlobalOutlined,
@@ -13,6 +15,7 @@ import type { HostRecord } from '@/api/queries/useHostsQuery';
 import type { InboundOption } from '@/schemas/client';
 import { usePointerRowReorder, type PointerRowDrop } from '@/hooks/usePointerRowReorder';
 import './HostList.css';
+import '@/styles/wpo-lists.css';
 
 interface HostListProps {
   hosts: HostRecord[];
@@ -148,17 +151,19 @@ export default function HostList(props: HostListProps) {
     <div className="hosts-card" ref={tableRef}>
       <div className="host-toolbar-row">
         {toolbar}
-        {keys.length > 1 && (
-          <Checkbox
-            aria-label={t('selectAll', { defaultValue: 'Select all' })}
-            checked={allSelected}
-            indeterminate={!allSelected && keys.some((key) => selected.has(key))}
-            onChange={(event) => onSelectionChange(event.target.checked ? keys : [])}
-          />
-        )}
       </div>
       <Spin spinning={!!loading}>
+        <div className="host-scroll">
         <div className="host-rows">
+          <div className="host-column-header">
+            <Checkbox aria-label={t('selectAll', { defaultValue: 'Select all' })}
+              checked={allSelected} indeterminate={!allSelected && keys.some((key) => selected.has(key))}
+              disabled={!keys.length} onChange={(event) => onSelectionChange(event.target.checked ? keys : [])} />
+            <span>{t('pages.hosts.fields.actions')}</span>
+            <span>{t('pages.nodes.enable')}</span>
+            <span>{t('pages.hosts.fields.displayName')}</span>
+            <span>{t('pages.inbounds.protocol')}</span>
+          </div>
           {sorted.map((h, idx) => {
             const ids = h.inboundIds || [];
             const name = h.remark || h.groupId;
@@ -172,32 +177,31 @@ export default function HostList(props: HostListProps) {
                   drag?.to === h.groupId ? (drag.after ? 'host-drop-after' : 'host-drop-before') : '',
                 ].join(' ')}
               >
-                <div className="host-row-start">
+                <Checkbox aria-label={name} checked={selected.has(h.groupId)}
+                  onChange={(event) => onSelectionChange(event.target.checked
+                    ? [...selectedGroupIds, h.groupId] : selectedGroupIds.filter((key) => key !== h.groupId))} />
+                <div className="host-row-actions wpo-row-actions">
                   <Tooltip title={t('pages.hosts.dragToReorder', { name }) + ' · ↑ / ↓'}>
-                    <Button
-                      size="small"
-                      type="text"
-                      className="host-drag-handle"
-                      icon={<HolderOutlined aria-hidden />}
-                      aria-label={t('pages.hosts.dragToReorder', { name })}
-                      disabled={reordering || loading}
-                      onPointerDown={(event) => onHandlePointerDown(h.groupId, event)}
+                    <Button size="small" type="text" className="host-drag-handle"
+                      icon={<HolderOutlined aria-hidden />} aria-label={t('pages.hosts.dragToReorder', { name })}
+                      disabled={reordering || loading} onPointerDown={(event) => onHandlePointerDown(h.groupId, event)}
                       onKeyDown={(event) => {
                         if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
                           event.preventDefault();
                           if (event.key === 'ArrowUp' && idx > 0) onMove(h, 'up');
                           if (event.key === 'ArrowDown' && idx < sorted.length - 1) onMove(h, 'down');
                         }
-                      }}
-                    />
+                      }} />
                   </Tooltip>
-                  <Checkbox
-                    aria-label={name}
-                    checked={selected.has(h.groupId)}
-                    onChange={(event) => onSelectionChange(event.target.checked
-                      ? [...selectedGroupIds, h.groupId]
-                      : selectedGroupIds.filter((key) => key !== h.groupId))}
-                  />
+                  <Tooltip title={t('pages.hosts.moveUp')}><Button size="small" type="text" icon={<ArrowUpOutlined aria-hidden />} aria-label={t('pages.hosts.moveUp')} disabled={reordering || loading || idx === 0} onClick={() => onMove(h, 'up')} /></Tooltip>
+                  <Tooltip title={t('pages.hosts.moveDown')}><Button size="small" type="text" icon={<ArrowDownOutlined aria-hidden />} aria-label={t('pages.hosts.moveDown')} disabled={reordering || loading || idx === sorted.length - 1} onClick={() => onMove(h, 'down')} /></Tooltip>
+                  <Tooltip title={t('edit')}><Button size="small" type="text" icon={<EditOutlined aria-hidden />} aria-label={t('edit')} onClick={() => onEdit(h)} /></Tooltip>
+                  <Tooltip title={t('delete')}><Button size="small" type="text" danger icon={<DeleteOutlined aria-hidden />} aria-label={t('delete')} onClick={() => onDelete(h)} /></Tooltip>
+                </div>
+                <div className="host-enable">
+                  <Tooltip title={t('pages.hosts.fields.enable')}>
+                    <Switch size="small" checked={!h.isDisabled} aria-label={t('pages.hosts.fields.enable')} onChange={(next) => onToggleEnable(h, next)} />
+                  </Tooltip>
                 </div>
                 <span className="host-remark" title={name}>{name}</span>
                 <div className="host-protocols">
@@ -208,21 +212,11 @@ export default function HostList(props: HostListProps) {
                     </Popover>
                   )}
                 </div>
-                <div className="host-row-actions">
-                  <Tooltip title={t('pages.hosts.fields.enable')}>
-                    <Switch size="small" checked={!h.isDisabled} aria-label={t('pages.hosts.fields.enable')} onChange={(next) => onToggleEnable(h, next)} />
-                  </Tooltip>
-                  <Tooltip title={t('edit')}>
-                    <Button size="small" type="text" icon={<EditOutlined aria-hidden />} aria-label={t('edit')} onClick={() => onEdit(h)} />
-                  </Tooltip>
-                  <Tooltip title={t('delete')}>
-                    <Button size="small" type="text" danger icon={<DeleteOutlined aria-hidden />} aria-label={t('delete')} onClick={() => onDelete(h)} />
-                  </Tooltip>
-                </div>
               </div>
             );
           })}
           {!sorted.length && <div className="host-empty"><GlobalOutlined aria-hidden /><span>{t('noData')}</span></div>}
+        </div>
         </div>
       </Spin>
     </div>

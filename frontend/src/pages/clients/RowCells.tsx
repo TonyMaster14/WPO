@@ -38,7 +38,7 @@ export const ClientRowActions = memo(function ClientRowActions({
 }: ClientRowActionsProps) {
   const { t } = useTranslation();
   return (
-    <Space size={4}>
+    <Space size={6} className="wpo-row-actions">
       <Tooltip title={t('pages.clients.qrCode')}>
         <Button
           size="small"

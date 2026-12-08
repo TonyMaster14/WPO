@@ -19,7 +19,6 @@ import {
   Row,
   Select,
   Spin,
-  Statistic,
   Switch,
   Table,
   Tag,
@@ -96,6 +95,7 @@ import { ClientInboundChips, ClientRowActions } from './RowCells';
 import { emptyFilters, activeFilterCount } from './filters';
 import type { ClientFilters } from './filters';
 import './ClientsPage.css';
+import '@/styles/wpo-lists.css';
 
 const FILTER_STATE_KEY = 'clientsFilterState';
 const DISABLED_PAGE_SIZE = 200;
@@ -159,22 +159,25 @@ interface SummaryStatProps {
   title: string;
   value: number;
   prefix: ReactNode;
+  tone?: string;
   emails?: string[];
   selected?: boolean;
   onSelect: () => void;
 }
 
-function SummaryStat({ title, value, prefix, emails, selected, onSelect }: SummaryStatProps) {
+function SummaryStat({ title, value, prefix, emails, selected, onSelect, tone = 'total' }: SummaryStatProps) {
   const stat = (
     <div
       role="button"
       tabIndex={0}
       aria-pressed={selected}
-      className={selected ? 'summary-stat selected' : 'summary-stat'}
+      className={`summary-stat wpo-summary-tile ${tone}${selected ? ' selected' : ''}`}
       onClick={onSelect}
       onKeyDown={activateOnKey(onSelect)}
     >
-      <Statistic title={title} value={String(value)} prefix={prefix} />
+      <span className="wpo-summary-icon">{prefix}</span>
+      <span className="wpo-summary-label">{title}</span>
+      <span className="wpo-summary-count">{String(value).padStart(2, '0')}</span>
     </div>
   );
   if (!emails) return stat;
@@ -1060,7 +1063,7 @@ export default function ClientsPage() {
       {
         title: t('pages.clients.actions'),
         key: 'actions',
-        width: 200,
+        width: 220,
         render: (_v, record) => (
           <ClientRowActions
             email={record.email}
@@ -1326,73 +1329,71 @@ export default function ClientsPage() {
               ) : (
                 <Row gutter={[isMobile ? 8 : 16, isMobile ? 8 : 12]}>
                   <Col span={24}>
-                    <Card size="small" hoverable className="summary-card">
-                      <Row gutter={[16, 12]}>
-                        <Col xs={12} sm={8} md={4}>
-                          <SummaryStat
+                    <div className="wpo-summary-grid clients-summary-grid">
+                        <SummaryStat
                             title={t('clients')}
                             value={summary.total}
                             prefix={<TeamOutlined aria-hidden />}
                             onSelect={() => selectBucket(null)}
                           />
-                        </Col>
-                        <Col xs={12} sm={8} md={4}>
-                          <SummaryStat
+                        
+                        <SummaryStat
                             title={t('online')}
                             value={summary.onlineCount}
+                            tone="online"
                             emails={summary.online}
-                            prefix={<span className="dot dot-blue" />}
+                            prefix={<CheckCircleOutlined aria-hidden />}
                             selected={isOnlyBucket('online')}
                             onSelect={() => selectBucket('online')}
                           />
-                        </Col>
-                        <Col xs={12} sm={8} md={4}>
-                          <SummaryStat
+                        
+                        <SummaryStat
                             title={t('depleted')}
                             value={summary.depletedCount}
+                            tone="disabled"
                             emails={summary.depleted}
-                            prefix={<span className="dot dot-red" />}
+                            prefix={<StopOutlined aria-hidden />}
                             selected={isOnlyBucket('depleted')}
                             onSelect={() => selectBucket('depleted')}
                           />
-                        </Col>
-                        <Col xs={12} sm={8} md={4}>
-                          <SummaryStat
+                        
+                        <SummaryStat
                             title={t('depletingSoon')}
                             value={summary.expiringCount}
+                            tone="latency"
                             emails={summary.expiring}
-                            prefix={<span className="dot dot-orange" />}
+                            prefix={<ClockCircleOutlined aria-hidden />}
                             selected={isOnlyBucket('expiring')}
                             onSelect={() => selectBucket('expiring')}
                           />
-                        </Col>
-                        <Col xs={12} sm={8} md={4}>
-                          <SummaryStat
+                        
+                        <SummaryStat
                             title={t('disabled')}
                             value={summary.deactiveCount}
+                            tone="muted"
                             emails={summary.deactive}
-                            prefix={<span className="dot dot-gray" />}
+                            prefix={<DisconnectOutlined aria-hidden />}
                             selected={isOnlyBucket('deactive')}
                             onSelect={() => selectBucket('deactive')}
                           />
-                        </Col>
-                        <Col xs={12} sm={8} md={4}>
-                          <SummaryStat
+                        
+                        <SummaryStat
                             title={t('subscription.active')}
                             value={summary.active}
-                            prefix={<span className="dot dot-green" />}
+                            tone="enabled"
+                            prefix={<CheckCircleOutlined aria-hidden />}
                             selected={isOnlyBucket('active')}
                             onSelect={() => selectBucket('active')}
                           />
-                        </Col>
-                      </Row>
-                    </Card>
+                        
+                      
+                    </div>
                   </Col>
 
                   <Col span={24}>
                     <Card
+                      className="wpo-list-shell"
                       size="small"
-                      hoverable
                       title={
                         <div className="card-toolbar">
                           <Link to="/groups"><Button>{t('menu.groups')}</Button></Link>
@@ -1703,6 +1704,7 @@ export default function ClientsPage() {
 
                       {!isMobile ? (
                         <Table<ClientRecord>
+                          className="wpo-separated-table"
                           columns={columns}
                           dataSource={sortedClients}
                           loading={transitioning}

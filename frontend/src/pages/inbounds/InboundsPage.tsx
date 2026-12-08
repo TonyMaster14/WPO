@@ -2,7 +2,6 @@ import { lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Button,
-  Card,
   Col,
   ConfigProvider,
   Layout,
@@ -10,14 +9,12 @@ import {
   Result,
   Row,
   Spin,
-  Statistic,
   message,
 } from 'antd';
 
 import { setMessageInstance } from '@/utils/messageBus';
 import {
   ArrowUpOutlined,
-  ArrowDownOutlined,
   PieChartOutlined,
   BarsOutlined,
 } from '@ant-design/icons';
@@ -47,6 +44,7 @@ const PromptModal = lazy(() => import('@/components/feedback/PromptModal'));
 
 import { useInbounds } from './useInbounds';
 import { InboundList } from './list';
+import '@/styles/wpo-lists.css';
 import { LazyMount } from '@/components/utility';
 const InboundFormModal = lazy(() => import('./form/InboundFormModal'));
 const CloneInboundModal = lazy(() => import('./CloneInboundModal'));
@@ -746,39 +744,23 @@ export default function InboundsPage() {
               ) : (
                 <Row gutter={[isMobile ? 8 : 16, 12]}>
                   <Col span={24}>
-                    <Card size="small" hoverable className="summary-card">
-                      <Row gutter={[16, 12]}>
-                        <Col xs={12} sm={12} md={8}>
-                          <Statistic
-                            title={t('pages.inbounds.totalDownUp')}
-                            value={0}
-                            formatter={() => (
-                              <span>
-                                <ArrowUpOutlined aria-hidden />{' '}
-                                {SizeFormatter.sizeFormat(totals.up)}
-                                {' / '}
-                                <ArrowDownOutlined aria-hidden />{' '}
-                                {SizeFormatter.sizeFormat(totals.down)}
-                              </span>
-                            )}
-                          />
-                        </Col>
-                        <Col xs={12} sm={12} md={8}>
-                          <Statistic
-                            title={t('pages.inbounds.totalUsage')}
-                            value={SizeFormatter.sizeFormat(totals.up + totals.down)}
-                            prefix={<PieChartOutlined aria-hidden />}
-                          />
-                        </Col>
-                        <Col xs={24} sm={24} md={8}>
-                          <Statistic
-                            title={t('pages.inbounds.inboundCount')}
-                            value={String(dbInbounds.length)}
-                            prefix={<BarsOutlined aria-hidden />}
-                          />
-                        </Col>
-                      </Row>
-                    </Card>
+                    <div className="wpo-summary-grid inbounds-summary-grid">
+                      <div className="wpo-summary-tile total">
+                        <span className="wpo-summary-icon"><ArrowUpOutlined aria-hidden /></span>
+                        <span className="wpo-summary-label">{t('pages.inbounds.totalDownUp')}</span>
+                        <span className="wpo-summary-count wpo-summary-traffic"><span>↑ {SizeFormatter.sizeFormat(totals.up)}</span><span>↓ {SizeFormatter.sizeFormat(totals.down)}</span></span>
+                      </div>
+                      <div className="wpo-summary-tile enabled">
+                        <span className="wpo-summary-icon"><PieChartOutlined aria-hidden /></span>
+                        <span className="wpo-summary-label">{t('pages.inbounds.totalUsage')}</span>
+                        <span className="wpo-summary-count wpo-summary-traffic">{SizeFormatter.sizeFormat(totals.up + totals.down)}</span>
+                      </div>
+                      <div className="wpo-summary-tile total">
+                        <span className="wpo-summary-icon"><BarsOutlined aria-hidden /></span>
+                        <span className="wpo-summary-label">{t('pages.inbounds.inboundCount')}</span>
+                        <span className="wpo-summary-count">{String(dbInbounds.length).padStart(2, '0')}</span>
+                      </div>
+                    </div>
                   </Col>
 
                   <Col span={24}>

@@ -9,7 +9,7 @@ import {
   Spin,
   message,
 } from 'antd';
-import { DatabaseOutlined, PoweroffOutlined, StopOutlined } from '@ant-design/icons';
+import { HddOutlined, PoweroffOutlined, StopOutlined } from '@ant-design/icons';
 
 import { useTheme } from '@/hooks/useTheme';
 import { useHostsQuery, type HostRecord } from '@/api/queries/useHostsQuery';
@@ -192,14 +192,14 @@ export default function HostsPage() {
                 <div className="hosts-workspace">
                   <div className="host-summary">
                     {[
-                      { key: 'total', icon: DatabaseOutlined, count: summary.total },
+                      { key: 'total', icon: HddOutlined, count: summary.total },
                       { key: 'enabled', icon: PoweroffOutlined, count: summary.enabled },
                       { key: 'disabled', icon: StopOutlined, count: summary.disabled },
                     ].map(({ key, icon: Icon, count }) => (
-                      <div key={key} className={`host-summary-tile ${key}`}>
-                        <Icon className="host-summary-icon" aria-hidden />
-                        <span className="host-summary-label">{t(`pages.hosts.summary.${key}`)}</span>
-                        <span className="host-summary-count">{String(count).padStart(2, '0')}</span>
+                      <div key={key} className={`host-summary-tile wpo-summary-tile ${key}`}>
+                        <Icon className="host-summary-icon wpo-summary-icon" aria-hidden />
+                        <span className="host-summary-label wpo-summary-label">{t(`pages.hosts.summary.${key}`)}</span>
+                        <span className="host-summary-count wpo-summary-count">{String(count).padStart(2, '0')}</span>
                       </div>
                     ))}
                   </div>
