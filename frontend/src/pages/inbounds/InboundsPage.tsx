@@ -748,7 +748,7 @@ export default function InboundsPage() {
                       <div className="wpo-summary-tile total">
                         <span className="wpo-summary-icon"><ArrowUpOutlined aria-hidden /></span>
                         <span className="wpo-summary-label">{t('pages.inbounds.totalDownUp')}</span>
-                        <span className="wpo-summary-count wpo-summary-traffic"><span>↑ {SizeFormatter.sizeFormat(totals.up)}</span><span>↓ {SizeFormatter.sizeFormat(totals.down)}</span></span>
+                        <span className="wpo-summary-count wpo-summary-traffic"><span>↑&nbsp;{SizeFormatter.sizeFormat(totals.up).replace(/\s+/g, "\u00a0")}</span><span>↓&nbsp;{SizeFormatter.sizeFormat(totals.down).replace(/\s+/g, "\u00a0")}</span></span>
                       </div>
                       <div className="wpo-summary-tile enabled">
                         <span className="wpo-summary-icon"><PieChartOutlined aria-hidden /></span>

@@ -377,7 +377,7 @@ export default function NodeList({
                         </div>}
                       >
                         <button type="button" className="node-client-trigger" aria-label={`${t('clients')}: ${record.clientCount || 0}`}>
-                          <TeamOutlined aria-hidden /> <span>{record.clientCount || 0}</span>
+                          <TeamOutlined aria-hidden /><span>{record.clientCount || 0}</span>
                         </button>
                       </Popover>
                     )}
