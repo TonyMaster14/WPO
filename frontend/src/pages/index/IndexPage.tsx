@@ -53,7 +53,6 @@ export default function IndexPage() {
 
   const basePath = window.X_UI_BASE_PATH || '';
 
-  const [showIp, setShowIp] = useState(false);
   const [logsOpen, setLogsOpen] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
   const [sysHistoryOpen, setSysHistoryOpen] = useState(false);
@@ -267,11 +266,7 @@ export default function IndexPage() {
                     />
                   </div>
 
-                  <SystemStrip
-                    status={status}
-                    showIp={showIp}
-                    onToggleIp={() => setShowIp((v) => !v)}
-                  />
+                  <SystemStrip status={status} />
                 </div>
               )}
             </Spin>

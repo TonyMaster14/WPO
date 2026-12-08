@@ -117,13 +117,14 @@
   }
 }
 
-/* WPO: subtle lift for interactive buttons, without shifting layout. */
+/* WPO: subtle lift for interactive buttons, cards and navigation. */
+:root { --wpo-lift-y: -2px; --wpo-lift-transition: 160ms ease; }
 :where(button, .ant-btn, .ant-float-btn, [role="button"]):not(:disabled):not([disabled]):not([aria-disabled="true"]):not(.ant-btn-disabled) {
-  transition: translate 160ms ease, box-shadow 160ms ease, background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+  transition: translate var(--wpo-lift-transition), box-shadow 160ms ease, background-color 160ms ease, border-color 160ms ease, color 160ms ease;
 }
 @media (hover: hover) and (pointer: fine) {
   :where(button, .ant-btn, .ant-float-btn, [role="button"]):not(:disabled):not([disabled]):not([aria-disabled="true"]):not(.ant-btn-disabled):hover {
-    translate: 0 -2px;
+    translate: 0 var(--wpo-lift-y);
   }
 }
 :where(button, .ant-btn, .ant-float-btn, [role="button"]):not(:disabled):not([disabled]):not([aria-disabled="true"]):not(.ant-btn-disabled):active {
