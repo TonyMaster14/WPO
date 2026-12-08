@@ -81,3 +81,67 @@ class RemoteTemplateTests(unittest.TestCase):
             self.assertEqual((dest/"one.example.com/style.css").read_text(),"css")
             self.assertEqual(len(urls),3)
             self.assertFalse(any("large/" in url for url in urls))
+
+class LocalizedTemplateTests(unittest.TestCase):
+    def archive(self, root):
+        archive = root/"local.zip"
+        with zipfile.ZipFile(archive,"w") as z:
+            z.writestr("repo/russian/index.html", '<html lang="en"><title>Русский сайт</title><h1>Добро пожаловать</h1></html>')
+            z.writestr("repo/english/index.html", '<html lang="en"><title>English site</title><h1>Welcome</h1></html>')
+        return archive
+
+    def test_select_collection_and_keep_site_on_update(self):
+        import json
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            archive=self.archive(root)
+            output=root/"www"
+            for language in ("ru","en"):
+                domain=language+".example.com"
+                sites.ensure_node_site(domain,output,archive,language)
+                target=output/domain
+                marker=json.loads((target/".wpo-template.json").read_text())
+                self.assertEqual(marker["source"],"collection")
+                self.assertEqual(marker["language"],language)
+                expected="russian" if language=="ru" else "english"
+                self.assertEqual(marker["template"],"repo/"+expected)
+                before=(target/"index.html").read_bytes()
+                sites.ensure_node_site(domain,output,root/"missing.zip",language)
+                self.assertEqual((target/"index.html").read_bytes(),before)
+
+    def test_failed_switch_preserves_original(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            archive=self.archive(root)
+            output=root/"www"
+            sites.ensure_node_site("node.example.com",output,archive,"ru")
+            index=output/"node.example.com/index.html"
+            before=index.read_bytes()
+            with self.assertRaises(OSError):
+                sites.ensure_node_site("node.example.com",output,root/"missing.zip","en",replace=True)
+            self.assertEqual(index.read_bytes(),before)
+
+    def test_remote_localized_groups_never_cross_languages(self):
+        import io, json
+        from unittest.mock import patch
+        catalog=json.loads(sites.CATALOG.read_text())
+        collection=next(c for c in catalog["collections"] if c.get("languages"))
+        self.assertIn("games-site",collection["languages"]["ru"])
+        self.assertIn("converter",collection["languages"]["en"])
+        html={"games-site/index.html":b"<h1>RU</h1>", "converter/index.html":b"<h1>EN</h1>",
+              "unreviewed/index.html":b"<h1>unknown</h1>"}
+        tree={"tree":[{"path":p,"type":"blob","mode":"100644","size":len(data)} for p,data in html.items()]}
+        urls=[]
+        def fetch(request,timeout):
+            url=request.full_url if hasattr(request,"full_url") else request
+            urls.append(url)
+            if "api.github.com" in url:
+                return io.BytesIO(json.dumps(tree).encode())
+            return io.BytesIO(next(data for p,data in html.items() if url.endswith("/"+p)))
+        with tempfile.TemporaryDirectory() as d, patch.object(sites.urllib.request,"urlopen",side_effect=fetch):
+            root=Path(d)
+            sites.ensure_node_site("ru.example.com",root,language="ru")
+            sites.ensure_node_site("en.example.com",root,language="en")
+            self.assertEqual((root/"ru.example.com/index.html").read_bytes(),html["games-site/index.html"])
+            self.assertEqual((root/"en.example.com/index.html").read_bytes(),html["converter/index.html"])
+            self.assertFalse(any("unreviewed/" in url for url in urls))

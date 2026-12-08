@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "source": "https://github.com/eGamesAPI/remnawave-reverse-proxy/blob/main/src/modules/selfsteal_templates.sh",
   "collections": [
     {
@@ -12,7 +12,20 @@
       "name": "SNI",
       "repository": "https://github.com/distillium/sni-templates",
       "revision": "99fafe48b41060f1225592b472994af6c21b057d",
-      "license_status": "unverified; review individual template and assets before use"
+      "license_status": "unverified; review individual template and assets before use",
+      "languages": {
+        "ru": [
+          "games-site",
+          "modmanager",
+          "YouTube",
+          "speedtest"
+        ],
+        "en": [
+          "10gag",
+          "converter",
+          "filecloud"
+        ]
+      }
     },
     {
       "name": "Nothing",
