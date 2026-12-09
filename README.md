@@ -25,6 +25,14 @@ sudo bash -c 'curl -fsSL https://raw.githubusercontent.com/TonyMaster14/WPO/main
 
 Готовое приложение загружается из [релизов](https://github.com/TonyMaster14/WPO/releases), сборка на VPS не требуется. После установки проверь статус ноды и подключения.
 
+## Структура проекта
+
+- [`deploy/wpo`](deploy/wpo/) — установщик, шаблоны, тесты.
+- [`deploy/docker`](deploy/docker/) — вспомогательные скрипты образа.
+- [`deploy/legacy`](deploy/legacy/) — исходные скрипты 3x-ui, не используйте для установки WPO.
+- [`frontend`](frontend/) и [`internal`](internal/) — приложение.
+- [`docs`](docs/) — документация, переводы и архив.
+
 ## Проект
 
 [Сборки](https://github.com/TonyMaster14/WPO/actions) · [Лицензия GPL-3.0](LICENSE)
