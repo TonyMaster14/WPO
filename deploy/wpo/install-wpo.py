@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """WPO installer for Ubuntu 24.04 LTS."""
 import argparse
+import fcntl
+import signal
 import base64
 import gzip
 import hashlib
@@ -477,6 +479,13 @@ def set_site_language(language, archive=None):
     print("Язык шаблона сайта: "+("Русский" if language=="ru" else "Английский"),flush=True)
 
 
+# Same base profile as internal/web/service/cascade_rufin.go.
+def initial_happ_settings():
+    profile = "{\"Name\":\"RU-FIN\",\"GlobalProxy\":\"true\",\"RouteOrder\":\"block-direct-proxy\",\"RemoteDNSType\":\"DoH\",\"RemoteDNSDomain\":\"https://cloudflare-dns.com/dns-query\",\"RemoteDNSIP\":\"1.1.1.1\",\"DomesticDNSType\":\"DoH\",\"DomesticDNSDomain\":\"https://common.dot.dns.yandex.net/dns-query\",\"DomesticDNSIP\":\"77.88.8.8\",\"DnsHosts\":{\"cloudflare-dns.com\":\"1.1.1.1\",\"common.dot.dns.yandex.net\":\"77.88.8.8\"},\"DirectSites\":[\"domain:tdm.mos.ru\",\"domain:avito.ru\",\"domain:gosuslugi.ru\",\"domain:mos.ru\",\"domain:2ip.io\",\"domain:ru\",\"domain:su\",\"domain:xn--p1ai\",\"geosite:category-ru\",\"geosite:private\"],\"DirectIp\":[\"geoip:ru\",\"geoip:private\"],\"ProxySites\":[],\"ProxyIp\":[],\"BlockSites\":[],\"BlockIp\":[],\"DomainStrategy\":\"IPOnDemand\",\"FakeDNS\":\"false\"}"
+    link = "happ://routing/onadd/" + base64.b64encode(profile.encode()).decode()
+    return {"subHappAutoDetect": True, "subEnableRouting": True,
+            "subRoutingRules": link, "subJsonRoutingRules": link}
+
 def install_impl(args):
     panel,node,sub,domains=collect_domains(args)
     label=node_label(args.name or input("Название ноды ["+node+"]: ").strip() or node,
@@ -608,9 +617,13 @@ def install_impl(args):
         settings.update({"subEnable":True,"subDomain":sub,"subTitle":"WPO VPN","remarkTemplate":"{{HOST}}","subInfoNodeEnable":False,"subHappNoLimit":False,"subPath":"/sub/","subJsonPath":"/json/","subClashPath":"/clash/",
                          "subURI":"https://"+sub+"/sub/","subJsonURI":"https://"+sub+"/json/",
                          "subClashURI":"https://"+sub+"/clash/"})
+        settings.update(initial_happ_settings())
         api(remote,remote_token,"setting/update",settings)
         compose("restart","panel")
         wait_api(remote,remote_token)
+        actual=api(remote,remote_token,"setting/all",{})
+        for key,value in initial_happ_settings().items():
+            if actual.get(key)!=value: raise RuntimeError("Не подтверждена настройка Happ: "+key)
     stage("Регистрация и проверка ноды")
     report_node_installation(args,"registering")
     # Rotate the bootstrap admin token into least-privilege node-sync.
@@ -657,18 +670,55 @@ def install_impl(args):
         report_node_installation(args,"complete")
         print("Нода установлена и зарегистрирована")
 
+@contextmanager
+def maintenance_lock():
+    fd=os.open("/run/lock/wpo-maintenance.lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+    try:
+        try: fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError: raise RuntimeError("Уже выполняется операция WPO")
+        yield
+    finally:
+        os.close(fd)
+
+def backup_filter(config):
+    # Keep every binary referenced by the saved configuration, not obsolete builds.
+    active=set()
+    for service in config["services"].values():
+        for volume in service.get("volumes",[]):
+            if isinstance(volume,str) and ":/app/x-ui" in volume:
+                active.add(Path(volume.split(":",1)[0]).name)
+    def accept(info):
+        parts=Path(info.name).parts
+        if len(parts)>2 and parts[:2]==("wpo","runtime") and parts[2] not in active:
+            return None
+        return info
+    return accept
+
 def backup():
     if not (ROOT/"state.json").is_file(): raise RuntimeError("WPO не установлена")
+    config=json.loads((ROOT/"compose.json").read_text())
     dest=Path("/var/backups/wpo")
     dest.mkdir(parents=True,exist_ok=True,mode=0o700)
     path=dest/("wpo-"+time.strftime("%Y%m%d-%H%M%S")+".tar.gz")
-    compose("stop")
-    try:
+    # Snapshot consistent files while stopped, then compress with services running.
+    print("Резервное копирование: подготовка снимка данных...",flush=True)
+    with tempfile.TemporaryDirectory(prefix=".snapshot-",dir=dest) as tmp:
+        snapshot=Path(tmp)/"snapshot.tar"
+        try:
+            compose("stop")
+            with tarfile.open(snapshot,"w") as archive:
+                archive.add(ROOT,arcname="wpo",recursive=True,filter=backup_filter(config))
+        finally:
+            compose("up","-d","--pull","never")
+        print("Службы запущены. Сжатие резервной копии...",flush=True)
         fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
-        with os.fdopen(fd,"wb") as f, tarfile.open(fileobj=f,mode="w:gz") as t:
-            t.add(ROOT,arcname="wpo",recursive=True)
-    finally: compose("up","-d","--pull","never")
-    print("Резервная копия данных:",path)
+        try:
+            with os.fdopen(fd,"wb") as out, gzip.GzipFile(fileobj=out,mode="wb",compresslevel=1) as zipped, snapshot.open("rb") as src:
+                shutil.copyfileobj(src,zipped,1024*1024)
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
+    print("Резервная копия данных:",path,flush=True)
 
 def download_app():
     tag_hint = os.environ.get("WPO_RELEASE_TAG")
@@ -883,6 +933,7 @@ def repair_installation():
 
 def update():
     if not (ROOT/"state.json").is_file(): raise RuntimeError("WPO не установлена")
+    compose("up","-d","--pull","never")
     repair_installation()
     print("Конфигурация проверена. Проверка опубликованной сборки приложения...",flush=True)
     update_app()
@@ -946,7 +997,7 @@ def update_app():
         compose("exec","-T","nginx","nginx","-t")
         compose("exec","-T","nginx","nginx","-s","reload")
         verify_versions()
-    except Exception:
+    except (Exception, KeyboardInterrupt):
         write(ROOT/"compose.json",current)
         compose("up","-d","--pull","never","--no-deps","--force-recreate",*names)
         compose("exec","-T","nginx","nginx","-s","reload")
@@ -1047,10 +1098,10 @@ def main():
         set_site_language(a.set_site_language, a.archive)
         return
     if a.update_app:
-        with install_logging(): update_app()
+        with maintenance_lock(), install_logging(): update_app()
         return
     if a.update:
-        with install_logging(): update()
+        with maintenance_lock(), install_logging(): update()
         return
     if a.preflight or a.plan:
         if not a.mode: p.error("--preflight/--plan requires --mode")
@@ -1082,15 +1133,28 @@ def main():
             run("certbot","certificates")
             if input("Проверить продление сейчас? [y/N]: ").lower()=="y": run("certbot","renew")
             return
-        if choice=="5": update(); return
-        if choice=="6": backup(); return
-        if choice=="7": restore(); return
+        if choice=="5":
+            with maintenance_lock(), install_logging(): update()
+            return
+        if choice=="6":
+            with maintenance_lock(): backup()
+            return
+        if choice=="7":
+            with maintenance_lock(): restore()
+            return
         if choice=="8": compose("config","--quiet"); compose("exec","-T","nginx","nginx","-t"); compose("ps"); return
         if choice not in ("1","2"): raise RuntimeError("Неверный пункт")
         a.mode="panel" if choice=="1" else "node"
-    install(a)
+    with maintenance_lock(): install(a)
 
 if __name__=="__main__":
+    # The update must survive a disconnected SSH terminal. SIGINT/SIGTERM
+    # still unwind Python cleanup and rollback handlers.
+    if "--update" in sys.argv or "--update-app" in sys.argv:
+        signal.signal(signal.SIGHUP,signal.SIG_IGN)
+    def interrupted(signum,frame):
+        raise KeyboardInterrupt("Операция прервана")
+    signal.signal(signal.SIGTERM,interrupted)
     try: main()
     except (Exception,KeyboardInterrupt) as e:
         print("Установка не завершена:",e,file=sys.stderr)
