@@ -406,7 +406,7 @@ class ReleasePreparationTests(unittest.TestCase):
         self.assertIs(settings["subHappAutoDetect"],True)
         self.assertIs(settings["subEnableRouting"],True)
         self.assertEqual(settings["subRoutingRules"],settings["subJsonRoutingRules"])
-        profile=json.loads(base64.b64decode(settings["subRoutingRules"].split("/")[-1]))
+        profile=json.loads(base64.b64decode(settings["subRoutingRules"].removeprefix("happ://routing/onadd/")))
         go=(m.SOURCE/"internal/web/service/cascade_rufin.go").read_text()
         self.assertEqual(profile,json.loads(re.search(r'const cascadeRUFINBase = `([^`]+)`',go).group(1)))
     def test_backup_keeps_active_binary_and_data(self):
