@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
+import { forwardRef, useMemo, useRef, useState } from 'react';
+import type { ComponentPropsWithoutRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Alert,
@@ -13,7 +14,7 @@ import {
   Switch,
   message,
 } from 'antd';
-import { InfoCircleOutlined, EyeOutlined, EyeInvisibleOutlined, CheckOutlined } from '@ant-design/icons';
+import { InfoCircleOutlined, EyeOutlined, EyeInvisibleOutlined, CheckOutlined, CopyOutlined, KeyOutlined } from '@ant-design/icons';
 import { FormProvider, useForm, useWatch } from 'react-hook-form';
 import type { NodeRecord } from '@/api/queries/useNodesQuery';
 import type { RemoteInboundOption } from '@/api/queries/useNodeMutations';
@@ -36,6 +37,47 @@ interface NodeFormModalProps {
   save: (payload: Partial<NodeRecord>) => Promise<Msg<unknown>>;
   onOpenChange: (open: boolean) => void;
 }
+
+// A token is not a website password. Use a textarea and a visual mask rather
+// than a password input or -webkit-text-security (WebKit may classify either
+// of those as a saved-password field). The actual value stays in React state.
+const NodeAccessToken = forwardRef<HTMLTextAreaElement, ComponentPropsWithoutRef<'textarea'>>(
+  function NodeAccessToken({ value, placeholder, onChange, ...props }, ref) {
+    const [visible, setVisible] = useState(false);
+    const secret = typeof value === 'string' ? value : '';
+    return (
+      <div className="wpo-node-access">
+        <div className="wpo-node-access-editor">
+          <textarea
+            {...props}
+            ref={ref}
+            rows={1}
+            value={secret}
+            onChange={onChange}
+            placeholder={placeholder}
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            data-1p-ignore="true"
+            data-lpignore="true"
+            data-bwignore="true"
+            className={!visible && secret ? 'wpo-node-access-masked' : undefined}
+          />
+          {!visible && secret && (
+            <span className="wpo-node-access-mask" aria-hidden="true">
+              {'•'.repeat(Math.min(secret.length, 48))}
+            </span>
+          )}
+        </div>
+        <Button type="text" size="small"
+          aria-label={visible ? 'Скрыть токен' : 'Показать токен'}
+          icon={visible ? <EyeOutlined /> : <EyeInvisibleOutlined />}
+          onClick={() => setVisible(v => !v)} />
+      </div>
+    );
+  },
+);
 
 function defaultValues(): NodeFormValues {
   return {
@@ -76,7 +118,7 @@ export default function NodeFormModal({
   const [enrollmentCopied, setEnrollmentCopied] = useState(false);
   const [enrollmentExpires, setEnrollmentExpires] = useState(0);
   const [generating, setGenerating] = useState(false);
-  const [tokenVisible, setTokenVisible] = useState(false);
+  const [enrollmentCopyFailed, setEnrollmentCopyFailed] = useState(false);
   const enrollmentBusy = useRef(false);
   const enrollmentSession = useRef(0);
 
@@ -84,6 +126,7 @@ export default function NodeFormModal({
     if (enrollmentBusy.current) return;
     enrollmentBusy.current = true;
     setGenerating(true);
+    setEnrollmentCopyFailed(false);
     const session = enrollmentSession.current;
     try {
       let token = enrollmentToken;
@@ -106,11 +149,12 @@ export default function NodeFormModal({
       const copied = await ClipboardManager.copyText(token);
       if (session !== enrollmentSession.current) return;
       setEnrollmentCopied(copied);
-      if (!copied) messageApi.error('Не удалось скопировать ключ. Нажмите ещё раз.');
+      setEnrollmentCopyFailed(!copied);
     } catch {
       if (session === enrollmentSession.current) {
         setEnrollmentCopied(false);
-        messageApi.error('Не удалось получить или скопировать ключ');
+        if (enrollmentToken) setEnrollmentCopyFailed(true);
+        else messageApi.error('Не удалось получить ключ');
       }
     } finally {
       enrollmentBusy.current = false;
@@ -158,7 +202,7 @@ export default function NodeFormModal({
       setEnrollmentToken('');
       setEnrollmentCopied(false);
       setEnrollmentExpires(0);
-      setTokenVisible(false);
+      setEnrollmentCopyFailed(false);
     }
   } else if (!synced || synced.mode !== mode || synced.node !== (node ?? null)) {
     setSynced({ mode, node: node ?? null });
@@ -310,29 +354,38 @@ export default function NodeFormModal({
         onCancel={close}
       >
         {mode === 'add' && (
-          <section className="wpo-node-enrollment" aria-label="Установка ноды">
+          <section className={enrollmentToken ? 'wpo-node-enrollment has-key' : 'wpo-node-enrollment'} aria-label="Установка ноды">
             <div className="wpo-node-enrollment-title">
               <InfoCircleOutlined aria-hidden />
-              <span>Установка ноды</span>
+              <span>{enrollmentToken ? 'Ключ установки ноды' : 'Установка ноды'}</span>
             </div>
-            <Button
-              type="primary"
-              className={enrollmentCopied ? 'wpo-node-key is-copied' : 'wpo-node-key'}
-              aria-label={enrollmentCopied ? 'Ключ скопирован' : enrollmentToken ? 'Копировать ключ' : 'Получить ключ'}
-              icon={enrollmentCopied ? <CheckOutlined aria-hidden /> : undefined}
-              loading={generating}
-              onClick={generateEnrollment}
-              title="Временный ключ администратора: действует 2 часа. Не передавайте его другим."
-            >
-              {enrollmentCopied ? 'Ключ скопирован' : enrollmentToken ? 'Копировать ключ' : 'Получить ключ'}
-            </Button>
-            <span className="wpo-node-key-status" role="status">
-              {enrollmentCopied ? 'Ключ скопирован в буфер обмена' : ''}
-            </span>
+            {enrollmentToken ? (
+              <>
+                <div className="wpo-node-key-field">
+                  <KeyOutlined aria-hidden />
+                  <code className="wpo-node-key-value" data-testid="node-enrollment-key" tabIndex={0}>{enrollmentToken}</code>
+                  <Button type="text" size="small"
+                    className={enrollmentCopied ? 'wpo-node-key-copy is-copied' : 'wpo-node-key-copy'}
+                    aria-label="Копировать ключ"
+                    title="Копировать ключ"
+                    icon={enrollmentCopied ? <CheckOutlined aria-hidden /> : <CopyOutlined aria-hidden />}
+                    disabled={generating}
+                    onClick={generateEnrollment} />
+                </div>
+                <span className={enrollmentCopied ? 'wpo-node-key-feedback is-copied' : 'wpo-node-key-feedback'} role="status">
+                  {enrollmentCopied ? 'Ключ скопирован' : enrollmentCopyFailed ? 'Не скопирован. Нажмите значок или выделите ключ.' : 'Действует 2 часа. Не передавайте ключ другим.'}
+                </span>
+              </>
+            ) : (
+              <Button type="primary" className="wpo-node-key"
+                loading={generating} onClick={generateEnrollment}>
+                Получить ключ
+              </Button>
+            )}
           </section>
         )}
         <FormProvider {...methods}>
-          <Form layout="vertical" autoComplete="off">
+          <Form layout="vertical" component={false}>
             <Row gutter={16}>
               <Col xs={24} md={12}>
                 <FormField
@@ -465,20 +518,9 @@ export default function NodeFormModal({
               tooltip={t('pages.nodes.apiTokenHint')}
               extra={editingWithToken ? t('pages.nodes.apiTokenKeepHint') : undefined}
             >
-              <Input
-                type={tokenVisible || (typeof CSS !== 'undefined' && CSS.supports('-webkit-text-security', 'disc')) ? 'text' : 'password'}
-                autoComplete="off"
-                name="wpo-node-access-credential"
-                spellCheck={false}
-                autoCapitalize="none"
-                data-1p-ignore
-                data-lpignore="true"
-                data-bwignore="true"
-                className={tokenVisible ? 'wpo-node-token' : 'wpo-node-token is-masked'}
-                suffix={<Button type="text" size="small"
-                  aria-label={tokenVisible ? 'Скрыть токен' : 'Показать токен'}
-                  icon={tokenVisible ? <EyeOutlined /> : <EyeInvisibleOutlined />}
-                  onClick={() => setTokenVisible(v => !v)} />}
+              <NodeAccessToken
+                key={open ? 'open' : 'closed'}
+                name="wpo-node-access-code"
                 placeholder={
                   editingWithToken
                     ? t('pages.nodes.apiTokenKeepHint')

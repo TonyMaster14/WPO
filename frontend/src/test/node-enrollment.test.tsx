@@ -26,14 +26,16 @@ describe('WPO compact node enrollment', () => {
     try {
       const view = renderWithProviders(<NodeFormModal {...props} />);
       fireEvent.click(view.getByRole('button', { name: 'Получить ключ' }));
-      await waitFor(() => expect(view.getByRole('button', { name: 'Ключ скопирован' })).toBeTruthy());
+      await waitFor(() => expect(view.getByRole('status').textContent).toBe('Ключ скопирован'));
       expect(copy).toHaveBeenCalledWith('test-enrollment');
-      await waitFor(() => expect(view.getByRole('button', { name: 'Ключ скопирован' }).classList.contains('ant-btn-loading')).toBe(false));
-      fireEvent.click(view.getByRole('button', { name: 'Ключ скопирован' }));
+      expect(view.getByTestId('node-enrollment-key').textContent).toBe('test-enrollment');
+      await waitFor(() => expect((view.getByRole('button', { name: 'Копировать ключ' }) as HTMLButtonElement).disabled).toBe(false));
+      fireEvent.click(view.getByRole('button', { name: 'Копировать ключ' }));
       await waitFor(() => expect(copy).toHaveBeenCalledTimes(2));
       expect(post).toHaveBeenCalledTimes(1);
       expect(view.getAllByRole('dialog')).toHaveLength(1);
-      expect(document.querySelector('input[name="wpo-node-access-credential"]')?.getAttribute('autocomplete')).toBe('off');
+      expect(document.querySelector('textarea[name="wpo-node-access-code"]')?.getAttribute('autocomplete')).toBe('off');
+      expect(view.getByRole('dialog').querySelector('input[type="password"], form')).toBeNull();
     } finally {
       post.mockRestore();
       copy.mockRestore();
@@ -45,10 +47,11 @@ describe('WPO compact node enrollment', () => {
     try {
       const view = renderWithProviders(<NodeFormModal {...props} />);
       fireEvent.click(view.getByRole('button', { name: 'Получить ключ' }));
-      await waitFor(() => expect(view.getByRole('button', { name: 'Копировать ключ' })).toBeTruthy());
-      await waitFor(() => expect(view.getByRole('button', { name: 'Копировать ключ' }).classList.contains('ant-btn-loading')).toBe(false));
+      await waitFor(() => expect(view.getByRole('status').textContent).toContain('Не скопирован'));
+      expect(view.getByTestId('node-enrollment-key').textContent).toBe('test-enrollment');
+      await waitFor(() => expect((view.getByRole('button', { name: 'Копировать ключ' }) as HTMLButtonElement).disabled).toBe(false));
       fireEvent.click(view.getByRole('button', { name: 'Копировать ключ' }));
-      await waitFor(() => expect(view.getByRole('button', { name: 'Ключ скопирован' })).toBeTruthy());
+      await waitFor(() => expect(view.getByRole('status').textContent).toBe('Ключ скопирован'));
       expect(post).toHaveBeenCalledTimes(1);
     } finally {
       post.mockRestore();
