@@ -33,7 +33,7 @@ revision = tag.removeprefix("wpo-app-")
 base = "https://raw.githubusercontent.com/TonyMaster14/WPO/" + revision + "/deploy/wpo/"
 with tempfile.TemporaryDirectory(prefix=".release-", dir=root) as work:
     stage = pathlib.Path(work)
-    names = ("install-wpo.py", "prepare-sites.py", "templates/catalog.json")
+    names = ("install-wpo.py", "prepare-sites.py", "templates/catalog.json", "full-backup.py")
     def download(name):
         with urllib.request.urlopen(urllib.request.Request(base + name, headers=headers), timeout=30) as response:
             data = response.read(2_000_001)

@@ -121,6 +121,8 @@ def proxy(port, path="/"):
     return f"""location {path} {{
  proxy_pass http://{port};
  proxy_http_version 1.1;
+ client_max_body_size 256m;
+ proxy_read_timeout 600s;
  proxy_set_header Host $host;
  proxy_set_header X-Forwarded-Proto https;
  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -197,6 +199,7 @@ def compose_config(panel, node, sub, tls=True):
         services["node"] = runtime("node", ["127.0.0.1:12053:2053","443:443/udp","999:999/tcp","9999:9999/tcp","9999:9999/udp"])
         if panel:
             services["panel"] = runtime("panel", ["127.0.0.1:12054:2053"])
+            services["panel"]["volumes"].append(str(ROOT/"backup-control")+":/run/wpo-backup:ro")
     return {"services":services}
 
 def api(base, token, endpoint, data=None):
@@ -593,6 +596,7 @@ def install_impl(args):
     # Fresh installations must use the same released application as updates.
     for name in (["node","panel"] if panel else ["node"]):
         config["services"][name]["volumes"].append(str(binary)+":/app/x-ui:ro")
+    if panel: (ROOT/"backup-control").mkdir(mode=0o700,exist_ok=True)
     write(ROOT/"compose.json",json.dumps(config,indent=2))
     compose("up","-d","--pull","never","node",*(["panel"] if panel else []))
     stage("Настройка учётных данных")
@@ -677,6 +681,7 @@ def install_impl(args):
     print("Автоматическое продление сертификатов включено.",flush=True)
     write(ROOT/"state.json",json.dumps({"panel":panel,"node":node,"sub":sub,"image":IMAGE,"site_language":language}),0o600)
     write(ROOT/"install-stage","complete\n",0o600)
+    if panel: setup_full_backup()
     if panel:
         write(ROOT/"credentials",f"https://{panel}\nadmin\n{password}\n",0o600)
         print(f"\nАдрес панели: https://{panel}\nЛогин: admin\nПароль: {password}")
@@ -966,12 +971,36 @@ def repair_installation():
         detail["remark"]=name
         api(base,token,"inbounds/update/"+str(row["id"]),detail)
 
+def setup_full_backup():
+    if not (ROOT/"panel").is_dir(): return
+    (ROOT/"backup-control").mkdir(mode=0o700,exist_ok=True)
+    # Copy the trusted release's host agent; never execute files from backups.
+    agent=HERE/"full-backup.py"
+    if not agent.is_file(): raise RuntimeError("Модуль полного резервного копирования отсутствует")
+    target=Path("/usr/local/lib/wpo-full-backup.py")
+    write(target,agent.read_text(),0o700)
+    write(Path("/etc/systemd/system/wpo-full-backup.service"),
+          "[Unit]\nDescription=WPO local backup service\nAfter=docker.service\nRequires=docker.service\n"
+          "[Service]\nType=simple\nExecStart=/usr/bin/python3 /usr/local/lib/wpo-full-backup.py\n"
+          "Restart=on-failure\nUMask=0077\n[Install]\nWantedBy=multi-user.target\n")
+    run("systemctl","daemon-reload")
+    run("systemctl","enable","wpo-full-backup.service")
+    run("systemctl","restart","wpo-full-backup.service")
+    cfg=json.loads((ROOT/"compose.json").read_text())
+    volumes=cfg["services"]["panel"]["volumes"]
+    mount=str(ROOT/"backup-control")+":/run/wpo-backup:ro"
+    if mount not in volumes:
+        volumes.append(mount)
+        write(ROOT/"compose.json",json.dumps(cfg,indent=2))
+        compose("up","-d","--pull","never","--no-deps","--force-recreate","panel")
+
 def update():
     if not (ROOT/"state.json").is_file(): raise RuntimeError("WPO не установлена")
     compose("up","-d","--pull","never")
     repair_installation()
     print("Конфигурация проверена. Проверка опубликованной сборки приложения...",flush=True)
     update_app()
+    setup_full_backup()
     print("Обновление завершено.",flush=True)
 
 def update_app():
@@ -1064,6 +1093,10 @@ def uninstall():
     print("[1/4] Удаление контейнеров, сетей, томов и образов...",flush=True)
     ownership=json.loads(OWNERSHIP.read_text()) if OWNERSHIP.is_file() else {}
     removed = 0
+    run("systemctl","disable","--now","wpo-full-backup.service",check=False)
+    Path("/etc/systemd/system/wpo-full-backup.service").unlink(missing_ok=True)
+    Path("/usr/local/lib/wpo-full-backup.py").unlink(missing_ok=True)
+    run("systemctl","daemon-reload",check=False)
     if shutil.which("docker"):
         # Labels also identify resources from interrupted installs without compose.json.
         label="label=com.docker.compose.project=wpo"
