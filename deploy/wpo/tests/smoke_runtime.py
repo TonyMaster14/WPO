@@ -30,8 +30,19 @@ def launch(name,root,binary,certs):
            "-e","XUI_PORT=2053","-p","127.0.0.1::2053",
            "-v",f"{root}:/etc/x-ui","-v",f"{binary}:/app/x-ui:ro",
            "-v",f"{certs}:/etc/letsencrypt:ro",IMAGE)
+    return address(name)
+
+def address(name):
     port=docker("port",name,"2053/tcp").rsplit(":",1)[1]
     return "http://127.0.0.1:"+port
+
+def initialize(name):
+    # Mirror the production installer's persisted port and base path.
+    password=secrets.token_urlsafe(24)
+    docker("exec",name,"/app/x-ui","setting","-username","admin","-password",password,
+           "-port","2053","-webBasePath","/")
+    docker("restart",name)
+    return address(name)
 
 def token(name):
     for _ in range(45):
@@ -68,13 +79,17 @@ def main():
         try:
             nodebase=launch(node,root/"node",binary,certs)
             panelbase=launch(panel,root/"panel",binary,certs)
+            nodebase=initialize(node);panelbase=initialize(panel)
             nt=token(node);pt=token(panel)
             m.wait_api(nodebase,nt);m.wait_api(panelbase,pt)
+            print("Initial authenticated APIs ready",flush=True)
             nodecfg=m.api(nodebase,nt,"setting/all",{})
             nodecfg["subEnable"]=False
             m.api(nodebase,nt,"setting/update",nodecfg)
             docker("restart",node)
+            nodebase=address(node) # Docker may reassign an ephemeral published port.
             m.wait_api(nodebase,nt)
+            print("Node API ready after restart",flush=True)
             m.profiles(nodebase,nt,DOMAIN)
             wait_xray(nodebase,nt)
             pair=m.standard_profiles(m.api(nodebase,nt,"inbounds/list"))
@@ -83,10 +98,19 @@ def main():
             cfg.update(m.initial_happ_settings())
             m.api(panelbase,pt,"setting/update",cfg)
             docker("restart",panel)
+            panelbase=address(panel)
             m.wait_api(panelbase,pt)
+            print("Panel API ready after restart",flush=True)
             actual=m.api(panelbase,pt,"setting/all",{})
             assert all(actual.get(k)==v for k,v in m.initial_happ_settings().items()),"Happ settings not persisted"
             print("Fresh runtime: both 443 profiles, running Xray, separate panel DB and persisted Happ settings verified")
+        except Exception:
+            # Print only container health, not API payloads or credentials.
+            for name in (node,panel):
+                try:
+                    print(name,docker("inspect","--format","{{.State.Status}} exit={{.State.ExitCode}}",name),docker("port",name),flush=True)
+                except subprocess.CalledProcessError: pass
+            raise
         finally:
             for name in (node,panel):
                 subprocess.run(["docker","rm","-f","-v",name],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=False,timeout=60)

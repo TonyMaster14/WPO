@@ -102,7 +102,7 @@ func legacyEntryDamage(rules []any,tag string,newTags []string)bool{
    for _,d:=range list[4:]{name,ok:=d.(string);if !ok||!strings.HasPrefix(name,"domain:"){return false};name=strings.TrimPrefix(name,"domain:");if !domainPattern.MatchString(name)||!strings.Contains(name,".")||strings.Contains(name,".."){return false}}
   }else{
    exp,ok:=expected[suffix];if !ok{return false}
-   for k,v:=range exp{if !reflect.DeepEqual(m[k],v){return false}}
+   for k,v:=range exp{if suffix=="-ru-ip"&&k=="ip"&&reflect.DeepEqual(m[k],[]any{"geoip:ru","77.88.8.8","77.88.8.1"}){continue};if !reflect.DeepEqual(m[k],v){return false}}
   }
   seen[suffix]=true
  }
@@ -175,11 +175,8 @@ func Entry(raw string,s Spec)(string,error){
  for _,tag:=range s.Tags{if tag==""||tag=="api"||strings.HasPrefix(tag,Prefix){return "",fmt.Errorf("invalid inbound tag")}}
  if len(s.Domains)>500{return "",fmt.Errorf("too many domain rules")}
  // Match Russian services on international domains even when their CDN IP is foreign.
- domains:=[]string{
-  "domain:ru", "domain:su", "domain:xn--p1ai",
-  "geosite:category-ru",
- }
- for _,d:=range s.Domains{d=strings.ToLower(strings.TrimSpace(d));if !domainPattern.MatchString(d)||strings.Contains(d,"..")||!strings.Contains(d,"."){return "",fmt.Errorf("invalid Russian domain")};domains=append(domains,"domain:"+d)}
+ domains:=[]string{"domain:ru","domain:su","domain:xn--p1ai","geosite:category-ru","domain:tdm.mos.ru","domain:avito.ru","domain:gosuslugi.ru","domain:mos.ru","domain:2ip.io","domain:connectivitycheck.gstatic.com","domain:connectivitycheck.android.com","domain:captive.apple.com","domain:www.msftconnecttest.com","domain:detectportal.firefox.com","domain:common.dot.dns.yandex.net","domain:yandex.ru","domain:ya.ru","domain:yandex.net","domain:yastatic.net","domain:yastat.net","domain:yndx.net","domain:mail.ru","domain:vk.com","domain:vk.ru","domain:vk.me","domain:vk.cc","domain:vk.link","domain:vkvideo.ru","domain:vkuser.net","domain:vkuservideo.net","domain:vkuservideo.com","domain:vkuseraudio.net","domain:vkuseraudio.com","domain:vkuserlive.net","domain:vkuserlive.com","domain:vk-cdn.net","domain:vk-cdn.me","domain:cdn-vk.net","domain:vkcache.com","domain:vkcdnservice.com","domain:ok.ru","domain:dzen.ru","domain:rutube.ru","domain:rambler.ru","domain:sberbank.ru","domain:sber.ru","domain:tbank.ru","domain:alfabank.ru","domain:vtb.ru","domain:gazprombank.ru","domain:nalog.gov.ru","domain:government.ru","domain:kremlin.ru","domain:ozon.ru","domain:wildberries.ru","domain:market.yandex.ru","domain:2gis.ru","domain:hh.ru","domain:kinopoisk.ru","domain:ivi.ru","domain:okko.tv","domain:kion.ru","domain:mts.ru","domain:megafon.ru","domain:beeline.ru","domain:tele2.ru","domain:t2.ru","domain:rt.ru","domain:rostelecom.ru","domain:domclick.ru","domain:cian.ru","domain:utair.ru","domain:aeroflot.ru","domain:rzd.ru","domain:invitro.ru","domain:gemotest.ru","domain:prodoctorov.ru","domain:kaspersky.ru","domain:xn--d1aqf.xn--p1ai","domain:vkplay.live","domain:mradx.net","domain:mvk.com","domain:vkontakte.com","domain:vkpay.com","domain:vkmessenger.com","domain:naydex.net","domain:turbopages.org","domain:yadi.sk","domain:ya.cc","domain:webvisor.com","domain:webvisor.org","domain:static-storage.net","domain:yads.tech","domain:ydb.tech","domain:shedevrum.com","domain:sourcecraft.dev","domain:meteum.ai","domain:yango.com","domain:rdp-onedash.ru","domain:my.hip.hosting"}
+ for _,d:=range s.Domains{d=strings.ToLower(strings.TrimSpace(d));if !domainPattern.MatchString(d)||strings.Contains(d,"..")||!strings.Contains(d,"."){return "",fmt.Errorf("invalid Russian domain")};rule:="domain:"+d;found:=false;for _,v:=range domains{if v==rule{found=true;break}};if !found{domains=append(domains,rule)}}
  cfg,e:=decode(raw);if e!=nil{return "",e}
  obs,e:=array(cfg,"outbounds");if e!=nil{return "",e}
  if !hasOutbound(obs,"direct","freedom")||!hasOutbound(obs,"blocked","blackhole"){return "",fmt.Errorf("required direct/blocked outbounds are missing")}
@@ -203,7 +200,7 @@ func Entry(raw string,s Spec)(string,error){
  r["domainStrategy"]="IPOnDemand"
  for _,suffix:=range []string{"-private","-torrent","-ru","-ru-ip","-foreign"}{rules=without(rules,"ruleTag",tag+suffix)}
  scoped:=func(suffix,target string,extra Object)Object{m:=Object{"type":"field","ruleTag":tag+suffix,"inboundTag":s.Tags,"outboundTag":target};for k,v:=range extra{m[k]=v};return m}
- r["rules"]=append([]any{scoped("-private","blocked",Object{"ip":[]string{"geoip:private"}}),scoped("-torrent","blocked",Object{"protocol":[]string{"bittorrent"}}),scoped("-ru","direct",Object{"domain":domains}),scoped("-ru-ip","direct",Object{"ip":[]string{"geoip:ru"}}),scoped("-foreign",tag,nil)},rules...)
+ r["rules"]=append([]any{scoped("-private","blocked",Object{"ip":[]string{"geoip:private"}}),scoped("-torrent","blocked",Object{"protocol":[]string{"bittorrent"}}),scoped("-ru","direct",Object{"domain":domains}),scoped("-ru-ip","direct",Object{"ip":[]string{"geoip:ru","77.88.8.8","77.88.8.1"}}),scoped("-foreign",tag,nil)},rules...)
  return marshal(cfg)
 }
 

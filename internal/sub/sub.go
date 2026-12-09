@@ -48,6 +48,9 @@ func NewServer() *Server {
 // initRouter configures the subscription server's Gin engine, middleware,
 // templates and static assets and returns the ready-to-use engine.
 func (s *Server) initRouter() (*gin.Engine, error) {
+	if err := s.settingService.UpgradeLegacyRUFIN(); err != nil {
+		logger.Warning("RU-FIN default migration failed:", err)
+	}
 	// Always run in release mode for the subscription server
 	gin.DefaultWriter = io.Discard
 	gin.DefaultErrorWriter = io.Discard

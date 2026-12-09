@@ -146,7 +146,8 @@ describe('Happ routing preset controls', () => {
     expect(routingProfile()).toMatchObject({
       Name: 'RU-FIN',
       GlobalProxy: 'true',
-      DirectIp: ['geoip:ru', 'geoip:private'],
+      DirectIp: expect.arrayContaining(['geoip:ru', 'geoip:private', '77.88.8.8', '77.88.8.1']),
+      DirectSites: expect.arrayContaining(['domain:tdm.mos.ru', 'domain:rdp-onedash.ru', 'domain:my.hip.hosting', 'domain:vk.com']),
       ProxySites: [],
       ProxyIp: [],
     });
