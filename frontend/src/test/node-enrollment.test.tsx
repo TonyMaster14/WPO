@@ -28,6 +28,7 @@ describe('WPO compact node enrollment', () => {
       fireEvent.click(view.getByRole('button', { name: 'Получить ключ' }));
       await waitFor(() => expect(view.getByRole('button', { name: 'Ключ скопирован' })).toBeTruthy());
       expect(copy).toHaveBeenCalledWith('test-enrollment');
+      await waitFor(() => expect(view.getByRole('button', { name: 'Ключ скопирован' }).classList.contains('ant-btn-loading')).toBe(false));
       fireEvent.click(view.getByRole('button', { name: 'Ключ скопирован' }));
       await waitFor(() => expect(copy).toHaveBeenCalledTimes(2));
       expect(post).toHaveBeenCalledTimes(1);
@@ -45,6 +46,7 @@ describe('WPO compact node enrollment', () => {
       const view = renderWithProviders(<NodeFormModal {...props} />);
       fireEvent.click(view.getByRole('button', { name: 'Получить ключ' }));
       await waitFor(() => expect(view.getByRole('button', { name: 'Копировать ключ' })).toBeTruthy());
+      await waitFor(() => expect(view.getByRole('button', { name: 'Копировать ключ' }).classList.contains('ant-btn-loading')).toBe(false));
       fireEvent.click(view.getByRole('button', { name: 'Копировать ключ' }));
       await waitFor(() => expect(view.getByRole('button', { name: 'Ключ скопирован' })).toBeTruthy());
       expect(post).toHaveBeenCalledTimes(1);
