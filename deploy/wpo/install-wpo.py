@@ -668,20 +668,39 @@ def initial_happ_settings():
     return {"subHappAutoDetect": True, "subEnableRouting": True,
             "subRoutingRules": link, "subJsonRoutingRules": link}
 
+def show_panel_install_result(panel, password):
+    """Show credentials on a fresh interactive screen, not in the install log."""
+    if sys.stdout.isatty() and os.environ.get("TERM", "") not in ("", "dumb"):
+        # Clear the visible screen only; preserve terminal scrollback.
+        print("\033[2J\033[H", end="", flush=True)
+    width=54
+    print("═"*width+"\n")
+    print("Web Panel Online".center(width))
+    print()
+    print("УСТАНОВКА ЗАВЕРШЕНА ✓".center(width))
+    print("\n"+"─"*width+"\n")
+    print(f"  Панель:  https://{panel}")
+    print("  Логин:   admin")
+    print(f"  Пароль:  {password}")
+    print("\n"+"─"*width+"\n")
+    print("Управление: sudo wpo".center(width))
+    print("\n"+"═"*width,flush=True)
+
+
 def install_impl(args):
     panel,node,sub,domains=collect_domains(args)
     label=node_label(args.name or input("Название ноды ["+node+"]: ").strip() or node,
         "")
     language=collect_site_language(getattr(args,"site_language",None), node_name=label, node_domain=node)
     print("\n" + "─"*54,flush=True)
-    print("WPO  /  "+("ПАНЕЛЬ + НОДА" if panel else "ОТДЕЛЬНАЯ НОДА"),flush=True)
+    print("Web Panel Online  /  "+("ПАНЕЛЬ + НОДА" if panel else "ОТДЕЛЬНАЯ НОДА"),flush=True)
     if panel:
-        print("  Панель:     "+panel+"  (авторизация WPO)",flush=True)
+        print("  Панель:     "+panel+"  (авторизация)",flush=True)
     print("  Нода:       "+node+"  ("+label+")",flush=True)
     print("  Сайт ноды:  "+("русский" if language=="ru" else "английский")+" · автовыбор",flush=True)
     if sub:
         print("  Подписки:   "+sub+"  (английский публичный сайт)",flush=True)
-        print("  Личные ссылки подписок: стандартная страница WPO",flush=True)
+        print("  Личные ссылки подписок: персональная страница",flush=True)
     print("─"*54+"\n",flush=True)
     resume=resumable_build(panel,node,sub,domains)
     resume_acme=resume and (ROOT/"install-stage").read_text().strip()=="Выпуск сертификатов ACME"
@@ -824,14 +843,10 @@ def install_impl(args):
     write(ROOT/"install-stage","complete\n",0o600)
     if panel:
         write(ROOT/"credentials",f"https://{panel}\nadmin\n{password}\n",0o600)
-        print("\n"+"═"*54+"\n  WPO  ·  УСТАНОВКА ЗАВЕРШЕНА\n"+"═"*54,flush=True)
-        print(f"Адрес панели: https://{panel}\nЛогин: admin\nПароль: {password}")
-        print(f"Нода: {label} · {node}\nПодписки: https://{sub}/")
-        print("Подключения: VLESS Reality и Hysteria 2")
-        print("Управление установкой: sudo wpo\n"+"─"*54,flush=True)
+        show_panel_install_result(panel,password)
     else:
         report_node_installation(args,"complete")
-        print("\n"+"═"*54+"\n  WPO  ·  НОДА УСТАНОВЛЕНА\n"+"═"*54,flush=True)
+        print("\n"+"═"*54+"\n  Web Panel Online\n  НОДА УСТАНОВЛЕНА\n"+"═"*54,flush=True)
         print(f"Нода: {label} · {node}\nПанель: {remote}")
         print("Подключения: VLESS Reality и Hysteria 2")
         print("Управление установкой: sudo wpo\n"+"─"*54,flush=True)
@@ -1353,7 +1368,7 @@ def main():
         return
     if not a.mode:
         while True:
-            print("\n"+"═"*54+"\n  WPO  ·  Web Panel Online\n"+"═"*54+"\n  УСТАНОВКА\n  1. Установить панель + ноду\n  2. Установить только ноду\n\n  ОБСЛУЖИВАНИЕ\n  3. Состояние служб\n  4. Сертификаты\n  5. Обновить\n  6. Резервное копирование\n  7. Восстановление\n  8. Диагностика\n\n  9. Удалить всё\n  0. Выход\n"+"─"*54)
+            print("\n"+"═"*54+"\n  Установка Web Panel Online\n"+"═"*54+"\n  УСТАНОВКА\n  1. Установить панель + ноду\n  2. Установить только ноду\n\n  ОБСЛУЖИВАНИЕ\n  3. Состояние служб\n  4. Сертификаты\n  5. Обновить\n  6. Резервное копирование\n  7. Восстановление\n  8. Диагностика\n\n  9. Удалить всё\n  0. Выход\n"+"─"*54)
             choice=input("Выберите пункт: ")
             if choice=="0": return
             if choice=="9":
