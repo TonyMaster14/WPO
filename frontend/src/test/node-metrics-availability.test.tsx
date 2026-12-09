@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import NodeList from '@/pages/nodes/NodeList';
 import { NodeRecordSchema } from '@/schemas/node';
+import { isNodeOffline } from '@/api/queries/useNodesQuery';
 import { renderWithProviders } from './test-utils';
 const noop = () => {};
 
@@ -74,5 +75,28 @@ describe('node metric availability', () => {
     expect(memory?.getAttribute('data-metric')).toBe('mem');
     expect(screen.queryByRole('progressbar')).toBeNull();
     expect(document.querySelector('.node-column-header')).not.toBeNull();
+  });
+});
+
+describe('administratively disabled nodes', () => {
+  it('counts disabled nodes offline regardless of last probe, but excludes installation stages', () => {
+    expect(isNodeOffline({ id: 1, enable: false, status: 'online' })).toBe(true);
+    expect(isNodeOffline({ id: 2, enable: true, status: 'offline' })).toBe(true);
+    expect(isNodeOffline({ id: 3, enable: true, status: 'online' })).toBe(false);
+    expect(isNodeOffline({ id: 4, enable: false, status: 'installing', installationPending: true })).toBe(false);
+  });
+
+  it('does not render a green online indicator or stale live metrics when disabled', () => {
+    const node = { id: 1, name: 'edge', status: 'online', enable: false, cpuPct: 12.3, memPct: 45.6, latencyMs: 99 };
+    const props = { onAdd: noop, onMtls: noop, onEdit: noop, onDelete: noop, onProbe: noop, onToggleEnable: noop };
+    const view = renderWithProviders(<NodeList nodes={[node]} {...props} />);
+    const row = screen.getByText('edge').closest('article')!;
+    expect(within(row).getByText('Disabled')).toBeTruthy();
+    expect(row.querySelector('.online-dot')).toBeNull();
+    expect(within(row).queryByText('12.3%')).toBeNull();
+    expect(within(row).queryByText('99 ms')).toBeNull();
+    view.rerender(<NodeList nodes={[{ ...node, enable: true }]} {...props} />);
+    expect(row.querySelector('.online-dot')).not.toBeNull();
+    expect(within(row).getByText('Online')).toBeTruthy();
   });
 });

@@ -9,6 +9,12 @@ import { keys } from '@/api/queryKeys';
 
 export type { NodeRecord };
 
+// Administrative disable takes precedence over the last network probe.
+// Installation stages are separate and must not count as offline nodes.
+export function isNodeOffline(node: NodeRecord): boolean {
+  return !node.installationPending && (node.enable === false || node.status === 'offline');
+}
+
 export interface NodeTotals {
   total: number;
   online: number;
@@ -49,6 +55,10 @@ export function useNodesQuery() {
       clients += n.clientCount || 0;
       onlineClients += n.onlineCount || 0;
       depleted += n.depletedCount || 0;
+      if (isNodeOffline(n)) {
+        offline += 1;
+        continue;
+      }
       if (!n.enable) continue;
       if (n.status === 'online') {
         online += 1;
@@ -56,8 +66,6 @@ export function useNodesQuery() {
           latencySum += n.latencyMs;
           latencyCount += 1;
         }
-      } else if (n.status === 'offline') {
-        offline += 1;
       }
     }
     return {

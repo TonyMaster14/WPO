@@ -565,6 +565,18 @@ class FinalRegistrationTests(unittest.TestCase):
         with self.assertRaises(RuntimeError): m.standard_profiles(self.pair(2)[:1],2)
         with self.assertRaises(RuntimeError): m.standard_profiles(self.pair(2)+self.pair(2),2)
 
+    def test_live_api_objects_and_legacy_strings(self):
+        import json
+        rows=self.pair(2)
+        expected=m.standard_profiles(rows,2)
+        expected={k:m.profile_members(r) for k,r in expected.items()}
+        for row in rows:
+            for field in ("settings","streamSettings"):
+                row[field]=json.loads(row[field])
+        actual=m.standard_profiles(rows,2)
+        self.assertEqual({k:m.profile_members(r) for k,r in actual.items()},expected)
+        with self.assertRaises(ValueError): m.api_object([])
+
     def test_waits_until_remote_membership_arrives(self):
         from unittest.mock import patch
         node="msk.example.com"

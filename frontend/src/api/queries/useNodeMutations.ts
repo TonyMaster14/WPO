@@ -54,8 +54,12 @@ export function useNodeMutations() {
   const setEnableMut = useMutation({
     mutationFn: ({ id, enable }: { id: number; enable: boolean }) =>
       HttpUtil.post(`/panel/api/nodes/setEnable/${id}`, { enable }),
-    onSuccess: (msg) => {
-      if (msg?.success) invalidate();
+    onSuccess: (msg, { id, enable }) => {
+      if (msg?.success) {
+        queryClient.setQueryData<NodeRecord[]>(keys.nodes.list(), (previous) =>
+          previous?.map(node => node.id === id ? { ...node, enable } : node));
+        invalidate();
+      }
     },
   });
 

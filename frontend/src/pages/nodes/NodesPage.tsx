@@ -21,7 +21,7 @@ import {
 
 import { useTheme } from '@/hooks/useTheme';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { useNodesQuery } from '@/api/queries/useNodesQuery';
+import { isNodeOffline, useNodesQuery } from '@/api/queries/useNodesQuery';
 import type { NodeRecord } from '@/api/queries/useNodesQuery';
 import { useNodeMutations } from '@/api/queries/useNodeMutations';
 import AppSidebar from '@/layouts/AppSidebar';
@@ -243,7 +243,7 @@ export default function NodesPage() {
                     {[
                       { key: 'total', label: 'totalNodes', icon: CloudServerOutlined, count: displayNodes.length },
                       { key: 'online', label: 'onlineNodes', icon: CheckCircleOutlined, count: displayNodes.filter(n => n.enable && n.status === 'online').length },
-                      { key: 'offline', label: 'offlineNodes', icon: CloseCircleOutlined, count: displayNodes.filter(n => n.enable && n.status === 'offline').length },
+                      { key: 'offline', label: 'offlineNodes', icon: CloseCircleOutlined, count: displayNodes.filter(isNodeOffline).length },
                       { key: 'latency', label: 'avgLatency', icon: ThunderboltOutlined, count: totals.avgLatency },
                     ].map(({ key, label, icon: Icon, count }) => (
                       <div key={key} className={`node-summary-tile wpo-summary-tile ${key}`}>

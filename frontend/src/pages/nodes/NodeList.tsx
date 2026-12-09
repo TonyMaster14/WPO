@@ -53,6 +53,7 @@ function badgeStatus(status?: string): BadgeProps['status'] {
     case 'online':
       return 'success';
     case 'offline':
+    case 'disabled':
       return 'error';
     default:
       return 'default';
@@ -108,6 +109,7 @@ function StatusDot({ status, xrayState }: HealthProps) {
 function StatusLabel({ status, xrayState }: HealthProps) {
   const { t } = useTranslation();
   if (status && installationLabels[status]) return <span className={`installation-label ${status}`}>{installationLabels[status]}</span>;
+  if (status === 'disabled') return <span>{t('disabled')}</span>;
   if (status === 'online') {
     const xs = (xrayState || '').toLowerCase().trim();
     if (xs === 'error' || xs === 'stop') {
@@ -273,6 +275,8 @@ export default function NodeList({
             const ip = typeof resolved === 'string' ? resolved : literalIP ? address : '';
             const canManage = !pending && !record.transitive;
             const expanded = canManage && expandedIds.has(record.id);
+            const disabled = !pending && record.enable === false;
+            const displayedStatus = disabled ? 'disabled' : record.status;
             const { tip, iconColor } = statusIssue(record);
             const unavailable = (metric: string) => !!record.unavailableMetrics?.includes(metric);
             const metrics = [
@@ -334,14 +338,14 @@ export default function NodeList({
                     {showIP ? (ip ? <span title={ip}>{ip}</span> : '—') : '••••••'}
                   </div>
                   <div className="node-health">
-                    <StatusDot status={record.status} xrayState={record.xrayState} />
-                    <StatusLabel status={record.status} xrayState={record.xrayState} />
-                    {tip && <Tooltip title={tip}><ExclamationCircleOutlined style={{ color: iconColor }} aria-label={tip} /></Tooltip>}
+                    <StatusDot status={displayedStatus} xrayState={record.xrayState} />
+                    <StatusLabel status={displayedStatus} xrayState={record.xrayState} />
+                    {!disabled && tip && <Tooltip title={tip}><ExclamationCircleOutlined style={{ color: iconColor }} aria-label={tip} /></Tooltip>}
                   </div>
                   {metrics.map((metric) => (
                     <div className="node-metric" key={metric.key} data-metric={metric.key}>
                       <span className="node-metric-label">{t(`pages.nodes.${metric.key}`)}</span>
-                      <span className="node-metric-value">{pending ? '—' : metric.value}</span>
+                      <span className="node-metric-value">{pending || disabled ? '—' : metric.value}</span>
                     </div>
                   ))}
                   <div className="node-metric" data-metric="clients">
