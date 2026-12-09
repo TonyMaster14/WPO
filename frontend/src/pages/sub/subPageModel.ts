@@ -91,3 +91,69 @@ export function buildSubApps({
     ],
   };
 }
+
+
+// A metered plan uses its real quota. Unlimited plans use a labelled, adaptive
+// display range (not a quota): 1, 10, 100, 1000 GiB, and so on.
+export function sapphireGauge(used: number, quota: number) {
+  const bytes = Number.isFinite(used) ? Math.max(0, used) : 0;
+  let scale = Number.isFinite(quota) && quota > 0 ? quota : 1024 ** 3;
+  const limited = Number.isFinite(quota) && quota > 0;
+  if (!limited) {
+    while (bytes > scale && scale < Number.MAX_VALUE / 10) scale *= 10;
+  }
+  return { percent: usagePercent(bytes, scale), scale, limited };
+}
+
+export const sapphirePlatforms = ['Windows', 'Android', 'iOS', 'macOS', 'Apple TV', 'Android TV'] as const;
+export type SapphirePlatform = typeof sapphirePlatforms[number];
+export type SapphireApp = 'Happ' | 'INCY';
+
+export function sapphirePlatform(ua: string): SapphirePlatform {
+  if (/apple ?tv|tvos/i.test(ua)) return 'Apple TV';
+  if (/android.*(?:tv|aft)|google tv/i.test(ua)) return 'Android TV';
+  if (/android/i.test(ua)) return 'Android';
+  if (/iphone|ipad|ipod/i.test(ua)) return 'iOS';
+  if (/macintosh|mac os/i.test(ua)) return 'macOS';
+  return 'Windows';
+}
+
+type Download = { label: string; url: string };
+const happApple = { label: 'App Store', url: 'https://apps.apple.com/us/app/happ-proxy-utility/id6504287215' };
+const happPlay = { label: 'Google Play', url: 'https://play.google.com/store/apps/details?id=com.happproxy' };
+const happAPK = { label: 'APK', url: 'https://github.com/Happ-proxy/happ-android/releases/latest/download/Happ.apk' };
+const happDesktop = 'https://github.com/Happ-proxy/happ-desktop/releases/latest/download/';
+const incyApple = { label: 'App Store', url: 'https://apps.apple.com/app/incy/id6756943388' };
+const incyPlay = { label: 'Google Play', url: 'https://play.google.com/store/apps/details?id=llc.itdev.incy' };
+const incyDesktop = 'https://github.com/INCY-DEV/incy-platforms/releases/download/latest/';
+const incyAPK = { label: 'APK', url: incyDesktop + 'Incy.apk' };
+
+// Official developer download tables: HappDev/happ_su and INCY-DEV/incy-platforms.
+export const sapphireDownloads: Record<SapphireApp, Record<SapphirePlatform, Download[]>> = {
+  Happ: {
+    Windows: [{ label: 'Windows x64', url: happDesktop + 'setup-Happ.x64.exe' }, { label: 'Windows ARM64', url: happDesktop + 'setup-Happ.arm64.exe' }],
+    Android: [happPlay, happAPK],
+    iOS: [happApple],
+    macOS: [happApple, { label: 'DMG', url: happDesktop + 'Happ.macOS.universal.dmg' }],
+    'Apple TV': [{ label: 'App Store', url: 'https://apps.apple.com/us/app/happ-proxy-utility-for-tv/id6748297274' }],
+    'Android TV': [happPlay, happAPK],
+  },
+  INCY: {
+    Windows: [{ label: 'Windows x64', url: incyDesktop + 'incy-windows-setup.exe' }, { label: 'Windows ARM64', url: incyDesktop + 'incy-windows-arm64-setup.exe' }],
+    Android: [incyPlay, incyAPK],
+    iOS: [incyApple],
+    macOS: [incyApple, { label: 'Apple Silicon', url: incyDesktop + 'incy-macos-arm64.dmg' }, { label: 'Mac Intel', url: incyDesktop + 'incy-macos-intel.dmg' }],
+    'Apple TV': [incyApple],
+    'Android TV': [incyPlay, incyAPK],
+  },
+};
+
+export function sapphireImport(app: SapphireApp, subUrl: string) {
+  try {
+    const url = new URL(subUrl);
+    if (!['https:', 'http:'].includes(url.protocol)) return '';
+    return (app === 'Happ' ? 'happ://add/' : 'incy://add/') + subUrl;
+  } catch {
+    return '';
+  }
+}

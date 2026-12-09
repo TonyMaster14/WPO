@@ -1,173 +1,233 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { QRCode } from 'antd';
 import { useTranslation } from 'react-i18next';
-import { Alert, Card, ConfigProvider, Layout, Tabs, message } from 'antd';
-import type { TabsProps } from 'antd';
 import {
-  AppstoreOutlined,
-  ClockCircleOutlined,
-  CustomerServiceOutlined,
-  LinkOutlined,
-  UnorderedListOutlined,
+  AppleOutlined, AndroidOutlined, DesktopOutlined, LaptopOutlined, MobileOutlined,
+  DownloadOutlined, LinkOutlined, CheckOutlined, CopyOutlined, QrcodeOutlined,
+  CustomerServiceOutlined, ClockCircleOutlined,
 } from '@ant-design/icons';
-
-import { ClipboardManager, LanguageManager } from '@/utils';
-import { setMessageInstance } from '@/utils/messageBus';
-import { useTheme } from '@/hooks/useTheme';
-import SubAppsTab from './SubAppsTab';
-import SubConfigsTab from './SubConfigsTab';
-import SubHeader from './SubHeader';
-import SubHero from './SubHero';
-import SubLinksTab from './SubLinksTab';
-import { buildSubApps, daysUntil, detectPlatform, resolveSubStatus } from './subPageModel';
+import { ClipboardManager, IntlUtil, LanguageManager } from '@/utils';
+import {
+  daysUntil, resolveSubStatus, sapphireGauge, sapphireDownloads, sapphireImport,
+  sapphirePlatform, sapphirePlatforms,
+} from './subPageModel';
+import type { SapphireApp, SapphirePlatform, SubStatus } from './subPageModel';
 import './SubPage.css';
 
-const subData = window.__SUB_PAGE_DATA__ || {};
-
-const sId = subData.sId || '';
-const subUrl = subData.subUrl || '';
-const subJsonUrl = subData.subJsonUrl || '';
-const subClashUrl = subData.subClashUrl || '';
-const subTitle = subData.subTitle || '';
-const subSupportUrl = subData.subSupportUrl || '';
-const updateHours = Number(subData.subUpdates || 0);
-const announce = subData.announce || '';
-const links: string[] = Array.isArray(subData.links) ? subData.links : [];
-const linkEmails: string[] = Array.isArray(subData.emails) ? subData.emails : [];
-const totalByte = Number(subData.totalByte || 0);
-const usedByte =
-  Number(subData.usedByte || 0) ||
-  Number(subData.downloadByte || 0) + Number(subData.uploadByte || 0);
-const expireMs = Number(subData.expire || 0) * 1000;
-const clientEmail = [...new Set(linkEmails.filter(Boolean))].join(', ');
-const loadedAt = Date.now();
-
-const heroData = {
-  status: resolveSubStatus({ enabled: !!subData.enabled, usedByte, totalByte, expireMs }, loadedAt),
-  daysLeft: daysUntil(expireMs, loadedAt),
-  usedByte,
-  totalByte,
-  expireMs,
-  lastOnlineMs: Number(subData.lastOnline || 0),
-  download: subData.download || '0',
-  upload: subData.upload || '0',
-  used: subData.used || '0',
-  total: subData.total || '∞',
-  remained: subData.remained || '',
-  datepicker: subData.datepicker || 'gregorian',
+const initial = window.__SUB_PAGE_DATA__ || {};
+const statusKeys: Record<SubStatus, string> = {
+  active: 'subscription.active', unlimited: 'subscription.active',
+  disabled: 'subscription.inactive', expired: 'subscription.expired', depleted: 'subscription.depleted',
+};
+const platformIcons = {
+  Windows: DesktopOutlined, Android: AndroidOutlined, iOS: AppleOutlined, macOS: LaptopOutlined,
+  'Apple TV': DesktopOutlined, 'Android TV': DesktopOutlined,
 };
 
-const apps = buildSubApps({ subUrl, sId, subTitle });
-const initialPlatform = detectPlatform(navigator.userAgent);
-const RTL_LANGUAGES = new Set(['fa-IR', 'ar-EG']);
+function formatBytes(bytes: number, lang: string) {
+  const size = Math.max(0, Number.isFinite(bytes) ? bytes : 0);
+  const unit = Math.min(4, Math.floor(Math.log(Math.max(1, size)) / Math.log(1024)));
+  return new Intl.NumberFormat(lang, { maximumFractionDigits: unit === 0 ? 0 : 1 }).format(size / 1024 ** unit)
+    + ' ' + ['B', 'KB', 'MB', 'GB', 'TB'][unit];
+}
+
+function Stat({ label, value, color }: { label: string; value: string; color: string }) {
+  return <div className="sapphire-stat" style={{ borderInlineStartColor: color }}>
+    <span>{label}</span><strong dir="auto">{value}</strong>
+  </div>;
+}
+
+function Gauge({ used, quota, label, lang }: { used: number; quota: number; label: string; lang: string }) {
+  const { percent, scale, limited } = sapphireGauge(used, quota);
+  const p = (r: number, n: number) => [160 + r * Math.cos(Math.PI + Math.PI * n), 142 + r * Math.sin(Math.PI + Math.PI * n)];
+  const amount = formatBytes(used, lang);
+  const arc = 'M30 142 A130 130 0 0 1 290 142';
+  return <div className="sapphire-meter">
+    <svg viewBox="0 0 320 158" role="img" aria-label={label + ': ' + amount}>
+      <title>{label + ': ' + amount + (limited ? ' / ' : ' · ') + formatBytes(scale, lang)}</title>
+      <defs>
+        <linearGradient id="sapphire-arc" gradientUnits="userSpaceOnUse" x1="30" y1="0" x2="290" y2="0">
+          <stop stopColor="#527eff"/><stop offset=".44" stopColor="#898bff"/><stop offset="1" stopColor="#8cf2f5"/>
+        </linearGradient>
+        <filter id="sapphire-glow" x="-30%" y="-70%" width="160%" height="240%"><feGaussianBlur stdDeviation="3"/></filter>
+      </defs>
+      <path d={arc} stroke="#304462" strokeWidth="16" strokeLinecap="round" fill="none"/>
+      <path className="sapphire-progress" d={arc} pathLength="100" stroke="url(#sapphire-arc)" strokeWidth="19" strokeDasharray={percent + ' 100'} strokeLinecap="round" fill="none" filter="url(#sapphire-glow)" opacity={percent > 0 ? .55 : 0}/>
+      <path className="sapphire-progress" d={arc} pathLength="100" stroke="url(#sapphire-arc)" strokeWidth="15" strokeDasharray={percent + ' 100'} strokeLinecap="round" fill="none" opacity={percent > 0 ? 1 : 0}/>
+      {Array.from({ length: 33 }, (_, i) => {
+        const a = p(i % 4 === 0 ? 90 : 96, i / 32), b = p(103, i / 32);
+        return <line key={i} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke={i / 32 <= percent / 100 ? '#a1c6f0' : '#415b7e'} strokeWidth={i % 4 === 0 ? 2 : 1.2} strokeLinecap="round"/>;
+      })}
+      <text x="160" y="119" fontSize={amount.length > 10 ? 23 : 30} fontWeight="750" textAnchor="middle" fill="#ffffff">{amount}</text>
+      <text x="160" y="140" fontSize="11" fontWeight="600" letterSpacing=".5" textAnchor="middle" fill="#a2b9dc">{label.toUpperCase()}</text>
+    </svg>
+  </div>;
+}
+
+function relativeActivity(ms: number, now: number, lang: string) {
+  if (!Number.isFinite(ms) || ms <= 0) return '—';
+  const elapsed = Math.max(0, Math.floor((now - ms) / 1000));
+  const relative = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' });
+  if (elapsed < 60) return relative.format(-elapsed, 'second');
+  if (elapsed < 3600) return relative.format(-Math.floor(elapsed / 60), 'minute');
+  if (elapsed < 86400) return relative.format(-Math.floor(elapsed / 3600), 'hour');
+  return relative.format(-Math.floor(elapsed / 86400), 'day');
+}
 
 export default function SubPage() {
   const { t } = useTranslation();
-  const { isDark, isUltra, antdThemeConfig } = useTheme();
-  const [messageApi, messageContextHolder] = message.useMessage();
+  const [lang, setLang] = useState(() => LanguageManager.getLanguage('subscription'));
+  const [data, setData] = useState<SubPageData>(initial);
+  const [now, setNow] = useState(Date.now);
+  const [app, setApp] = useState<SapphireApp>('Happ');
+  const [platform, setPlatform] = useState<SapphirePlatform>(() => sapphirePlatform(navigator.userAgent));
+  const [qr, setQr] = useState(false);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle');
+  const [expanded, setExpanded] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ru = lang.toLowerCase().startsWith('ru');
+  const tr = (r: string, en: string) => ru ? r : en;
+
+  // Read only the existing subscription info endpoint; no new public device API.
+  // Refresh while the page is visible, without re-registering devices.
   useEffect(() => {
-    setMessageInstance(messageApi);
-  }, [messageApi]);
-  const [lang, setLang] = useState<string>(() => LanguageManager.getLanguage('subscription'));
-
-  const onLangChange = useCallback((next: string) => {
-    setLang(next);
-    LanguageManager.setLanguage(next, 'subscription');
+    const controller = new AbortController();
+    let pending = false;
+    const refresh = async () => {
+      if (document.hidden || pending || !initial.sId) return;
+      pending = true;
+      try {
+        const url = new URL(window.location.href);
+        url.search = '?format=info';
+        url.hash = '';
+        const response = await fetch(url, { signal: controller.signal, cache: 'no-store', credentials: 'same-origin', headers: { Accept: 'application/json' }, referrerPolicy: 'no-referrer' });
+        if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return;
+        const next: SubPageData = await response.json();
+        if (next.sId !== initial.sId || typeof next.enabled !== 'boolean') return;
+        setData(old => ({ ...old, ...next, deviceSummary: next.enabled ? old.deviceSummary : undefined }));
+      } catch {
+        // Keep the last confirmed snapshot on transient errors.
+      } finally { pending = false; }
+    };
+    const interval = setInterval(() => { setNow(Date.now()); void refresh(); }, 30_000);
+    const visible = () => { if (!document.hidden) { setNow(Date.now()); void refresh(); } };
+    document.addEventListener('visibilitychange', visible);
+    return () => { controller.abort(); clearInterval(interval); document.removeEventListener('visibilitychange', visible); if (timer.current) clearTimeout(timer.current); };
   }, []);
 
-  const copy = useCallback(
-    async (value: string, toast?: string) => {
-      if (!value) return;
-      const ok = await ClipboardManager.copyText(value);
-      if (ok) messageApi.success(toast ?? t('copied'));
-    },
-    [t, messageApi],
-  );
-
-  const open = useCallback((url: string) => {
-    if (url) window.open(url, '_blank');
-  }, []);
-
-  const tabs = useMemo(() => {
-    const items: NonNullable<TabsProps['items']> = [];
-    if (subUrl || subJsonUrl || subClashUrl) {
-      items.push({
-        key: 'subscription',
-        icon: <LinkOutlined aria-hidden />,
-        label: t('subscription.tabLinks'),
-        children: (
-          <SubLinksTab
-            subUrl={subUrl}
-            subJsonUrl={subJsonUrl}
-            subClashUrl={subClashUrl}
-            onCopy={copy}
-          />
-        ),
-      });
-    }
-    if (subUrl) {
-      items.push({
-        key: 'apps',
-        icon: <AppstoreOutlined aria-hidden />,
-        label: t('subscription.tabApps'),
-        children: <SubAppsTab apps={apps} initialPlatform={initialPlatform} onOpen={open} />,
-      });
-    }
-    if (links.length > 0) {
-      items.push({
-        key: 'configs',
-        icon: <UnorderedListOutlined aria-hidden />,
-        label: (
-          <>
-            {t('subscription.tabConfigs')}
-            <span className="sub-tab-count">{links.length}</span>
-          </>
-        ),
-        children: <SubConfigsTab links={links} onCopy={copy} />,
-      });
-    }
-    return items;
-  }, [t, copy, open]);
-
-  const direction = RTL_LANGUAGES.has(lang) ? 'rtl' : 'ltr';
-  const pageClass = ['subscription-page', isDark && 'is-dark', isUltra && 'is-ultra']
-    .filter(Boolean)
-    .join(' ');
-
-  return (
-    <ConfigProvider theme={antdThemeConfig} direction={direction}>
-      {messageContextHolder}
-      <Layout className={pageClass} dir={direction}>
-        <Layout.Content className="sub-content">
-          <Card className="sub-card">
-            <SubHeader
-              title={subTitle}
-              sId={sId}
-              email={clientEmail}
-              lang={lang}
-              onLangChange={onLangChange}
-            />
-            {announce && <Alert type="info" showIcon title={announce} className="sub-announce" />}
-            <SubHero {...heroData} lang={lang} />
-            {tabs.length > 0 && <Tabs className="sub-tabs" tabBarGutter={24} items={tabs} />}
-            {(updateHours > 0 || subSupportUrl) && (
-              <footer className="sub-footer">
-                {updateHours > 0 && (
-                  <span>
-                    <ClockCircleOutlined aria-hidden />
-                    {t('subscription.updateInterval', { hours: updateHours })}
-                  </span>
-                )}
-                {subSupportUrl && (
-                  <a href={subSupportUrl} target="_blank" rel="noopener noreferrer">
-                    <CustomerServiceOutlined aria-hidden />
-                    {t('subscription.support')}
-                  </a>
-                )}
-              </footer>
-            )}
-          </Card>
-        </Layout.Content>
-      </Layout>
-    </ConfigProvider>
-  );
+  const url = initial.subUrl || '';
+  const importUrl = sapphireImport(app, url);
+  const title = data.subTitle || 'VPN';
+  const download = Number(data.downloadByte || 0);
+  const upload = Number(data.uploadByte || 0);
+  const used = Math.max(0, Number(data.usedByte || 0) || download + upload || 0);
+  const quota = Math.max(0, Number(data.totalByte || 0) || 0);
+  const expiry = Number(data.expire || 0) * 1000;
+  const days = daysUntil(expiry, now);
+  const status = resolveSubStatus({ enabled: !!data.enabled, usedByte: used, totalByte: quota, expireMs: expiry }, now);
+  const healthy = status === 'active' || status === 'unlimited';
+  const summary = data.deviceSummary;
+  const devices = Array.isArray(summary?.devices) ? summary.devices : [];
+  const copy = async () => {
+    if (!url) return;
+    let ok = false;
+    try { ok = await ClipboardManager.copyText(url); } catch { /* show error */ }
+    setCopyState(ok ? 'copied' : 'error');
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setCopyState('idle'), 3000);
+  };
+  const importSubscription = () => {
+    if (importUrl) window.location.href = importUrl;
+  };
+  const tv = platform === 'Apple TV' || platform === 'Android TV';
+  return <main className="sapphire-page" dir={['fa-IR', 'ar-EG'].includes(lang) ? 'rtl' : 'ltr'}>
+    <div className="sapphire-shell">
+      <header className="sapphire-header">
+        <h1 dir="auto">{title}</h1>
+        <span className={'sapphire-status ' + (healthy ? '' : 'sapphire-danger')}>{t(statusKeys[status])}</span>
+      </header>
+      {data.announce && <div className="sapphire-panel sapphire-announcement">{data.announce}</div>}
+      <section className="sapphire-panel sapphire-traffic">
+        <Gauge used={used} quota={quota} lang={lang} label={tr('Общий трафик', 'Total traffic')}/>
+        <div className="sapphire-stats">
+          <Stat label={tr('Осталось трафика', 'Traffic remaining')} value={quota > 0 ? formatBytes(Math.max(0, quota - used), lang) : '∞ ' + t('subscription.unlimited')} color="#72c6ff"/>
+          <Stat label={t('subscription.daysLeft')} value={days === null ? '∞' : String(days)} color="#6692ff"/>
+          <Stat label={t('subscription.expiry')} value={expiry > 0 ? IntlUtil.formatDate(expiry, data.datepicker || 'gregorian', lang) : t('subscription.noExpiry')} color="#aa8dff"/>
+          <Stat label={tr('Загрузка / Отдача', 'Download / Upload')} value={formatBytes(download, lang) + ' / ' + formatBytes(upload, lang)} color="#71deed"/>
+        </div>
+        {url && <>
+          <div className="sapphire-actions">
+            <button type="button" className={copyState === 'copied' ? 'is-selected' : ''} onClick={() => void copy()}>
+              <span className="sapphire-action-icon">{copyState === 'copied' ? <CheckOutlined/> : <CopyOutlined/>}</span>
+              <span role="status">{copyState === 'copied' ? tr('Ссылка скопирована', 'Link copied') : copyState === 'error' ? tr('Ошибка копирования', 'Copy failed') : tr('Копировать ссылку', 'Copy link')}</span>
+            </button>
+            <button type="button" className={qr ? 'is-selected' : ''} aria-expanded={qr} aria-controls="sapphire-qr-panel" onClick={() => setQr(!qr)}>
+              <span className="sapphire-action-icon"><QrcodeOutlined/></span><span>{qr ? tr('Скрыть QR-код', 'Hide QR code') : tr('QR-код', 'QR code')}</span>
+            </button>
+          </div>
+          <div className={'sapphire-reveal ' + (qr ? 'is-open' : '')} id="sapphire-qr-panel" aria-hidden={!qr}>
+            <div className="sapphire-reveal-inner">
+              {qr && <div className="sapphire-qr">
+                <h3>{tr('QR-код подписки', 'Subscription QR code')}</h3>
+                <p>{tr('Отсканируйте код в Happ или INCY', 'Scan the code in Happ or INCY')}</p>
+                <div className="sapphire-qr-frame"><QRCode value={url} size={192} marginSize={4} bordered={false} color="#101a30" bgColor="#ffffff" type="svg"/></div>
+                <strong dir="auto">{title}</strong>
+                <p>{tr('Персональная ссылка для подключения', 'Your personal connection link')}</p>
+                <button type="button" onClick={() => setQr(false)}>{tr('Свернуть', 'Collapse')} ⌃</button>
+              </div>}
+            </div>
+          </div>
+        </>}
+      </section>
+      {url && <section className="sapphire-panel" aria-label={t('subscription.tabApps')}>
+        <h2>{tr('Инструкция по установке', 'Installation guide')}</h2>
+        <div className="sapphire-segment">
+          {(['Happ', 'INCY'] as const).map(a => <button key={a} type="button" aria-pressed={a === app} className={a === app ? 'is-selected' : ''} onClick={() => setApp(a)}>{a}</button>)}
+        </div>
+        <div className="sapphire-platforms">
+          {sapphirePlatforms.map(p => { const Icon = platformIcons[p]; return <button type="button" key={p} aria-pressed={p === platform} className={p === platform ? 'is-selected' : ''} onClick={() => setPlatform(p)}><Icon aria-hidden/>{p}</button>; })}
+        </div>
+        <div className="sapphire-step"><div className="sapphire-glyph"><DownloadOutlined/></div><div>
+          <strong>{tr('Установка приложения', 'Install the app')}</strong>
+          <p>{tr('Скачайте и установите', 'Download and install')} {app} {tr('для', 'for')} {platform}.</p>
+          <div className="sapphire-downloads">{sapphireDownloads[app][platform].map(d => <a key={d.url} href={d.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">↗ {d.label}</a>)}</div>
+        </div></div>
+        <div className="sapphire-step"><div className="sapphire-glyph"><LinkOutlined/></div><div>
+          <strong>{tr('Добавление подписки', 'Add subscription')}</strong>
+          <p>{tv ? tr('Используйте QR-код или перенос подписки из приложения на телефоне.', 'Use the QR code or transfer the subscription from the mobile app.') : tr('Нажмите кнопку, чтобы открыть подписку в', 'Open your subscription in') + ' ' + app + '.'}</p>
+          <button type="button" className="is-selected" disabled={!importUrl} onClick={tv ? () => {setQr(true); document.getElementById('sapphire-qr-panel')?.scrollIntoView({ block: 'center', behavior: 'smooth' });} : importSubscription}>＋ {tv ? tr('Показать QR-код', 'Show QR code') : tr('Добавить подписку', 'Add subscription')}</button>
+        </div></div>
+        <div className="sapphire-step"><div className="sapphire-glyph"><CheckOutlined/></div><div>
+          <strong>{tr('Подключение и использование', 'Connect and use')}</strong>
+          <p>{tr('Выберите сервер и включите VPN.', 'Choose a server and turn on the VPN.')}</p>
+        </div></div>
+      </section>}
+      <section className="sapphire-panel">
+        <h2>{tr('Подключённые устройства', 'Registered devices')}</h2>
+        {summary ? <>
+          <div className="sapphire-stats">
+            <Stat label={tr('Подключено', 'Registered')} value={String(summary.registered)} color="#72c6ff"/>
+            <Stat label={tr('Лимит устройств', 'Device limit')} value={summary.limit > 0 ? String(summary.limit) : '∞'} color="#aa8dff"/>
+          </div>
+          {devices.slice(0, expanded ? devices.length : 3).map((device, i) => <div className="sapphire-step sapphire-device" key={i}>
+            <div className="sapphire-glyph">{/mac|windows|linux/i.test(device.os || '') ? <LaptopOutlined/> : <MobileOutlined/>}</div>
+            <div>
+              <strong dir="auto">{device.model || tr('Устройство', 'Device')}</strong>
+              <p>{[device.os, device.app, device.appVersion].filter(Boolean).join(' · ') || '—'}</p>
+              <small>{tr('Последняя активность', 'Last subscription request')}: {relativeActivity(device.lastSeen, now, lang)}</small>
+            </div>
+          </div>)}
+          {!devices.length && <p className="sapphire-empty">{tr('Нет зарегистрированных устройств.', 'No registered devices yet.')}</p>}
+          {devices.length > 3 && <button className="sapphire-expand" type="button" onClick={() => setExpanded(!expanded)}>{expanded ? tr('Свернуть список', 'Collapse list') + ' ⌃' : tr('Все устройства', 'All devices') + ' (' + devices.length + ') ﹀'}</button>}
+        </> : <p className="sapphire-empty">{tr('Данные об устройствах недоступны.', 'Device details are unavailable.')}</p>}
+      </section>
+      <footer className="sapphire-footer">
+        {Number(data.subUpdates) > 0 && <span><ClockCircleOutlined/> {t('subscription.updateInterval', { hours: data.subUpdates })}</span>}
+        {data.subSupportUrl && /^https?:\/\//i.test(data.subSupportUrl) && <a href={data.subSupportUrl} target="_blank" rel="noopener noreferrer"><CustomerServiceOutlined/> {t('subscription.support')}</a>}
+        <select aria-label={t('pages.settings.language')} value={lang} onChange={e => { setLang(e.target.value); LanguageManager.setLanguage(e.target.value, 'subscription'); }}>
+          {LanguageManager.supportedLanguages.map(l => <option value={l.value} key={l.value}>{l.name}</option>)}
+        </select>
+      </footer>
+    </div>
+  </main>;
 }

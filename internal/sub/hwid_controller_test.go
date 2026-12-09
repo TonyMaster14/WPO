@@ -267,6 +267,7 @@ func TestSubscriptionDeviceListPrivateHTML(t *testing.T) {
 				req.Header.Set("X-HWID", fmt.Sprintf("private-hwid-%d", i))
 				req.Header.Set("X-Device-Model", fmt.Sprintf("Model-%d", i))
 				req.Header.Set("X-Device-OS", "iOS")
+				req.Header.Set("User-Agent", "Happ/6.5.0 private-ua-token")
 				rec := httptest.NewRecorder()
 				router.ServeHTTP(rec, req)
 				want := http.StatusOK
@@ -297,9 +298,9 @@ func TestSubscriptionDeviceListPrivateHTML(t *testing.T) {
 				t.Fatalf("unexpected summary: %+v", payload.DeviceSummary)
 			}
 			for _, row := range payload.DeviceSummary.Devices {
-				if len(row) != 2 || row["model"] == nil || row["os"] == nil { t.Fatalf("unexpected metadata: %v", row) }
+				if len(row) != 5 || row["model"] == nil || row["os"] == nil || row["lastSeen"] == nil || row["app"] == nil || row["appVersion"] == nil { t.Fatalf("unexpected metadata: %v", row) }
 			}
-			if strings.Contains(body, "OTHER-PRIVATE-MODEL") || strings.Contains(body, "private-hwid-") || strings.Contains(body, "other-hash") { t.Fatal("private identifiers or foreign data leaked") }
+			if strings.Contains(body, "OTHER-PRIVATE-MODEL") || strings.Contains(body, "private-hwid-") || strings.Contains(body, "other-hash") || strings.Contains(body, "private-ua-token") { t.Fatal("private identifiers or foreign data leaked") }
 			info := requestSub(t, router, http.MethodGet, "/sub/"+subID+"?format=info", "", "")
 			if strings.Contains(info.Body.String(), "deviceSummary") { t.Fatal("HTML-only device metadata leaked into info API") }
 		})

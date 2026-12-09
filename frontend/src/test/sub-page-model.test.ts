@@ -6,6 +6,11 @@ import {
   detectPlatform,
   resolveSubStatus,
   usagePercent,
+  sapphireGauge,
+  sapphireDownloads,
+  sapphireImport,
+  sapphirePlatform,
+  sapphirePlatforms,
 } from '@/pages/sub/subPageModel';
 
 const DAY = 86_400_000;
@@ -131,5 +136,51 @@ describe('buildSubApps', () => {
     expect(buildSubApps(withQuery).ios[0].url).toBe(
       `shadowrocket://add/sub://${rocket}?remark=Nova%20Net`,
     );
+  });
+});
+
+
+describe('Sapphire subscription', () => {
+  it('uses the real quota, with a bounded gauge', () => {
+    expect(sapphireGauge(702, 1000).percent).toBeCloseTo(70.2);
+    expect(sapphireGauge(702, 1000)).toMatchObject({ scale: 1000, limited: true });
+    expect(sapphireGauge(2000, 1000).percent).toBe(100);
+    expect(sapphireGauge(-10, 1000).percent).toBe(0);
+  });
+
+  it('expands the display range for unlimited traffic without inventing a quota', () => {
+    const gib = 1024 ** 3;
+    expect(sapphireGauge(gib / 2, 0)).toEqual({ percent: 50, scale: gib, limited: false });
+    expect(sapphireGauge(gib * 2, 0)).toEqual({ percent: 20, scale: gib * 10, limited: false });
+    expect(sapphireGauge(NaN, 0).percent).toBe(0);
+  });
+
+  it('offers official HTTPS downloads for every app and platform', () => {
+    for (const app of ['Happ', 'INCY'] as const) {
+      expect(Object.keys(sapphireDownloads[app])).toEqual([...sapphirePlatforms]);
+      for (const platform of sapphirePlatforms) {
+        expect(sapphireDownloads[app][platform].length).toBeGreaterThan(0);
+        for (const item of sapphireDownloads[app][platform]) {
+          expect(new URL(item.url).protocol).toBe('https:');
+        }
+      }
+    }
+    expect(sapphireDownloads.Happ['Apple TV'][0].url).not.toBe(sapphireDownloads.Happ.iOS[0].url);
+    expect(sapphireDownloads.INCY.Android[0].url).toContain('llc.itdev.incy');
+  });
+
+  it('imports the identical real subscription via each app and rejects invalid schemes', () => {
+    const url = 'https://example.com/sub/abc';
+    expect(sapphireImport('Happ', url)).toBe('happ://add/' + url);
+    expect(sapphireImport('INCY', url)).toBe('incy://add/' + url);
+    expect(sapphireImport('Happ', 'javascript:alert(1)')).toBe('');
+    expect(sapphireImport('INCY', '')).toBe('');
+  });
+
+  it('detects mobile, desktop and TV browsers separately', () => {
+    expect(sapphirePlatform('Macintosh')).toBe('macOS');
+    expect(sapphirePlatform('iPhone')).toBe('iOS');
+    expect(sapphirePlatform('Android 12 Android TV')).toBe('Android TV');
+    expect(sapphirePlatform('AppleTV')).toBe('Apple TV');
   });
 });
