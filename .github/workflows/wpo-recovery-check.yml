@@ -7,6 +7,10 @@ on:
       - 'internal/web/cascade/**'
       - 'internal/web/service/cascade.go'
       - 'internal/web/service/node_replacement*.go'
+      - 'internal/web/service/wpo_profile_clients*.go'
+      - 'internal/web/service/inbound_node.go'
+      - 'frontend/src/pages/hosts/HostInboundPicker.tsx'
+      - 'frontend/src/test/host-inbound-picker.test.tsx'
       - 'internal/web/controller/node.go'
       - 'deploy/wpo/install-wpo.py'
       - '.github/workflows/wpo-recovery-check.yml'
@@ -28,6 +32,18 @@ jobs:
         run: go test ./internal/web/cascade
       - name: Cascade service tests
         run: go test ./internal/web/service -run '^(TestCascade|TestWPOReplacement)'
+      - name: WPO profile enrollment
+        run: go test ./internal/web/service -run '^TestWPOProfileHostEnrollment$'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Host and grouped protocol tests
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test -- src/test/host-inbound-picker.test.tsx src/test/grouped-inbound-options.test.ts
       - name: Node controller compile
         run: go test ./internal/web/controller -run '^TestResolveNodeDisplayIPLiteral$'
 

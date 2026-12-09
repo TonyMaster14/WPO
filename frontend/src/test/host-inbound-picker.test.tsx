@@ -20,6 +20,19 @@ function Harness({ initial }: { initial: number[] }) {
     <output data-testid="ids">{JSON.stringify(value)}</output></>;
 }
 describe('Host node scope', () => {
+  it('requires an explicit node choice for a new host', () => {
+    renderWithProviders(<Harness initial={[]} />);
+    expect(screen.getByText('Выберите ноду')).toBeTruthy();
+    expect(screen.queryByRole('checkbox', {name:'VLESS Reality'})).toBeNull();
+    expect(screen.getByTestId('ids').textContent).toBe('[]');
+  });
+  it('restores a saved second node scope rather than the first node', () => {
+    renderWithProviders(<Harness initial={[21,22]} />);
+    expect(screen.getByText('Финляндия')).toBeTruthy();
+    expect(screen.getByRole('checkbox',{name:'VLESS Reality'}).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('checkbox',{name:'Hysteria 2'}).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByTestId('ids').textContent).toBe('[21,22]');
+  });
   it('scopes both protocols to one node without synthetic IDs', () => {
     const groups = scopedHostGroups(rows, 'node:1');
     expect(groups.map(g => g.ids)).toEqual([[11], [12]]);
