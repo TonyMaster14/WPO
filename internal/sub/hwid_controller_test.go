@@ -2,6 +2,8 @@ package sub
 
 import (
 	"encoding/json"
+	"fmt"
+	"strings"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -252,5 +254,54 @@ func TestSubscriptionHwidStatusHidesUnknownVersusDisabled(t *testing.T) {
 	}
 	if disabled.Body.Len() != 0 {
 		t.Fatalf("404 body = %q, want empty", disabled.Body.String())
+	}
+}
+
+func TestSubscriptionDeviceListPrivateHTML(t *testing.T) {
+	for _, limit := range []int{0, 5} {
+		t.Run(fmt.Sprint(limit), func(t *testing.T) {
+			router, subID := initHwidSubRouter(t, limit)
+			for i := 1; i <= 6; i++ {
+				req := httptest.NewRequest(http.MethodGet, "/sub/"+subID, nil)
+				req.Host = "sub.example.com"
+				req.Header.Set("X-HWID", fmt.Sprintf("private-hwid-%d", i))
+				req.Header.Set("X-Device-Model", fmt.Sprintf("Model-%d", i))
+				req.Header.Set("X-Device-OS", "iOS")
+				rec := httptest.NewRecorder()
+				router.ServeHTTP(rec, req)
+				want := http.StatusOK
+				if limit > 0 && i > limit { want = http.StatusNotFound }
+				if rec.Code != want { t.Fatalf("device %d: status %d, want %d", i, rec.Code, want) }
+			}
+			if rec := requestSub(t, router, http.MethodGet, "/sub/"+subID, "private-hwid-1", ""); rec.Code != http.StatusOK {
+				t.Fatalf("existing device rejected: %d", rec.Code)
+			}
+			if err := database.GetDB().Create(&model.ClientHwid{SubID:"other-private-sub", HwidHash:"other-hash", DeviceModel:"OTHER-PRIVATE-MODEL"}).Error; err != nil { t.Fatal(err) }
+			rec := requestSub(t, router, http.MethodGet, "/sub/"+subID, "", "text/html")
+			if rec.Code != http.StatusOK { t.Fatalf("HTML status %d", rec.Code) }
+			body := rec.Body.String()
+			_, tail, ok := strings.Cut(body, "window.__SUB_PAGE_DATA__=")
+			if !ok { t.Fatal("missing page data") }
+			raw, _, _ := strings.Cut(tail, ";</script>")
+			var payload struct {
+				DeviceSummary struct {
+					Limit int `json:"limit"`
+					Registered int `json:"registered"`
+					Devices []map[string]any `json:"devices"`
+				} `json:"deviceSummary"`
+			}
+			if err := json.Unmarshal([]byte(raw), &payload); err != nil { t.Fatal(err) }
+			want := 6
+			if limit > 0 { want = limit }
+			if payload.DeviceSummary.Limit != limit || payload.DeviceSummary.Registered != want || len(payload.DeviceSummary.Devices) != want {
+				t.Fatalf("unexpected summary: %+v", payload.DeviceSummary)
+			}
+			for _, row := range payload.DeviceSummary.Devices {
+				if len(row) != 2 || row["model"] == nil || row["os"] == nil { t.Fatalf("unexpected metadata: %v", row) }
+			}
+			if strings.Contains(body, "OTHER-PRIVATE-MODEL") || strings.Contains(body, "private-hwid-") || strings.Contains(body, "other-hash") { t.Fatal("private identifiers or foreign data leaked") }
+			info := requestSub(t, router, http.MethodGet, "/sub/"+subID+"?format=info", "", "")
+			if strings.Contains(info.Body.String(), "deviceSummary") { t.Fatal("HTML-only device metadata leaked into info API") }
+		})
 	}
 }
