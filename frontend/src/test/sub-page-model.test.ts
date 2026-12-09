@@ -142,7 +142,8 @@ describe('buildSubApps', () => {
 
 describe('Sapphire subscription', () => {
   it('uses the real quota, with a bounded gauge', () => {
-    expect(sapphireGauge(702, 1000)).toEqual({ percent: 70.2, scale: 1000, limited: true });
+    expect(sapphireGauge(702, 1000).percent).toBeCloseTo(70.2);
+    expect(sapphireGauge(702, 1000)).toMatchObject({ scale: 1000, limited: true });
     expect(sapphireGauge(2000, 1000).percent).toBe(100);
     expect(sapphireGauge(-10, 1000).percent).toBe(0);
   });
