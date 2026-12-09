@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Alert,
@@ -13,6 +13,7 @@ import {
   Switch,
   message,
 } from 'antd';
+import { InfoCircleOutlined, EyeOutlined, EyeInvisibleOutlined, CheckOutlined } from '@ant-design/icons';
 import { FormProvider, useForm, useWatch } from 'react-hook-form';
 import type { NodeRecord } from '@/api/queries/useNodesQuery';
 import type { RemoteInboundOption } from '@/api/queries/useNodeMutations';
@@ -71,22 +72,48 @@ export default function NodeFormModal({
   const methods = useForm<NodeFormValues>({ defaultValues: defaultValues() });
   const [messageApi, messageContextHolder] = message.useMessage();
 
-  const [enrollmentOpen, setEnrollmentOpen] = useState(false);
   const [enrollmentToken, setEnrollmentToken] = useState('');
+  const [enrollmentCopied, setEnrollmentCopied] = useState(false);
+  const [enrollmentExpires, setEnrollmentExpires] = useState(0);
   const [generating, setGenerating] = useState(false);
+  const [tokenVisible, setTokenVisible] = useState(false);
+  const enrollmentBusy = useRef(false);
+  const enrollmentSession = useRef(0);
+
   async function generateEnrollment() {
+    if (enrollmentBusy.current) return;
+    enrollmentBusy.current = true;
     setGenerating(true);
+    const session = enrollmentSession.current;
     try {
-      const msg = await HttpUtil.post<{ token: string }>('/panel/api/setting/apiTokens/create', {
-        name: 'WPO node enrollment ' + new Date().toISOString(),
-        scope: 'admin',
-        expiresAt: Date.now() + 7200000,
-      });
-      if (msg?.success && msg.obj?.token) setEnrollmentToken(msg.obj.token);
-      else messageApi.error(msg?.msg || 'Не удалось создать ключ');
+      let token = enrollmentToken;
+      if (!token || Date.now() >= enrollmentExpires) {
+        const expiresAt = Date.now() + 7200000;
+        const msg = await HttpUtil.post<{ token: string }>('/panel/api/setting/apiTokens/create', {
+          name: 'WPO node enrollment ' + new Date().toISOString(),
+          scope: 'admin',
+          expiresAt,
+        });
+        if (session !== enrollmentSession.current) return;
+        if (!msg?.success || !msg.obj?.token) {
+          messageApi.error(msg?.msg || 'Не удалось создать ключ');
+          return;
+        }
+        token = msg.obj.token;
+        setEnrollmentToken(token);
+        setEnrollmentExpires(expiresAt);
+      }
+      const copied = await ClipboardManager.copyText(token);
+      if (session !== enrollmentSession.current) return;
+      setEnrollmentCopied(copied);
+      if (!copied) messageApi.error('Не удалось скопировать ключ. Нажмите ещё раз.');
     } catch {
-      messageApi.error('Не удалось создать ключ');
+      if (session === enrollmentSession.current) {
+        setEnrollmentCopied(false);
+        messageApi.error('Не удалось получить или скопировать ключ');
+      }
     } finally {
+      enrollmentBusy.current = false;
       setGenerating(false);
     }
   }
@@ -126,7 +153,13 @@ export default function NodeFormModal({
   // Reset during render, not in an effect, so the first frame is already clean.
   const [synced, setSynced] = useState<{ mode: string; node: NodeRecord | null } | null>(null);
   if (!open) {
-    if (synced) setSynced(null);
+    if (synced) {
+      setSynced(null);
+      setEnrollmentToken('');
+      setEnrollmentCopied(false);
+      setEnrollmentExpires(0);
+      setTokenVisible(false);
+    }
   } else if (!synced || synced.mode !== mode || synced.node !== (node ?? null)) {
     setSynced({ mode, node: node ?? null });
     const base = defaultValues();
@@ -256,29 +289,15 @@ export default function NodeFormModal({
   }
 
   function close() {
-    if (!submitting) onOpenChange(false);
+    if (!submitting && !generating) {
+      enrollmentSession.current += 1;
+      onOpenChange(false);
+    }
   }
 
   return (
     <>
       {messageContextHolder}
-      <Modal open={open && enrollmentOpen} title="Ключ подключения ноды"
-        footer={null} mask={{ closable: false }} closable={!generating}
-        onCancel={() => { if (!generating) { setEnrollmentOpen(false); setEnrollmentToken(''); } }}>
-        <p>Запустите установщик WPO на новом VPS и выберите «Отдельная нода». Введите домен панели и этот ключ. После установки нода появится автоматически.</p>
-        <Alert type="warning" showIcon title="Временный ключ администратора — действует 2 часа. Не передавайте его другим." />
-        {enrollmentToken ? (
-          <>
-            <Input.Password readOnly value={enrollmentToken} style={{ marginTop: 12 }} />
-            <Button block style={{ marginTop: 8 }} onClick={async () => {
-              if (await ClipboardManager.copyText(enrollmentToken)) messageApi.success(t('copySuccess'));
-              else messageApi.error(t('copyFail'));
-            }}>Копировать ключ</Button>
-          </>
-        ) : (
-          <Button block type="primary" loading={generating} style={{ marginTop: 12 }} onClick={generateEnrollment}>Создать ключ</Button>
-        )}
-      </Modal>
       <Modal
         open={open}
         title={title}
@@ -291,15 +310,28 @@ export default function NodeFormModal({
         onCancel={close}
       >
         {mode === 'add' && (
-          <Alert type="info" showIcon style={{ marginBottom: 16 }}
-            title="Установка новой ноды на VPS"
-            description={<Button type="primary" onClick={() => setEnrollmentOpen(true)}>
-              Получить ключ подключения
-            </Button>}
-          />
+          <section className="wpo-node-enrollment" aria-label="Установка ноды">
+            <div className="wpo-node-enrollment-title">
+              <InfoCircleOutlined aria-hidden />
+              <span>Установка ноды</span>
+            </div>
+            <Button
+              type="primary"
+              className={enrollmentCopied ? 'wpo-node-key is-copied' : 'wpo-node-key'}
+              icon={enrollmentCopied ? <CheckOutlined /> : undefined}
+              loading={generating}
+              onClick={generateEnrollment}
+              title="Временный ключ администратора: действует 2 часа. Не передавайте его другим."
+            >
+              {enrollmentCopied ? 'Ключ скопирован' : enrollmentToken ? 'Копировать ключ' : 'Получить ключ'}
+            </Button>
+            <span className="wpo-node-key-status" role="status">
+              {enrollmentCopied ? 'Ключ скопирован в буфер обмена' : ''}
+            </span>
+          </section>
         )}
         <FormProvider {...methods}>
-          <Form layout="vertical">
+          <Form layout="vertical" autoComplete="off">
             <Row gutter={16}>
               <Col xs={24} md={12}>
                 <FormField
@@ -432,7 +464,20 @@ export default function NodeFormModal({
               tooltip={t('pages.nodes.apiTokenHint')}
               extra={editingWithToken ? t('pages.nodes.apiTokenKeepHint') : undefined}
             >
-              <Input.Password
+              <Input
+                type={tokenVisible || (typeof CSS !== 'undefined' && CSS.supports('-webkit-text-security', 'disc')) ? 'text' : 'password'}
+                autoComplete="off"
+                name="wpo-node-access-credential"
+                spellCheck={false}
+                autoCapitalize="none"
+                data-1p-ignore
+                data-lpignore="true"
+                data-bwignore="true"
+                className={tokenVisible ? 'wpo-node-token' : 'wpo-node-token is-masked'}
+                suffix={<Button type="text" size="small"
+                  aria-label={tokenVisible ? 'Скрыть токен' : 'Показать токен'}
+                  icon={tokenVisible ? <EyeOutlined /> : <EyeInvisibleOutlined />}
+                  onClick={() => setTokenVisible(v => !v)} />}
                 placeholder={
                   editingWithToken
                     ? t('pages.nodes.apiTokenKeepHint')

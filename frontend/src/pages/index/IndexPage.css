@@ -226,8 +226,14 @@
 
 .ov-tile-icon {
   display: inline-flex;
-  font-size: 15px;
+  align-items: center;
+  justify-content: center;
+  width: 21px;
+  height: 21px;
+  flex-shrink: 0;
+  font-size: 21px;
 }
+.ov-tile-icon svg { width: 21px; height: 21px; }
 
 .ov-tile-value {
   display: flex;
