@@ -8,7 +8,7 @@ import gzip
 import hashlib
 import tempfile
 import platform
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
@@ -282,8 +282,9 @@ def preflight(domains, expected_ips, resume=False):
             k,v=line.split("=",1); osrelease[k]=v.strip('"')
     if osrelease.get("ID")!="ubuntu" or osrelease.get("VERSION_ID")!="24.04":
         raise RuntimeError("Тестовый релиз рассчитан на Ubuntu 24.04 LTS")
-    if shutil.disk_usage("/opt").free < 10*1024**3:
-        raise RuntimeError("Нужно минимум 10 ГиБ свободного места для сборки")
+    required_space = 4 if os.environ.get("WPO_RELEASE_IMAGE") else 10
+    if shutil.disk_usage("/opt").free < required_space*1024**3:
+        raise RuntimeError(f"Нужно минимум {required_space} ГиБ свободного места для установки")
     check_addresses(domains, expected_ips)
     # Check host ports across available IP families before any package changes.
     for port,kind in [(80,socket.SOCK_STREAM),(443,socket.SOCK_STREAM),(443,socket.SOCK_DGRAM),
@@ -374,6 +375,10 @@ def issue_certificate(domain, email, index, total):
     print("Сертификат установлен",flush=True)
 
 class ACMEHandler(SimpleHTTPRequestHandler):
+    def list_directory(self, path):
+        self.send_error(404)
+        return None
+
     def log_message(self, fmt, *args):
         if _install_log is not None:
             _install_log.write((fmt % args) + "\n")
@@ -387,25 +392,53 @@ def require_app():
     return binary
 
 
-def prepare_node_components(node,email):
-    # Serve only the ACME webroot while the two images download. No Nginx
-    # download or container startup is required before certificate issuance.
+class ACMEIPv6Server(ThreadingHTTPServer):
+    address_family = socket.AF_INET6
+    def server_bind(self):
+        self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+        super().server_bind()
+
+
+def prepare_components(domains,email, *, ipv6=False, site_job=None):
+    """Overlap independent downloads, site preparation and ACME challenges.
+    Certbot itself runs serially because its account/config directory is shared."""
     handler=partial(ACMEHandler,directory=str(ROOT/"acme"))
-    with ThreadingHTTPServer(("0.0.0.0",80),handler) as listener:
-        worker=Thread(target=listener.serve_forever,daemon=True)
-        worker.start()
+    with ExitStack() as stack:
+        listeners=[stack.enter_context(ThreadingHTTPServer(("0.0.0.0",80),handler))]
+        if ipv6:
+            listeners.append(stack.enter_context(ACMEIPv6Server(("::",80),handler)))
+        workers=[]
         try:
-            with ThreadPoolExecutor(max_workers=3) as pool:
+            for listener in listeners:
+                worker=Thread(target=listener.serve_forever,daemon=True)
+                worker.start()
+                workers.append((listener,worker))
+            with ThreadPoolExecutor(max_workers=4) as pool:
                 nginx=pool.submit(ensure_nginx_image)
                 runtime=pool.submit(build_image)
                 app=pool.submit(require_app)
-                issue_certificate(node,email,1,1)
+                site=pool.submit(site_job) if site_job else None
+                for i,domain in enumerate(domains,1):
+                    issue_certificate(domain,email,i,len(domains))
                 nginx.result()
                 runtime.result()
-                return app.result()
+                binary=app.result()
+                if site: site.result()
+                return binary
         finally:
-            listener.shutdown()
-            worker.join()
+            for listener,worker in workers:
+                listener.shutdown()
+                worker.join()
+
+
+def prepare_node_components(node,email):
+    return prepare_components([node],email)
+
+
+def prepare_install_sites(node,sub,archive,language):
+    sites.ensure_node_site(node,ROOT/"sites",archive,language=language)
+    if sub: write_subscription_landing(sub)
+    print("Шаблоны сайтов установлены",flush=True)
 
 
 def verify_certificate(domain):
@@ -423,8 +456,9 @@ def resumable_build(panel,node,sub,domains):
             and not (ROOT/"node-local-credentials").exists()
             and (ROOT/"install-stage").read_text().strip() in ("Установка панели и ноды" if panel else "Установка ноды", "Выпуск сертификатов ACME")
             and json.loads((ROOT/"compose.json").read_text())==compose_config(panel,node,sub,False)
-            and all((ROOT/"sites"/d/"index.html").is_file() for d in (node,sub) if d)
-            and {p.name for p in (ROOT/"sites").iterdir() if p.is_dir()}<={d for d in (panel,node,sub) if d})
+            and ((ROOT/"install-stage").read_text().strip()=="Выпуск сертификатов ACME"
+                 or all((ROOT/"sites"/d/"index.html").is_file() for d in (node,sub) if d))
+            and (not (ROOT/"sites").exists() or {p.name for p in (ROOT/"sites").iterdir() if p.is_dir()}<={d for d in (panel,node,sub) if d}))
     except (OSError,ValueError):
         return False
 
@@ -504,27 +538,21 @@ def install_impl(args):
     resume=resumable_build(panel,node,sub,domains)
     resume_acme=resume and (ROOT/"install-stage").read_text().strip()=="Выпуск сертификатов ACME"
     preflight(domains,args.expected_ip,resume=resume)
+    ipv6=any(info[0]==socket.AF_INET6 for domain in domains for info in socket.getaddrinfo(domain,None))
     os.umask(0o022)  # Nginx workers must read ACME webroot and public assets.
     email=collect_email(args.email)
     remote=None; remote_token=None
     if not panel:
         remote="https://"+sites.domain_name(args.manager or input("Домен панели: "))
-        remote_token=input("Ключ подключения из раздела Ноды → Добавить ноду: ").strip()
+        remote_token=getpass.getpass("Ключ подключения из раздела Ноды → Добавить ноду: ").strip()
         if not remote_token: raise RuntimeError("Токен обязателен")
         api(remote,remote_token,"server/status")
         args.installation_report=(remote,remote_token,node,label)
         report_node_installation(args,"installing")
     binary=None
-    if resume_acme and not panel:
-        print("Продолжение установки ноды.",flush=True)
-        binary=prepare_node_components(node,email)
-    elif resume_acme:
+    if resume_acme:
         print("Продолжение установки с выпуска сертификатов.",flush=True)
-        ensure_nginx_image()
-        compose("up","-d","--pull","never")
-        for i,d in enumerate(domains,1):
-            issue_certificate(d,email,i,len(domains))
-        compose("down")
+        binary=prepare_components(domains,email,ipv6=ipv6,site_job=partial(prepare_install_sites,node,sub,args.archive,language))
     elif resume:
         print("Продолжение установки после ошибки сборки.",flush=True)
         for i,d in enumerate(domains,1):
@@ -538,29 +566,19 @@ def install_impl(args):
         present=installed_packages()
         if not all(package_present(p,present) for p in required):
             run("apt-get","update")
-            run("apt-get","install","-y",*(("--no-install-recommends",) if not panel else ()),*required)
+            run("apt-get","install","-y","--no-install-recommends",*required)
         run("systemctl","enable","--now","docker")
         ROOT.mkdir(mode=0o700)
         stage("Установка шаблона сайта")
         (ROOT/"acme").mkdir()
         (ROOT/"node").mkdir()
         if panel: (ROOT/"panel").mkdir()
-        sites.ensure_node_site(node,ROOT/"sites",args.archive,language=language)
-        if sub: write_subscription_landing(sub)
-        print("Шаблон сайта установлен",flush=True)
         stage("Выпуск сертификатов ACME")
         # HTTP-only ACME listener. The same webroot is retained for renewals.
         write(ROOT/"nginx.conf",nginx_config(panel,node,sub,False))
         write(ROOT/"compose.json",json.dumps(compose_config(panel,node,sub,False),indent=2))
-        if not panel:
-            binary=prepare_node_components(node,email)
-        else:
-            ensure_nginx_image()
-            compose("up","-d","--pull","never")
-            for i,d in enumerate(domains,1):
-                issue_certificate(d,email,i,len(domains))
-            print(f"Все сертификаты установлены: {len(domains)}/{len(domains)}.",flush=True)
-            compose("down")
+        binary=prepare_components(domains,email,ipv6=ipv6,site_job=partial(prepare_install_sites,node,sub,args.archive,language))
+        print(f"Все сертификаты установлены: {len(domains)}/{len(domains)}.",flush=True)
     if resume: sites.ensure_node_site(node,ROOT/"sites",args.archive,language=language)
     stage("Установка панели и ноды" if panel else "Установка ноды")
     print("Загрузка и запуск компонентов..." if os.environ.get("WPO_RELEASE_IMAGE") else "Сборка и запуск компонентов...",flush=True)
@@ -594,9 +612,8 @@ def install_impl(args):
         pwd=password if name=="panel" else node_password
         compose("exec","-T",name,"/app/x-ui","setting","-username","admin","-password",pwd,
                 "-port","2053","-webBasePath","/",capture=True)
-        compose("restart",name)
+    compose("restart",*(["panel","node"] if panel else ["node"]))
     stage("Создание подключений")
-    if panel: time.sleep(3)
     node_token=get_token("node","admin")
     nodebase="http://127.0.0.1:12053"
     wait_api(nodebase,node_token)
@@ -646,13 +663,10 @@ def install_impl(args):
         if isinstance(synced,list) and {"vless","hysteria"}.issubset({i.get("protocol") for i in synced if i.get("nodeId")==node_id and i.get("enable") and i.get("port")==443}): break
         time.sleep(2)
     else: raise RuntimeError("Панель не подтвердила синхронизацию двух подключений")
-    with urllib.request.urlopen("https://"+node,timeout=20) as response:
-        if response.status!=200: raise RuntimeError("Сайт ноды недоступен")
+    verify_node_site(node)
     if panel:
-        with urllib.request.urlopen("https://"+panel,timeout=20) as response:
-            if response.status != 200: raise RuntimeError("Панель недоступна")
-        with urllib.request.urlopen("https://"+sub+"/",timeout=20) as response:
-            if response.status != 200: raise RuntimeError("Домен подписок недоступен")
+        verify_panel_assets({"panel":panel,"sub":sub})
+    print("HTTPS, сайты, логотип и интерфейс проверены.",flush=True)
 
     # Persist renewal hook and settings only after API registration succeeds.
     write(Path("/etc/letsencrypt/renewal-hooks/deploy/wpo.sh"),
@@ -711,13 +725,14 @@ def backup():
         finally:
             compose("up","-d","--pull","never")
         print("Службы запущены. Сжатие резервной копии...",flush=True)
-        fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
-        try:
-            with os.fdopen(fd,"wb") as out, gzip.GzipFile(fileobj=out,mode="wb",compresslevel=1) as zipped, snapshot.open("rb") as src:
+        packed=Path(tmp)/"backup.tar.gz"
+        fd=os.open(packed,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+        with os.fdopen(fd,"wb") as out:
+            with gzip.GzipFile(fileobj=out,mode="wb",compresslevel=1) as zipped, snapshot.open("rb") as src:
                 shutil.copyfileobj(src,zipped,1024*1024)
-        except BaseException:
-            path.unlink(missing_ok=True)
-            raise
+            out.flush()
+            os.fsync(out.fileno())
+        os.link(packed,path)  # Atomic publication, never overwrite a prior backup.
     print("Резервная копия данных:",path,flush=True)
 
 def download_app():
@@ -731,7 +746,7 @@ def download_app():
     except urllib.error.HTTPError as e:
         if e.code==404: return None
         raise
-    if not re.fullmatch(r"wpo-app-[a-f0-9]{40}", release.get("tag_name", "")):
+    if release.get("draft") or release.get("prerelease") or not re.fullmatch(r"wpo-app-[a-f0-9]{40}", release.get("tag_name", "")):
         raise RuntimeError("Готовое обновление приложения пока не опубликовано")
     assets = {a["name"]:a for a in release["assets"]}
     tag = release["tag_name"]
@@ -862,6 +877,42 @@ def refresh_public_subscription_site():
     print("Публичная страница подписок обновлена: https://"+domain+"/", flush=True)
 
 
+def verify_panel_assets(state):
+    try:
+        time.sleep(1)
+        with urllib.request.urlopen("https://"+state["panel"]+"/",timeout=8) as response:
+            html=response.read(2_000_000)
+        with urllib.request.urlopen("https://"+state["panel"]+"/wpo-panel.js?v=23",timeout=8) as response:
+            js=response.read(100_000)
+        with urllib.request.urlopen("https://"+state["panel"]+"/wpo-icon.png?v=18",timeout=8) as response:
+            icon=response.read(100_000)
+        with urllib.request.urlopen("https://"+state["panel"]+"/wpo-favicon-v15.ico",timeout=8) as response:
+            favicon=response.read(100_000)
+        if favicon!=(ROOT/"sites"/state["sub"]/"favicon.ico").read_bytes() or b'href="/favicons/wpo-32x32.png?v=18"' not in html: raise RuntimeError("Favicon не доставлен браузеру")
+        for size in (16,32,180,192,512):
+            name=f"favicons/wpo-{size}x{size}.png"
+            with urllib.request.urlopen("https://"+state["panel"]+"/"+name,timeout=8) as response:
+                if response.read(100_000)!=(ROOT/"sites"/state["sub"]/name).read_bytes(): raise RuntimeError("Favicon не доставлен: "+name)
+        if icon!=(ROOT/"sites"/state["sub"]/"wpo-icon.png").read_bytes(): raise RuntimeError("Логотип не доставлен браузеру")
+        if b'/wpo-panel.js?v=23' not in html or js != (ROOT/'sites'/state['sub']/'wpo-panel.js').read_bytes() or b'openCalendar' not in js:
+            raise RuntimeError("файлы интерфейса не доставлены браузеру")
+    except (OSError,RuntimeError) as error:
+        raise RuntimeError("Проверка интерфейса: "+str(error)) from error
+    for name in ("index.html","wpo-sub.js","wpo-sub.css"):
+        url="https://"+state["sub"]+"/"+("" if name=="index.html" else name)
+        expected=(ROOT/"sites"/state["sub"]/name).read_bytes()
+        with urllib.request.urlopen(url,timeout=12) as response:
+            if response.read(len(expected)+1)!=expected:
+                raise RuntimeError("Не доставлен файл подписки: "+name)
+
+
+def verify_node_site(node):
+    expected=(ROOT/"sites"/node/"index.html").read_bytes()
+    with urllib.request.urlopen("https://"+node+"/",timeout=20) as response:
+        if response.read(len(expected)+1)!=expected:
+            raise RuntimeError("HTTPS возвращает другой сайт ноды")
+
+
 def repair_installation():
     state=json.loads((ROOT/"state.json").read_text())
     node=sites.domain_name(state["node"])
@@ -893,26 +944,7 @@ def repair_installation():
     if state.get("panel"):
         compose("exec","-T","nginx","nginx","-t",capture=True)
         compose("exec","-T","nginx","nginx","-s","reload",capture=True)
-        try:
-            time.sleep(1)
-            with urllib.request.urlopen("https://"+state["panel"]+"/",timeout=8) as response:
-                html=response.read(2_000_000)
-            with urllib.request.urlopen("https://"+state["panel"]+"/wpo-panel.js?v=23",timeout=8) as response:
-                js=response.read(100_000)
-            with urllib.request.urlopen("https://"+state["panel"]+"/wpo-icon.png?v=18",timeout=8) as response:
-                icon=response.read(100_000)
-            with urllib.request.urlopen("https://"+state["panel"]+"/wpo-favicon-v15.ico",timeout=8) as response:
-                favicon=response.read(100_000)
-            if favicon!=(ROOT/"sites"/state["sub"]/"favicon.ico").read_bytes() or b'href="/favicons/wpo-32x32.png?v=18"' not in html: raise RuntimeError("Favicon не доставлен браузеру")
-            for size in (16,32,180,192,512):
-                name=f"favicons/wpo-{size}x{size}.png"
-                with urllib.request.urlopen("https://"+state["panel"]+"/"+name,timeout=8) as response:
-                    if response.read(100_000)!=(ROOT/"sites"/state["sub"]/name).read_bytes(): raise RuntimeError("Favicon не доставлен: "+name)
-            if icon!=(ROOT/"sites"/state["sub"]/"wpo-icon.png").read_bytes(): raise RuntimeError("Логотип не доставлен браузеру")
-            if b'/wpo-panel.js?v=23' not in html or js != (ROOT/'sites'/state['sub']/'wpo-panel.js').read_bytes() or b'openCalendar' not in js:
-                raise RuntimeError("файлы интерфейса не доставлены браузеру")
-        except (OSError,RuntimeError) as error:
-            raise RuntimeError("Проверка интерфейса: "+str(error)) from error
+        verify_panel_assets(state)
     try:
         index=ROOT/"sites"/node/"index.html"
         with urllib.request.urlopen("https://"+node+"/",timeout=12) as response:
@@ -1095,10 +1127,10 @@ def main():
     p.add_argument("--check",action="store_true",help="Проверить генератор, ничего не устанавливать")
     a=p.parse_args()
     if a.refresh_sub_site:
-        refresh_public_subscription_site()
+        with maintenance_lock(): refresh_public_subscription_site()
         return
     if a.set_site_language:
-        set_site_language(a.set_site_language, a.archive)
+        with maintenance_lock(): set_site_language(a.set_site_language, a.archive)
         return
     if a.update_app:
         with maintenance_lock(), install_logging(): update_app()
@@ -1125,7 +1157,7 @@ def main():
             if choice=="0": return
             if choice=="9":
                 try:
-                    uninstall()
+                    with maintenance_lock(): uninstall()
                 except Exception as e:
                     print(f"Удаление не завершено: {e}",flush=True)
                     input("Нажмите Enter для возврата в меню: ")
@@ -1137,6 +1169,8 @@ def main():
             if input("Проверить продление сейчас? [y/N]: ").lower()=="y": run("certbot","renew")
             return
         if choice=="5":
+            if Path("/usr/local/bin/wpo").is_file():
+                os.execv("/usr/local/bin/wpo",["wpo","--update"])
             with maintenance_lock(), install_logging(): update()
             return
         if choice=="6":
