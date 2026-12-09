@@ -229,6 +229,14 @@ def wait_api(base, token):
         except Exception: time.sleep(2)
     raise RuntimeError("API не запустился")
 
+def api_object(value):
+    """The live API emits nested JSON objects; older APIs may use JSON strings."""
+    if value is None or value=="": return {}
+    if isinstance(value,str): value=json.loads(value)
+    if not isinstance(value,dict): raise ValueError("Некорректный объект JSON в ответе API")
+    return value
+
+
 def standard_profiles(rows, node_id=None):
     """Recognize the two installer-created profiles, not just protocol names."""
     if not isinstance(rows,list): raise RuntimeError("API не вернул список подключений")
@@ -240,7 +248,7 @@ def standard_profiles(rows, node_id=None):
         if not row.get("enable") or row.get("port")!=443: continue
         proto=row.get("protocol")
         if proto not in ("vless","hysteria"): continue
-        stream=json.loads(row.get("streamSettings") or "{}")
+        stream=api_object(row.get("streamSettings"))
         tag=row.get("tag","")
         if node_id is not None: tag=tag.removeprefix(f"n{node_id}-")
         if proto=="vless":
@@ -259,7 +267,7 @@ def standard_profiles(rows, node_id=None):
 def profile_members(row):
     """Compare identities without ever logging keys or subscription IDs."""
     members={}
-    for client in json.loads(row.get("settings") or "{}").get("clients",[]):
+    for client in api_object(row.get("settings")).get("clients") or []:
         email=client.get("email")
         key=client.get("id") if row["protocol"]=="vless" else client.get("auth")
         if not email or not key or email in members:

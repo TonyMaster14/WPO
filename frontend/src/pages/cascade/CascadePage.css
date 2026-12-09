@@ -36,3 +36,26 @@
   justify-content: flex-start;
 }
 .cascade-actions .ant-btn { white-space: nowrap; }
+
+/* Persistent configured-state indicator, independent of temporary notices. */
+.cascade-status-dot {
+  --cascade-status-color: #ef4444;
+  position: relative; display: inline-block; flex: none;
+  width: 9px; height: 9px; border-radius: 50%;
+  margin-inline: 5px 8px; vertical-align: middle;
+  background: var(--cascade-status-color);
+}
+.cascade-status-dot.is-active { --cascade-status-color: #22c55e; }
+.cascade-status-dot::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit;
+  background: var(--cascade-status-color);
+  animation: cascade-status-pulse 1.8s ease-out infinite;
+  pointer-events: none;
+}
+@keyframes cascade-status-pulse {
+  0% { transform: scale(1); opacity: .48; }
+  75%, 100% { transform: scale(2.2); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cascade-status-dot::after { animation: none; opacity: 0; }
+}

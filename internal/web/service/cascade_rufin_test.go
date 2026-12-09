@@ -84,3 +84,27 @@ func TestCascadeRUFINUpgradeLegacyOnly(t *testing.T) {
   got,err:=s.getString(key);if err!=nil||got!=value{t.Fatal(key,"migration mismatch",err)}
  }
 }
+
+func TestCascadeRUFINKeepsAdblockChoice(t *testing.T) {
+ initHappTestDB(t)
+ s:=&SettingService{}
+ base,err:=CascadeRUFINProfile([]string{"extra.example"});if err!=nil{t.Fatal(err)}
+ withAds:=strings.Replace(legacyRUFINBase,`"BlockSites":[]`,`"BlockSites":["geosite:category-ads-all"]`,1)
+ if err:=s.setString("subRoutingRules",withAds);err!=nil{t.Fatal(err)}
+ for i:=0;i<2;i++{if err:=s.ApplyCascadeRUFIN(base);err!=nil{t.Fatal(err)}}
+ for _,key:=range []string{"subRoutingRules","subJsonRoutingRules"}{
+  value,err:=s.getString(key);if err!=nil{t.Fatal(err)}
+  parsed:=decodeStoredRUFIN(value)
+  if !profileHasAdblock(parsed){t.Fatal("AdBlock disappeared",key)}
+  if !strings.Contains(value,"happ://routing/onadd/"){t.Fatal("invalid deeplink")}
+  found:=false
+  for _,rule:=range parsed["DirectSites"].([]any){if rule=="domain:extra.example"{found=true}}
+  if !found{t.Fatal("custom cascade domain disappeared")}
+ }
+ // Explicitly turning the primary profile's AdBlock off must take precedence.
+ if err:=s.setString("subRoutingRules",base);err!=nil{t.Fatal(err)}
+ if err:=s.ApplyCascadeRUFIN(base);err!=nil{t.Fatal(err)}
+ for _,key:=range []string{"subRoutingRules","subJsonRoutingRules"}{
+  value,err:=s.getString(key);if err!=nil||value!=base{t.Fatal("AdBlock was re-enabled",key,err)}
+ }
+}

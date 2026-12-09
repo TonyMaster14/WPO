@@ -25,6 +25,11 @@ export function CascadeForm() {
   const [exit, setExit] = useState<number>();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState('');
+  useEffect(() => {
+    if (!result) return;
+    const timer = window.setTimeout(() => setResult(''), 5000);
+    return () => window.clearTimeout(timer);
+  }, [result]);
   const [saved, setSaved] = useState<SavedCascade | null>(null);
   const [restoring, setRestoring] = useState(true);
   const [restoreError, setRestoreError] = useState('');
@@ -45,8 +50,8 @@ export function CascadeForm() {
         }
         const config = response.obj as SavedCascade | null;
         setSaved(config);
-        setEntry(config?.entryId);
-        setExit(config?.exitId);
+        setEntry(config && !config.block ? config.entryId : undefined);
+        setExit(config && !config.block ? config.exitId : undefined);
       } catch (e) {
         if (!controller.signal.aborted) setRestoreError(e instanceof Error ? e.message : 'Не удалось загрузить каскад');
       } finally {
@@ -57,7 +62,8 @@ export function CascadeForm() {
   }, [retry]);
   const [modal, modalContext] = Modal.useModal();
   const [msg, msgContext] = message.useMessage();
-  const options = nodes.filter(n => !n.transitive && (n.enable || n.id === saved?.entryId || n.id === saved?.exitId)).map(n => {
+  const active = saved !== null && !saved.block;
+  const options = nodes.filter(n => !n.transitive && (n.enable || (active && (n.id === saved?.entryId || n.id === saved?.exitId)))).map(n => {
     const identity = nodeIdentity(n.name);
     return {
       value: n.id,
@@ -74,19 +80,28 @@ export function CascadeForm() {
   const valid = !!entry && !!exit && entry !== exit &&
     options.some(n => n.value === entry && !n.disabled) &&
     options.some(n => n.value === exit && !n.disabled);
-  const savedMatches = saved !== null && entry === saved.entryId && exit === saved.exitId;
-  const savedStatus = savedMatches && !restoring && !restoreError
-    ? (saved?.block ? 'Каскад отключён.' : 'Каскад включён.')
-    : '';
+  const canDisable = active && saved !== null &&
+    options.some(n => n.value === saved.entryId && !n.disabled) &&
+    options.some(n => n.value === saved.exitId && !n.disabled);
   function apply(block: boolean) {
-    if (locked || !valid || !entry || !exit) return;
-    const config: SavedCascade = { entryId: entry, exitId: exit, domains: saved?.domains ?? [], block };
+    if (locked) return;
+    // Disable the route actually configured, not an unapplied draft selection.
+    let config: SavedCascade;
+    if (block) {
+      if (!canDisable || !saved) return;
+      config = { ...saved, block: true };
+    } else {
+      if (!valid || !entry || !exit) return;
+      config = { entryId: entry, exitId: exit, domains: saved?.domains ?? [], block: false };
+    }
     const submit = async () => {
         setBusy(true); setResult('');
         try {
           const response = await HttpUtil.post('/panel/api/nodes/cascade', config, { headers: { 'Content-Type': 'application/json' }, silent: true, timeout: 120000 });
           if (!response?.success) throw new Error(response?.msg || 'Не удалось применить каскад');
           setSaved(config);
+          setEntry(block ? undefined : config.entryId);
+          setExit(block ? undefined : config.exitId);
           setResult(block ? 'Каскад отключён.' : 'Каскад включён. Обновите, пожалуйста, подписку в Happ.');
         } catch (e) { msg.error(e instanceof Error ? e.message : 'Ошибка каскада'); }
         finally { setBusy(false); }
@@ -112,12 +127,19 @@ export function CascadeForm() {
       </div>
       <Space wrap className="cascade-actions" align="center">
         <Button type="primary" disabled={locked || !valid} loading={busy} onClick={() => apply(false)}>Применить каскад</Button>
-        <Button danger disabled={locked || !valid} onClick={() => apply(true)}>Отключить каскад</Button>
+        <Button danger disabled={locked || !canDisable} onClick={() => apply(true)}>Отключить каскад</Button>
+        {!restoring && !restoreError && (
+          <span
+            role="status"
+            aria-label={active ? 'Каскад включён' : 'Каскад отключён'}
+            title={active ? 'Сохранённое состояние: каскад включён' : 'Сохранённое состояние: каскад отключён'}
+            className={`cascade-status-dot ${active ? 'is-active' : 'is-inactive'}`}
+          />
+        )}
       </Space>
       {restoreError && <Alert showIcon type="error" message={restoreError}
         action={<Button size="small" onClick={() => setRetry(n => n + 1)}>Повторить</Button>} />}
-      {!restoreError && (result || savedStatus) && <Alert showIcon type="success" message={result || savedStatus} />}
-      {!loading && savedMatches && !valid && <Alert showIcon type="warning" message="Сохранённая нода недоступна." />}
+      {!restoreError && result && <Alert showIcon type="success" message={result} />}
     </section>
   );
 }

@@ -58,10 +58,61 @@ func CascadeRUFINProfile(domains []string) (string, error) {
 	return link, nil
 }
 
+// decodeStoredRUFIN recognizes a local Happ profile without fetching remote URLs.
+func decodeStoredRUFIN(raw string) map[string]any {
+ raw=strings.TrimSpace(raw)
+ for _,prefix:=range []string{"happ://routing/onadd/","happ://routing/add/"}{
+  if payload,ok:=strings.CutPrefix(raw,prefix);ok{
+   var decoded []byte
+   var err error
+   for _,encoding:=range []*base64.Encoding{base64.StdEncoding,base64.RawStdEncoding,base64.URLEncoding,base64.RawURLEncoding}{
+    decoded,err=encoding.DecodeString(payload)
+    if err==nil{break}
+   }
+   if err!=nil{return nil}
+   raw=string(decoded)
+   break
+  }
+ }
+ var profile map[string]any
+ if json.Unmarshal([]byte(raw),&profile)!=nil{return nil}
+ return profile
+}
+
+func profileHasAdblock(profile map[string]any) bool {
+ rules,_:=profile["BlockSites"].([]any)
+ for _,rule:=range rules{
+  if value,ok:=rule.(string);ok&&value=="geosite:category-ads-all"{return true}
+ }
+ return false
+}
+
 // ApplyCascadeRUFIN writes only the four relevant settings, in one transaction.
 // Other settings, including credentials, are never rewritten.
 func (s *SettingService) ApplyCascadeRUFIN(profile string) error {
 	return database.GetDB().Transaction(func(tx *gorm.DB) error {
+        // Happ is the primary user selection. Use the JSON setting only when
+        // the Happ setting is absent or blank. Never turn ads on merely because
+        // an older secondary profile still contains the rule.
+        var existing model.Setting
+        err:=tx.Where("key = ?","subRoutingRules").First(&existing).Error
+        if err!=nil&&!database.IsNotFound(err){return err}
+        if database.IsNotFound(err)||strings.TrimSpace(existing.Value)==""{
+          existing=model.Setting{}
+          err=tx.Where("key = ?","subJsonRoutingRules").First(&existing).Error
+          if err!=nil&&!database.IsNotFound(err){return err}
+        }
+        if profileHasAdblock(decodeStoredRUFIN(existing.Value)){
+          next:=decodeStoredRUFIN(profile)
+          if next==nil{return fmt.Errorf("invalid RU-FIN profile")}
+          if !profileHasAdblock(next){
+            rules,_:=next["BlockSites"].([]any)
+            next["BlockSites"]=append(rules,"geosite:category-ads-all")
+            raw,e:=json.Marshal(next);if e!=nil{return e}
+            profile="happ://routing/onadd/"+base64.StdEncoding.EncodeToString(raw)
+          }
+          if len(profile)>8<<10{return fmt.Errorf("RU-FIN routing profile exceeds header limit")}
+        }
 		settings := []struct{ key, value string }{
 			{"subHappAutoDetect", "true"},
 			{"subEnableRouting", "true"},
