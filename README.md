@@ -28,10 +28,12 @@ sudo bash -c 'curl -fsSL https://raw.githubusercontent.com/TonyMaster14/WPO/main
 ## Структура проекта
 
 - [`deploy/wpo`](deploy/wpo/) — установщик, шаблоны, тесты.
-- [`deploy/docker`](deploy/docker/) — вспомогательные скрипты образа.
+- [`deploy/docker`](deploy/docker/) — Dockerfile, Compose и скрипты образа.
 - [`deploy/legacy`](deploy/legacy/) — исходные скрипты 3x-ui, не используйте для установки WPO.
 - [`frontend`](frontend/) и [`internal`](internal/) — приложение.
 - [`docs`](docs/) — документация, переводы и архив.
+
+Команды разработчика: `make -f deploy/Makefile help`. Сборка Docker из корня: `docker build -f deploy/docker/Dockerfile .`.
 
 ## Проект
 

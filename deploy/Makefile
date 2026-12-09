@@ -28,7 +28,7 @@ gen-check: gen ## Fail if generated files are stale
 
 .PHONY: lint-go
 lint-go: dist-stub ## golangci-lint on Go sources
-	golangci-lint run
+	golangci-lint run --config deploy/config/.golangci.yml
 
 .PHONY: lint-fe
 lint-fe: ## oxlint on frontend sources

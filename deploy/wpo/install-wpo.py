@@ -99,7 +99,7 @@ def build_image():
     arch={"x86_64":"amd64","aarch64":"arm64","armv7l":"arm","armv6l":"arm","i686":"386"}.get(machine)
     if not arch: raise RuntimeError("Неподдерживаемая архитектура: "+machine)
     variant={"armv7l":"v7","armv6l":"v6"}.get(machine,"")
-    dockerfile=SOURCE/"Dockerfile.fast" if (SOURCE/"internal/web/dist/index.html").is_file() else SOURCE/"Dockerfile"
+    dockerfile=SOURCE/"deploy/docker/Dockerfile.fast" if (SOURCE/"internal/web/dist/index.html").is_file() else SOURCE/"deploy/docker/Dockerfile"
     run("docker","build","-f",str(dockerfile),"--build-arg","TARGETARCH="+arch,"--build-arg","TARGETVARIANT="+variant,"-t",IMAGE,str(SOURCE))
 
 def write(path, content, mode=0o644):
