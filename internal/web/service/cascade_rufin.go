@@ -89,8 +89,8 @@ func (s *SettingService) ApplyCascadeRUFIN(profile string) error {
 }
 
 // UpgradeLegacyRUFIN updates only the exact old WPO preset (including the
-// optional ad-block toggle). Custom, disabled, remote and empty profiles are
-// not replaced. This also handles ZIPs restored from the earlier installer.
+// optional ad-block toggle). Custom, remote and empty profiles are not
+// replaced; the routing enable switches are never changed. This also handles ZIPs restored from the earlier installer.
 func (s *SettingService) UpgradeLegacyRUFIN() error {
  var legacy, expanded map[string]any
  if err:=json.Unmarshal([]byte(legacyRUFINBase),&legacy);err!=nil{return err}
