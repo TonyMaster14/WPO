@@ -21,7 +21,7 @@ export default function SubConfigsTab({ links, onCopy }: SubConfigsTabProps) {
   const { t } = useTranslation();
 
   return (
-    <div className="sub-rows">
+    <div className="sub-rows" aria-label={t('subscription.tabConfigs')}>
       <div className="sub-configs-bar">
         <Button
           icon={<CopyOutlined aria-hidden />}
