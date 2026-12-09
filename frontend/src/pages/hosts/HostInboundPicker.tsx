@@ -49,7 +49,7 @@ export default function HostInboundPicker({ rows, nodes, value, onChange, label,
     <Form.Item label={t('pages.hosts.nodeScope', { defaultValue: 'Нода' })} htmlFor={id}>
       <Select id={id} value={scope} options={options} onChange={selectScope} showSearch={{ optionFilterProp: 'label' }} />
     </Form.Item>
-    <Form.Item label={label} required validateStatus={error ? 'error' : undefined} help={error ? t(error, { defaultValue: error }) : undefined}>
+    <Form.Item label={label} required validateStatus={error ? 'error' : undefined} help={error ? t(error, { defaultValue: error }) : undefined} extra={value.length === 0 && groups.length > 0 ? t('pages.hosts.selectInbound') : undefined}>
       <div className="wpo-host-inbound-picker" role="group" aria-label={label}>
         {groups.map(group => {
           const count = group.ids.filter(id => value.includes(id)).length;
