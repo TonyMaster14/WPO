@@ -65,7 +65,7 @@ print(tag)
 PY
 )
 export WPO_RELEASE_TAG
-echo "WPO | Стабильная сборка: $WPO_RELEASE_TAG"
+echo "Web Panel Online | Стабильная сборка: $WPO_RELEASE_TAG"
 cat > /usr/local/bin/wpo <<'WPO'
 #!/usr/bin/env bash
 set -euo pipefail

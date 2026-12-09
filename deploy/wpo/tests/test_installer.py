@@ -17,6 +17,8 @@ class InstallResultTests(unittest.TestCase):
         self.assertTrue(result.startswith("\033[2J\033[H"))
         self.assertNotIn("\033[3J",result)
         self.assertIn("УСТАНОВКА ЗАВЕРШЕНА ✓",result)
+        self.assertIn("Web Panel Online",result)
+        self.assertNotIn("WPO",result)
         self.assertIn("https://panel.example.com",result)
         self.assertIn("Логин:   admin",result)
         self.assertIn("Пароль:  test-password-123",result)
