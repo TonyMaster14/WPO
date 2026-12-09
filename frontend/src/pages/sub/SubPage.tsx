@@ -179,7 +179,7 @@ export default function SubPage() {
           </div>
         </>}
       </section>
-      {url && <section className="sapphire-panel">
+      {url && <section className="sapphire-panel" aria-label={t('subscription.tabApps')}>
         <h2>{tr('Инструкция по установке', 'Installation guide')}</h2>
         <div className="sapphire-segment">
           {(['Happ', 'INCY'] as const).map(a => <button key={a} type="button" aria-pressed={a === app} className={a === app ? 'is-selected' : ''} onClick={() => setApp(a)}>{a}</button>)}
