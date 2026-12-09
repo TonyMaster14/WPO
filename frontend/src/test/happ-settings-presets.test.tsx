@@ -4,6 +4,7 @@ import { fireEvent, screen } from '@testing-library/react';
 
 import { AllSetting } from '@/models/setting';
 import HappSettingsContent from '@/pages/settings/HappSettingsContent';
+import { buildHappPresetDeeplink } from '@/pages/settings/happPresets';
 
 import { renderWithProviders } from './test-utils';
 
@@ -42,13 +43,13 @@ const chinaProfile = {
   UseChunkFiles: 'true',
 };
 
-function renderSettings(isMobile = false) {
+function renderSettings(isMobile = false, initialRules = 'https://example.com/existing-routing') {
   const updateSetting = vi.fn<(patch: Partial<AllSetting>) => void>();
 
   function SettingsHarness() {
     const [allSetting, setAllSetting] = useState(() => {
       const settings = new AllSetting();
-      settings.subRoutingRules = 'https://example.com/existing-routing';
+      settings.subRoutingRules = initialRules;
       return settings;
     });
 
@@ -228,5 +229,39 @@ describe('Happ routing preset controls', () => {
       subRoutingRules: 'happ://routing/off',
     });
     expect(routingRules()).toBe('happ://routing/off');
+  });
+});
+
+describe('Restoring Happ preset selection from stored rules', () => {
+  it.each([false, true])('restores RU-FIN and AdBlock=%s without rewriting settings', (ads) => {
+    const source = buildHappPresetDeeplink('ru-fin', ads);
+    const updateSetting = renderSettings(false, source);
+    expect(screen.getByText('RU-FIN (Russia Direct)')).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Include AdBlock' }).getAttribute('aria-checked')).toBe(String(ads));
+    expect(routingRules()).toBe(source);
+    expect(updateSetting).not.toHaveBeenCalled();
+  });
+
+  it('does not present Iran as selected for an unknown external profile', () => {
+    const updateSetting = renderSettings();
+    expect((screen.getByRole('button', { name: 'Apply preset' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(routingRules()).toBe('https://example.com/existing-routing');
+    expect(updateSetting).not.toHaveBeenCalled();
+  });
+
+  it('recognizes the saved Off state', () => {
+    const updateSetting = renderSettings(false, 'happ://routing/off');
+    expect(screen.getByText('Disable Routing (happ://routing/off)')).toBeTruthy();
+    expect((screen.getByRole('switch', { name: 'Include AdBlock' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(updateSetting).not.toHaveBeenCalled();
+  });
+
+  it('restores a custom named RU-FIN profile without losing its extra domains', () => {
+    const source = JSON.stringify({ Name: 'RU-FIN', DirectSites: ['domain:my.hip.hosting', 'domain:custom.example'], BlockSites: ['geosite:category-ads-all'] });
+    const updateSetting = renderSettings(false, source);
+    expect(screen.getByText('RU-FIN (Russia Direct)')).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Include AdBlock' }).getAttribute('aria-checked')).toBe('true');
+    expect(routingRules()).toBe(source);
+    expect(updateSetting).not.toHaveBeenCalled();
   });
 });

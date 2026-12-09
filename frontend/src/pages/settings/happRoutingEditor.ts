@@ -88,3 +88,30 @@ export function parseHappRoutingList(input: string): string[] {
     .map((entry) => entry.trim())
     .filter(Boolean);
 }
+
+// Restore the generator selection from the actual stored profile, not a local
+// preference. A named profile may contain extra user rules; merely opening
+// the tab must never regenerate or overwrite them.
+export function readHappPresetSelection(input: string): {
+  preset: string | undefined;
+  includeAdblock: boolean;
+} {
+  const loaded = loadHappRouting(input);
+  if (!loaded.success) {
+    return { preset: loaded.error === 'off' ? 'off' : undefined, includeAdblock: false };
+  }
+  if (loaded.isNew) return { preset: undefined, includeAdblock: false };
+  const names: Record<string, string> = {
+    'Iran Bypass': 'iran-bypass',
+    'RU-FIN': 'ru-fin',
+    'Bypass-CN': 'china-direct',
+    'Global Proxy': 'global',
+    'Global Bypass Local Network': 'lan-bypass',
+  };
+  const name = loaded.profile.Name;
+  const preset = typeof name === 'string' && Object.hasOwn(names, name) ? names[name] : undefined;
+  return {
+    preset,
+    includeAdblock: loaded.profile.BlockSites?.includes('geosite:category-ads-all') ?? false,
+  };
+}

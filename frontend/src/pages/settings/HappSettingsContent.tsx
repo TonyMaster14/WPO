@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Input, Select, Space, Switch, Tabs, message } from 'antd';
 import {
@@ -11,6 +11,7 @@ import {
 import type { AllSetting } from '@/models/setting';
 import { SettingListItem } from '@/components/ui';
 import { buildHappPresetDeeplink } from './happPresets';
+import { readHappPresetSelection } from './happRoutingEditor';
 import HappRoutingEditorModal from './HappRoutingEditorModal';
 import { catTabLabel } from './catTabLabel';
 
@@ -29,12 +30,23 @@ export default function HappSettingsContent({
 }: HappSettingsContentProps) {
   const { t } = useTranslation();
   const [messageApi, messageContextHolder] = message.useMessage();
-  // Generator choices stay local until Apply updates the draft; page Save persists it.
-  const [selectedPreset, setSelectedPreset] = useState<string>('iran-bypass');
-  const [includeAdblock, setIncludeAdblock] = useState(false);
+  // Restore from the saved/draft rules on mount and whenever the source
+  // changes (reload, manual editor, or Apply). Selecting alone remains local.
+  const [selectedPreset, setSelectedPreset] = useState<string | undefined>(
+    () => readHappPresetSelection(allSetting.subRoutingRules).preset,
+  );
+  const [includeAdblock, setIncludeAdblock] = useState(
+    () => readHappPresetSelection(allSetting.subRoutingRules).includeAdblock,
+  );
   const [isModalOpen, setIsModalOpen] = useState(false);
+  useEffect(() => {
+    const saved = readHappPresetSelection(allSetting.subRoutingRules);
+    setSelectedPreset(saved.preset);
+    setIncludeAdblock(saved.includeAdblock);
+  }, [allSetting.subRoutingRules]);
 
   const applyPreset = () => {
+    if (!selectedPreset) return;
     const payload = buildHappPresetDeeplink(selectedPreset, includeAdblock);
     if (payload) {
       // RU-FIN is opt-in and applies to all subscriptions, including raw Xray JSON.
@@ -110,6 +122,7 @@ export default function HappSettingsContent({
                     <Select
                       aria-label={t('pages.settings.subHappPresets')}
                       value={selectedPreset}
+                      placeholder={t('pages.settings.subHappPresets')}
                       style={{ minWidth: 170 }}
                       onChange={setSelectedPreset}
                       options={[
@@ -130,7 +143,7 @@ export default function HappSettingsContent({
                       />
                       <span>{t('pages.settings.subHappIncludeAdblock')}</span>
                     </Space>
-                    <Button type="primary" onClick={applyPreset}>
+                    <Button type="primary" disabled={!selectedPreset} onClick={applyPreset}>
                       {t('pages.settings.subHappApplyPreset')}
                     </Button>
                   </Space>
