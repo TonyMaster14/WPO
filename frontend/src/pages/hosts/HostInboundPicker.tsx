@@ -55,7 +55,7 @@ export default function HostInboundPicker({ rows, nodes, value, onChange, label,
           const count = group.ids.filter(id => value.includes(id)).length;
           const checked = count === 0 ? false : count === group.ids.length ? true : 'mixed';
           return <button key={group.value} type="button" role="checkbox" aria-checked={checked}
-            className="wpo-host-inbound-option" onClick={() => onChange(toggleHostGroup(value, group))}>
+            className="wpo-host-inbound-option" onClick={() => { setExplicitScope(scope); onChange(toggleHostGroup(value, group)); }}>
             <span className="wpo-host-inbound-dot" aria-hidden="true" />
             <span>{group.label}</span>
             {checked === 'mixed' && <span className="wpo-host-inbound-count">{count}/{group.ids.length}</span>}

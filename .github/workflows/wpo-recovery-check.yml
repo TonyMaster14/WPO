@@ -33,7 +33,7 @@ jobs:
       - name: Cascade service tests
         run: go test ./internal/web/service -run '^(TestCascade|TestWPOReplacement)'
       - name: WPO profile enrollment
-        run: go test ./internal/web/service -run '^TestWPOProfileHostEnrollment$'
+        run: go test ./internal/web/service -run '^TestWPOProfileHostEnrollment'
       - uses: actions/setup-node@v4
         with:
           node-version: '26'
