@@ -33,6 +33,51 @@ class InstallResultTests(unittest.TestCase):
         self.assertIn("Пароль:  test-password",output.getvalue())
 
 
+class InitialCredentialsTests(unittest.TestCase):
+    def test_retries_failed_credential_write_and_restarts_only_after_success(self):
+        from unittest.mock import patch
+        with patch.object(m,"wait_initial_port"), patch.object(m.time,"sleep"), \
+             patch.object(m,"compose",side_effect=[RuntimeError("Команда docker завершилась с кодом 137"),
+                 "Failed to update username and password", "Username and password updated successfully", None]) as compose:
+            m.configure_initial_credentials("panel","test-secret",12054,True)
+        self.assertEqual(compose.call_count,4)
+        self.assertEqual(compose.call_args_list[-1].args,("restart","panel"))
+        self.assertIn("GOMEMLIMIT=128MiB",compose.call_args_list[0].args)
+
+    def test_unconfirmed_password_is_fatal(self):
+        from unittest.mock import patch
+        with patch.object(m,"wait_initial_port"), patch.object(m.time,"sleep"), \
+             patch.object(m,"compose",return_value="Failed to update username and password") as compose:
+            with self.assertRaisesRegex(RuntimeError,"Запись учётных данных не подтверждена"):
+                m.configure_initial_credentials("panel","test-secret",12054)
+        self.assertEqual(compose.call_count,3)
+
+    def test_https_login_checks_csrf_and_authenticated_session(self):
+        import io, json
+        from unittest.mock import patch, Mock
+        redirect=m.urllib.error.HTTPError("https://panel.example.com/",307,"redirect",{"Location":"/panel/"},None)
+        opener=Mock()
+        opener.open.side_effect=[io.BytesIO(b'{"success":true,"obj":"csrf"}'),
+                                 io.BytesIO(b'{"success":true}'),redirect]
+        with patch.object(m.urllib.request,"build_opener",return_value=opener):
+            m.verify_panel_login("panel.example.com","test-secret")
+        request=opener.open.call_args_list[1].args[0]
+        self.assertEqual(request.full_url,"https://panel.example.com/login")
+        self.assertEqual(json.loads(request.data)["password"],"test-secret")
+        self.assertEqual(request.get_header("X-csrf-token"),"csrf")
+        self.assertEqual(opener.open.call_count,3)
+
+    def test_https_login_rejects_wrong_password_and_missing_session(self):
+        import io
+        from unittest.mock import patch, Mock
+        for result in (b'{"success":false}',b'{"success":true}'):
+            opener=Mock()
+            opener.open.side_effect=[io.BytesIO(b'{"success":true,"obj":"csrf"}'),
+                                     io.BytesIO(result),io.BytesIO(b"login page")]
+            with patch.object(m.urllib.request,"build_opener",return_value=opener):
+                with self.assertRaises(RuntimeError):
+                    m.verify_panel_login("panel.example.com","test-secret")
+
 class InstallerTests(unittest.TestCase):
     def test_panel_and_node(self):
         c=m.compose_config("panel.example.com","fi.example.com","sub.example.com")
