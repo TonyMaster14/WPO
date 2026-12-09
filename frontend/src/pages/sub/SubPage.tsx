@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { QRCode } from 'antd';
 import { useTranslation } from 'react-i18next';
 import {
@@ -6,7 +7,7 @@ import {
   DownloadOutlined, LinkOutlined, CheckOutlined, CopyOutlined, QrcodeOutlined,
   CustomerServiceOutlined, ClockCircleOutlined,
 } from '@ant-design/icons';
-import { ClipboardManager, IntlUtil, LanguageManager } from '@/utils';
+import { ClipboardManager, LanguageManager } from '@/utils';
 import {
   daysUntil, resolveSubStatus, sapphireGauge, sapphireDownloads, sapphireImport,
   sapphirePlatform, sapphirePlatforms,
@@ -31,8 +32,17 @@ function formatBytes(bytes: number, lang: string) {
     + ' ' + ['B', 'KB', 'MB', 'GB', 'TB'][unit];
 }
 
+function compactTransfer(download: number, upload: number, lang: string) {
+  const down = formatBytes(download, lang);
+  const up = formatBytes(upload, lang);
+  const unit = up.slice(up.lastIndexOf(' ') + 1);
+  return down.endsWith(' ' + unit)
+    ? down.slice(0, -(unit.length + 1)) + ' / ' + up
+    : down + ' / ' + up;
+}
+
 function Stat({ label, value, color }: { label: string; value: string; color: string }) {
-  return <div className="sapphire-stat" style={{ borderInlineStartColor: color }}>
+  return <div className="sapphire-stat" style={{ borderInlineStartColor: color, '--stat-stripe': color } as CSSProperties}>
     <span>{label}</span><strong dir="auto">{value}</strong>
   </div>;
 }
@@ -149,11 +159,11 @@ export default function SubPage() {
       {data.announce && <div className="sapphire-panel sapphire-announcement">{data.announce}</div>}
       <section className="sapphire-panel sapphire-traffic">
         <Gauge used={used} quota={quota} lang={lang} label={tr('Общий трафик', 'Total traffic')}/>
-        <div className="sapphire-stats">
-          <Stat label={tr('Осталось трафика', 'Traffic remaining')} value={quota > 0 ? formatBytes(Math.max(0, quota - used), lang) : '∞ ' + t('subscription.unlimited')} color="#72c6ff"/>
-          <Stat label={t('subscription.daysLeft')} value={days === null ? '∞' : String(days)} color="#6692ff"/>
-          <Stat label={t('subscription.expiry')} value={expiry > 0 ? IntlUtil.formatDate(expiry, data.datepicker || 'gregorian', lang) : t('subscription.noExpiry')} color="#aa8dff"/>
-          <Stat label={tr('Загрузка / Отдача', 'Download / Upload')} value={formatBytes(download, lang) + ' / ' + formatBytes(upload, lang)} color="#71deed"/>
+        <div className="sapphire-stats sapphire-traffic-stats">
+          <Stat label={tr('Осталось трафика', 'Traffic remaining')} value={quota > 0 ? formatBytes(Math.max(0, quota - used), lang) : tr('∞ Безлимит', '∞ Unlimited')} color="#72c6ff"/>
+          <Stat label={t('subscription.daysLeft')} value={days === null ? '∞' : new Intl.NumberFormat(lang).format(days)} color="#6692ff"/>
+          <Stat label={t('subscription.expiry')} value={expiry > 0 ? new Intl.DateTimeFormat(data.datepicker === 'jalalian' ? 'fa-IR' : lang, { year: 'numeric', month: '2-digit', day: '2-digit' }).format(expiry) : t('subscription.noExpiry')} color="#aa8dff"/>
+          <Stat label={tr('Загрузка / Отдача', 'Download / Upload')} value={compactTransfer(download, upload, lang)} color="#71deed"/>
         </div>
         {url && <>
           <div className="sapphire-actions">
