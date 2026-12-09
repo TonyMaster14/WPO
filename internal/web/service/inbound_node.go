@@ -549,7 +549,7 @@ func (s *InboundService) setRemoteTrafficLocked(nodeID int, snap *runtime.Traffi
 	// origin (an inbound the node forwards from its own sub-node) is kept as-is,
 	// so a chained Node1->Node2->Node3 still attributes Node3's inbounds to Node3.
 	var nodeRow model.Node
-	db.Select("guid", "config_dirty", "inbound_sync_mode", "inbound_tags").Where("id = ?", nodeID).First(&nodeRow)
+	db.Select("guid", "config_dirty", "inbound_sync_mode", "inbound_tags", "scheme", "tls_verify_mode", "port", "outbound_tag", "enable").Where("id = ?", nodeID).First(&nodeRow)
 	// Re-read inside the serialized writer: a client added while this snapshot
 	// was in flight marks the node dirty after the caller sampled the flag.
 	dirty = dirty || nodeRow.ConfigDirty
@@ -1428,6 +1428,21 @@ func (s *InboundService) setRemoteTrafficLocked(nodeID int, snap *runtime.Traffi
 		}
 	}
 
+	// Enroll users only on newly adopted, empty standard WPO profiles.
+	// Do this in the adoption transaction, before the next reconcile.
+	if !dirty && !justPushed && !guidShared && len(newInboundIDs) > 0 && wpoAutoAttachNode(&nodeRow) {
+		added, attachErr := extendWPOProfileClients(tx, &nodeRow, newInboundIDs)
+		if attachErr != nil {
+			return false, attachErr
+		}
+		if added {
+			if err := (&NodeService{}).MarkNodeDirtyTx(tx, nodeID); err != nil {
+				return false, err
+			}
+			structuralChange = true
+		}
+	}
+
 	if err := clearSyncOrphanMarks(tx); err != nil {
 		logger.Warning("setRemoteTraffic: clear orphan marks failed:", err)
 	}
@@ -1440,6 +1455,9 @@ func (s *InboundService) setRemoteTrafficLocked(nodeID int, snap *runtime.Traffi
 		return false, err
 	}
 	committed = true
+	if structuralChange {
+		InvalidateSubData()
+	}
 
 	if len(degradedInbounds) > 0 {
 		if mgr := runtime.GetManager(); mgr != nil {

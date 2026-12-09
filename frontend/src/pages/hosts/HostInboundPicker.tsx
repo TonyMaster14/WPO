@@ -21,8 +21,8 @@ export default function HostInboundPicker({ rows, nodes, value, onChange, label,
   // Until an explicit scope choice, derive it from actual saved IDs (also
   // works when inbound options arrive asynchronously after the modal opens).
   const [explicitScope, setExplicitScope] = useState<HostScope | null>(null);
-  const scope = explicitScope ?? inferHostScope(rows, value);
-  const groups = useMemo(() => scopedHostGroups(rows, scope), [rows, scope]);
+  const scope = explicitScope ?? (value.length > 0 ? inferHostScope(rows, value) : null);
+  const groups = useMemo(() => scope === null ? [] : scopedHostGroups(rows, scope), [rows, scope]);
   const options = useMemo(() => {
     const choices: { value: HostScope; label: string }[] = [{ value: 'all', label: t('pages.hosts.allNodes', { defaultValue: 'Все ноды' }) }];
     const names = new Map(nodes.map(node => [node.id, node.name || node.remark || node.address]));
@@ -47,7 +47,7 @@ export default function HostInboundPicker({ rows, nodes, value, onChange, label,
 
   return <>
     <Form.Item label={t('pages.hosts.nodeScope', { defaultValue: 'Нода' })} htmlFor={id}>
-      <Select id={id} value={scope} options={options} onChange={selectScope} showSearch={{ optionFilterProp: 'label' }} />
+      <Select id={id} value={scope ?? undefined} placeholder="Выберите ноду" options={options} onChange={selectScope} showSearch={{ optionFilterProp: 'label' }} />
     </Form.Item>
     <Form.Item label={label} required validateStatus={error ? 'error' : undefined} help={error ? t(error, { defaultValue: error }) : undefined} extra={value.length === 0 && groups.length > 0 ? t('pages.hosts.selectInbound') : undefined}>
       <div className="wpo-host-inbound-picker" role="group" aria-label={label}>
@@ -55,7 +55,7 @@ export default function HostInboundPicker({ rows, nodes, value, onChange, label,
           const count = group.ids.filter(id => value.includes(id)).length;
           const checked = count === 0 ? false : count === group.ids.length ? true : 'mixed';
           return <button key={group.value} type="button" role="checkbox" aria-checked={checked}
-            className="wpo-host-inbound-option" onClick={() => onChange(toggleHostGroup(value, group))}>
+            className="wpo-host-inbound-option" onClick={() => { setExplicitScope(scope); onChange(toggleHostGroup(value, group)); }}>
             <span className="wpo-host-inbound-dot" aria-hidden="true" />
             <span>{group.label}</span>
             {checked === 'mixed' && <span className="wpo-host-inbound-count">{count}/{group.ids.length}</span>}
@@ -65,7 +65,7 @@ export default function HostInboundPicker({ rows, nodes, value, onChange, label,
           className="wpo-host-inbound-option" onClick={() => onChange(value.filter(id => id !== inboundId))}>
           <span className="wpo-host-inbound-dot" aria-hidden="true" /><span>#{inboundId}</span>
         </button>)}
-        {!groups.length && !missing.length && <Typography.Text type="secondary">{t('pages.hosts.noNodeInbounds', { defaultValue: 'Нет доступных подключений' })}</Typography.Text>}
+        {scope !== null && !groups.length && !missing.length && <Typography.Text type="secondary">{t('pages.hosts.noNodeInbounds', { defaultValue: 'Нет доступных подключений' })}</Typography.Text>}
       </div>
     </Form.Item>
   </>;
