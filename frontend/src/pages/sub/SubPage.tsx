@@ -42,7 +42,7 @@ function compactTransfer(download: number, upload: number, lang: string) {
 }
 
 function Stat({ label, value, color }: { label: string; value: string; color: string }) {
-  return <div className="sapphire-stat" style={{ borderInlineStartColor: color, '--stat-stripe': color } as CSSProperties}>
+  return <div className="sapphire-stat" style={{ '--stat-stripe': color } as CSSProperties}>
     <span>{label}</span><strong dir="auto">{value}</strong>
   </div>;
 }
