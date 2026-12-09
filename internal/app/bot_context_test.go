@@ -17,13 +17,13 @@ import (
 const (
 	analystContextPath      = ".github/claude/issue-analyst-context.md"
 	analystInstructionsPath = ".github/claude/issue-analyst-instructions.md"
-	reviewPath              = "REVIEW.md"
+	reviewPath              = "docs/archive/REVIEW.md"
 	ciWorkflowPath          = ".github/workflows/ci.yml"
 )
 
 func readRepoFile(t *testing.T, path string) string {
 	t.Helper()
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(filepath.Join("..", "..", path))
 	if err != nil {
 		t.Fatalf("read %s: %v", path, err)
 	}
@@ -51,7 +51,7 @@ func TestAnalystContextLocaleFileCount(t *testing.T) {
 	if m == nil {
 		t.Fatalf("%s no longer states the locale file count as \"`internal/web/translation/` (N files)\"", analystContextPath)
 	}
-	files, err := filepath.Glob("internal/web/translation/*.json")
+	files, err := filepath.Glob("../../internal/web/translation/*.json")
 	if err != nil {
 		t.Fatalf("glob locales: %v", err)
 	}
@@ -111,7 +111,7 @@ func TestAnalystContextNamesRealPaths(t *testing.T) {
 			seen[p] = true
 			counts[src]++
 			t.Run(p, func(t *testing.T) {
-				if _, err := os.Stat(strings.TrimSuffix(p, "/")); err != nil {
+				if _, err := os.Stat(filepath.Join("..", "..", strings.TrimSuffix(p, "/"))); err != nil {
 					t.Errorf("%s names %q, which does not exist; the bot prompts trust this file", src, p)
 				}
 			})
@@ -132,12 +132,12 @@ func TestAnalystContextSkipGatesExist(t *testing.T) {
 		t.Fatalf("expected at least 5 skip-gate variables in %s, found %d", analystContextPath, len(gates))
 	}
 	var sources []string
-	err := filepath.WalkDir("internal", func(path string, d os.DirEntry, err error) error {
+	err := filepath.WalkDir("../../internal", func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if !d.IsDir() && strings.HasSuffix(path, ".go") {
-			sources = append(sources, path)
+			sources = append(sources, strings.TrimPrefix(path, "../../"))
 		}
 		return nil
 	})
@@ -190,7 +190,7 @@ func TestReviewLocaleFileCount(t *testing.T) {
 	if m == nil {
 		t.Fatalf("%s no longer states the i18n rule as \"N locale files\"", reviewPath)
 	}
-	files, err := filepath.Glob("internal/web/translation/*.json")
+	files, err := filepath.Glob("../../internal/web/translation/*.json")
 	if err != nil {
 		t.Fatalf("glob locales: %v", err)
 	}
@@ -203,7 +203,7 @@ func TestReviewLocaleFileCount(t *testing.T) {
 // characters, so every trigger fails with no job to read; actionlint misses it.
 func TestBotPromptsFitGitHubExpressionLimit(t *testing.T) {
 	const limit = 21000
-	files, err := filepath.Glob(".github/workflows/claude-*.yml")
+	files, err := filepath.Glob("../../.github/workflows/claude-*.yml")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("glob bot workflows: %v (%d files)", err, len(files))
 	}
@@ -216,7 +216,7 @@ func TestBotPromptsFitGitHubExpressionLimit(t *testing.T) {
 				} `yaml:"steps"`
 			} `yaml:"jobs"`
 		}
-		if err := yaml.Unmarshal([]byte(readRepoFile(t, path)), &wf); err != nil {
+		if err := yaml.Unmarshal([]byte(readRepoFile(t, strings.TrimPrefix(path, "../../"))), &wf); err != nil {
 			t.Fatalf("parse %s: %v", path, err)
 		}
 		for job, j := range wf.Jobs {

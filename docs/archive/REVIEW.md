@@ -70,7 +70,7 @@ the comment.
 - A new `g.POST`/`g.GET` in `internal/web/controller/` needs the whole chain:
   an entry in `frontend/src/pages/api-docs/endpoints.ts`, regenerated
   artefacts (`make gen`), any new API-boundary struct added to `StructAllow`
-  in `tools/openapigen/main.go`, and `frontend/public/openapi.json` copied to
+  in `internal/tools/openapigen/main.go`, and `frontend/public/openapi.json` copied to
   `docs/public/openapi.json` with the docs MDX regenerated
   (`cd docs && pnpm gen:api`). CI checks the first three; the docs copy is
   checked by nothing — a missed copy is HIGH, not LOW.

@@ -16,7 +16,7 @@ RUN test -s internal/web/dist/index.html
 
 ENV CGO_ENABLED=1
 ENV CGO_CFLAGS="-D_LARGEFILE64_SOURCE"
-RUN go build -ldflags "-w -s" -o build/x-ui main.go
+RUN go build -ldflags "-w -s" -o build/x-ui ./internal/app
 RUN ./deploy/docker/DockerInit.sh "$TARGETARCH" "$TARGETVARIANT"
 
 # ========================================================
