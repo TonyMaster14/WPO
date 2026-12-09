@@ -93,15 +93,12 @@ export function buildSubApps({
 }
 
 
-// A metered plan uses its real quota. Unlimited plans use a labelled, adaptive
-// display range (not a quota): 1, 10, 100, 1000 GiB, and so on.
+// Metered plans use the real quota. Unlimited plans use a continuously
+// expanding visual range, starting at 10 GiB, without backward jumps or a cap.
 export function sapphireGauge(used: number, quota: number) {
   const bytes = Number.isFinite(used) ? Math.max(0, used) : 0;
-  let scale = Number.isFinite(quota) && quota > 0 ? quota : 1024 ** 3;
   const limited = Number.isFinite(quota) && quota > 0;
-  if (!limited) {
-    while (bytes > scale && scale < Number.MAX_VALUE / 10) scale *= 10;
-  }
+  const scale = limited ? quota : bytes + 10 * 1024 ** 3;
   return { percent: usagePercent(bytes, scale), scale, limited };
 }
 

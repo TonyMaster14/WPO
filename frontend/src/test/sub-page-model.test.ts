@@ -148,10 +148,14 @@ describe('Sapphire subscription', () => {
     expect(sapphireGauge(-10, 1000).percent).toBe(0);
   });
 
-  it('expands the display range for unlimited traffic without inventing a quota', () => {
+  it('grows slowly and monotonically on unlimited plans, without inventing a quota', () => {
     const gib = 1024 ** 3;
-    expect(sapphireGauge(gib / 2, 0)).toEqual({ percent: 50, scale: gib, limited: false });
-    expect(sapphireGauge(gib * 2, 0)).toEqual({ percent: 20, scale: gib * 10, limited: false });
+    expect(sapphireGauge(0, 0)).toEqual({ percent: 0, scale: 10 * gib, limited: false });
+    expect(sapphireGauge(400 * 1024 ** 2, 0).percent).toBeCloseTo(3.7594, 3);
+    expect(sapphireGauge(10 * gib, 0)).toEqual({ percent: 50, scale: 20 * gib, limited: false });
+    expect(sapphireGauge(100 * gib, 0).percent).toBeGreaterThan(90);
+    const points = [0, 1, 5, 10, 11, 100, 101, 1000].map(n => sapphireGauge(n * gib, 0).percent);
+    expect(points.every((n, i) => n < 100 && (i === 0 || n > points[i - 1]))).toBe(true);
     expect(sapphireGauge(NaN, 0).percent).toBe(0);
   });
 
