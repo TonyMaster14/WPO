@@ -28,6 +28,22 @@ describe('Sapphire personal page', () => {
     expect(screen.getByText('macOS · Happ · 6.5.0')).toBeTruthy();
     expect(screen.queryByText(/% of limit/)).toBeNull();
   });
+  it('keeps the four traffic tiles compact with shared units and date-only expiry', () => {
+    const fixture = window.__SUB_PAGE_DATA__!;
+    const original = { ...fixture };
+    try {
+      Object.assign(fixture, { totalByte: 0, expire: new Date(2099, 11, 31, 21, 48).getTime() / 1000 });
+      const { container } = render(<Page />);
+      const tiles = container.querySelectorAll('.sapphire-traffic-stats .sapphire-stat');
+      expect(tiles.length).toBe(4);
+      expect(tiles[0].textContent).toContain('∞ Unlimited');
+      expect(tiles[2].querySelector('strong')?.textContent).toBe('12/31/2099');
+      expect(tiles[3].querySelector('strong')?.textContent).toBe('601 / 101 MB');
+      expect(container.querySelector('.sapphire-actions .anticon-copy')).toBeTruthy();
+      expect(container.querySelector('.sapphire-actions .anticon-qrcode')).toBeTruthy();
+      expect(container.querySelectorAll('.sapphire-panel:not(.sapphire-traffic) .sapphire-stat').length).toBe(2);
+    } finally { Object.assign(fixture, original); delete fixture.expire; }
+  });
   it('switches client and platform and uses the selected official download', () => {
     render(<Page />);
     fireEvent.click(screen.getByRole('button', { name: 'INCY' }));
