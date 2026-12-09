@@ -1,0 +1,52 @@
+import { useState } from 'react';
+import { fireEvent, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { renderWithProviders } from './test-utils';
+import HostInboundPicker from '@/pages/hosts/HostInboundPicker';
+import { inferHostScope, restrictHostIds, scopedHostGroups, toggleHostGroup } from '@/lib/inbounds/host-scope';
+
+const rows = [
+  { id: 11, nodeId: 1, remark: 'VLESS Reality', protocol: 'vless', security: 'reality' },
+  { id: 12, nodeId: 1, remark: 'Hysteria 2', protocol: 'hysteria' },
+  { id: 21, nodeId: 2, remark: 'VLESS Reality', protocol: 'vless', security: 'reality' },
+  { id: 22, nodeId: 2, remark: 'Hysteria 2', protocol: 'hysteria' },
+  { id: 31, remark: 'Local VLESS', protocol: 'vless' },
+];
+const nodes = [{ id: 1, name: 'Москва' }, { id: 2, name: 'Финляндия' }];
+
+function Harness({ initial }: { initial: number[] }) {
+  const [value, setValue] = useState(initial);
+  return <><HostInboundPicker rows={rows} nodes={nodes} value={value} onChange={setValue} label="Подключения" />
+    <output data-testid="ids">{JSON.stringify(value)}</output></>;
+}
+describe('Host node scope', () => {
+  it('scopes both protocols to one node without synthetic IDs', () => {
+    const groups = scopedHostGroups(rows, 'node:1');
+    expect(groups.map(g => g.ids)).toEqual([[11], [12]]);
+    expect(toggleHostGroup(toggleHostGroup([], groups[0]), groups[1])).toEqual([11,12]);
+  });
+  it('preserves mixed and unavailable existing IDs until explicitly changed', () => {
+    expect(inferHostScope(rows, [11,21,99])).toBe('all');
+    expect(restrictHostIds(rows,[11,21,99],'all')).toEqual([11,21,99]);
+    expect(restrictHostIds(rows,[11,21,99],'node:2')).toEqual([21]);
+    expect(inferHostScope(rows,[31])).toBe('local');
+    expect(scopedHostGroups(rows,'local').map(g=>g.ids)).toEqual([[31]]);
+  });
+  it('all nodes retains the existing grouped selection behaviour', () => {
+    const groups = scopedHostGroups(rows,'all');
+    expect(toggleHostGroup([],groups[0])).toEqual([11,21]);
+    expect(toggleHostGroup([11,99],groups[1])).toEqual([11,99,12,22]);
+  });
+  it('renders independent accessible toggles and changes only the chosen node IDs', () => {
+    renderWithProviders(<Harness initial={[11]} />);
+    const vless = screen.getByRole('checkbox',{name:'VLESS Reality'});
+    const hysteria = screen.getByRole('checkbox',{name:'Hysteria 2'});
+    expect(vless.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(hysteria);
+    expect(screen.getByTestId('ids').textContent).toBe('[11,12]');
+    fireEvent.click(vless);
+    expect(screen.getByTestId('ids').textContent).toBe('[12]');
+    fireEvent.click(hysteria);
+    expect(screen.getByTestId('ids').textContent).toBe('[]');
+  });
+});

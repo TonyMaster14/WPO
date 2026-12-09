@@ -27,7 +27,7 @@ import { Controller, FormProvider, useForm, useWatch } from 'react-hook-form';
 import type { HostRecord } from '@/api/queries/useHostsQuery';
 import { BulkAddHostSchema, type BulkAddHostValues } from '@/schemas/api/host';
 import type { InboundOption } from '@/schemas/client';
-import { groupInboundOptions, groupedInboundValues, expandInboundValues } from '@/lib/inbounds/grouped-options';
+import HostInboundPicker from './HostInboundPicker';
 import { ALPN_OPTION, UTLS_FINGERPRINT } from '@/schemas/primitives';
 import { CipherSuitesSelect } from '@/components/form';
 import DynamicEchHelper from '@/components/form/DynamicEchHelper';
@@ -139,7 +139,9 @@ export default function HostFormModal({
   // first open frame already shows cleared fields.
   const openHost = open ? host : null;
   const [syncedHost, setSyncedHost] = useState(openHost);
-  if (openHost !== syncedHost) {
+  const [syncedOpen, setSyncedOpen] = useState(open);
+  if (openHost !== syncedHost || open !== syncedOpen) {
+    setSyncedOpen(open);
     setSyncedHost(openHost);
     if (open) {
       methods.reset(defaultsFor(host));
@@ -148,8 +150,6 @@ export default function HostFormModal({
   }
 
   const { nodes } = useNodesQuery();
-
-  const inboundSelectOptions = useMemo(() => groupInboundOptions(inboundOptions), [inboundOptions]);
 
   const nodeSelectOptions = useMemo(
     () =>
@@ -295,22 +295,22 @@ export default function HostFormModal({
                     >
                       <Input maxLength={64} />
                     </FormField>
-                    <FormField
+                    <Controller
+                      control={methods.control}
                       name="inboundIds"
-                      transform={{
-                        input: (value) => groupedInboundValues(inboundSelectOptions, (value as number[]) || []),
-                        output: (value) => expandInboundValues(inboundSelectOptions, (value as number[]) || [], methods.getValues('inboundIds')),
-                      }}
-                      label={t('pages.hosts.fields.inbound')}
                       rules={{ validate: rhfZodValidate(BulkAddHostSchema.shape.inboundIds) }}
-                    >
-                      <Select
-                        mode="multiple"
-                        options={inboundSelectOptions}
-                        showSearch={{ optionFilterProp: 'label' }}
-                        placeholder={t('pages.hosts.selectInbound')}
-                      />
-                    </FormField>
+                      render={({ field, fieldState }) => (
+                        <HostInboundPicker
+                          key={open ? (host?.groupId ?? 'add') : 'closed'}
+                          rows={inboundOptions}
+                          nodes={nodes}
+                          value={field.value ?? []}
+                          onChange={field.onChange}
+                          label={t('pages.hosts.fields.inbound')}
+                          error={fieldState.error?.message}
+                        />
+                      )}
+                    />
                     <FormField
                       name="hosts"
                       label={t('pages.hosts.fields.address')}
