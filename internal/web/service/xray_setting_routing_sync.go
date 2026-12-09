@@ -3,6 +3,8 @@ package service
 import (
 	"encoding/json"
 	"strings"
+
+	"github.com/mhsanaei/3x-ui/v3/internal/web/cascade"
 )
 
 var routingMatcherKeys = []string{
@@ -103,6 +105,14 @@ func removeInboundTagFromRules(rules []map[string]any, deletedTag string) ([]map
 	changed := false
 	out := make([]map[string]any, 0, len(rules))
 	for _, rule := range rules {
+		// These reserved rules protect the logical WPO ingress even if a
+		// profile is temporarily absent. Removing the last tag would make
+		// match rules global and delete the foreign catch-all.
+		ruleTag, _ := rule["ruleTag"].(string)
+		if protectedWPORemoteTag(deletedTag, "") && cascade.IsManagedEntryRule(ruleTag) {
+			out = append(out, rule)
+			continue
+		}
 		tags := readInboundTags(rule["inboundTag"])
 		if len(tags) == 0 {
 			out = append(out, rule)

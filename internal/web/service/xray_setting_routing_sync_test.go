@@ -400,3 +400,16 @@ func TestDelInbound_RemovesInboundOnlyRoutingRule(t *testing.T) {
 	}
 	findRuleByOutbound(t, template, "blocked")
 }
+
+func TestWPOProfileHostEnrollmentPreservesCascadeRules(t *testing.T) {
+ rules:=[]map[string]any{
+  {"type":"field","ruleTag":"wpo-cascade-abcdef0123456789-exit-foreign","inboundTag":[]any{"in-443-tcp","in-443-udp"},"outboundTag":"wpo-cascade-abcdef0123456789-exit"},
+  {"type":"field","ruleTag":"wpo-cascade-abcdef0123456789-exit-ru","inboundTag":[]any{"in-443-tcp","in-443-udp"},"domain":[]any{"domain:ru"},"outboundTag":"direct"},
+  {"type":"field","inboundTag":[]any{"in-443-tcp"},"outboundTag":"custom"},
+ }
+ first,changed:=removeInboundTagFromRules(rules,"in-443-tcp")
+ if !changed||len(first)!=2{t.Fatal("ordinary rule not cleaned")}
+ next,changed:=removeInboundTagFromRules(first,"in-443-udp")
+ if changed||len(next)!=2{t.Fatal("cascade rules removed")}
+ for _,rule:=range next{if tags:=readInboundTags(rule["inboundTag"]);len(tags)!=2||tags[0]!="in-443-tcp"||tags[1]!="in-443-udp"{t.Fatal("cascade scope changed",tags)}}
+}
