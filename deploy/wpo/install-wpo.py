@@ -28,6 +28,7 @@ import time
 import tarfile
 import urllib.request
 import urllib.error
+import http.cookiejar
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -219,6 +220,86 @@ def api(base, token, endpoint, data=None):
     if not result.get("success"):
         raise RuntimeError("API отклонил запрос: "+endpoint)
     return result.get("obj")
+
+def low_memory_install():
+    try:
+        mem = dict(line.split(":", 1) for line in Path("/proc/meminfo").read_text().splitlines() if ":" in line)
+        return int(mem["MemTotal"].split()[0]) < 1536 * 1024
+    except (OSError, KeyError, ValueError):
+        return False
+
+def wait_initial_port(port):
+    for _ in range(60):
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=2): pass
+            return
+        except OSError:
+            time.sleep(2)
+    raise RuntimeError("Служба не запустилась")
+
+def configure_initial_credentials(name, password, port, low_memory=False):
+    # Only used on fresh installations. Never reset credentials during updates.
+    for attempt in range(3):
+        wait_initial_port(port)
+        try:
+            env = ("-e", "GOMEMLIMIT=128MiB", "-e", "GOGC=50") if low_memory else ()
+            out = compose("exec", "-T", *env, name, "/app/x-ui", "setting",
+                          "-username", "admin", "-password", password,
+                          "-port", "2053", "-webBasePath", "/", capture=True)
+            if "Username and password updated successfully" not in out.splitlines():
+                raise RuntimeError("Запись учётных данных не подтверждена")
+            compose("restart", name)
+            wait_initial_port(port)
+            return
+        except RuntimeError as err:
+            if "137" in str(err):
+                print("Docker: код 137 (SIGKILL). Проверьте память и SWAP.", flush=True)
+            if attempt == 2:
+                raise RuntimeError("Не удалось настроить учётные данные " + name + ". " + str(err)) from None
+            print("Повторная настройка учётных данных...", flush=True)
+            time.sleep(5)
+
+def verify_panel_login(panel, password):
+    # Exercise the same CSRF-protected HTTPS login as the browser.
+    # No redirect following: never forward credentials to a different endpoint.
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            return None
+    base = "https://" + panel
+    jar = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}),
+        urllib.request.HTTPCookieProcessor(jar), NoRedirect())
+    for attempt in range(6):
+        try:
+            with opener.open(base + "/csrf-token", timeout=10) as response:
+                csrf = json.load(response)
+            break
+        except (OSError, ValueError):
+            if attempt == 5:
+                raise RuntimeError("Панель не готова к проверке авторизации") from None
+            time.sleep(2)
+    if csrf.get("success") is not True or not isinstance(csrf.get("obj"), str) or not csrf["obj"]:
+        raise RuntimeError("Не получен CSRF-токен панели")
+    request = urllib.request.Request(base + "/login",
+        data=json.dumps({"username":"admin","password":password,"twoFactorCode":""}).encode(),
+        headers={"Content-Type":"application/json","X-CSRF-Token":csrf["obj"]})
+    try:
+        with opener.open(request, timeout=20) as response:
+            result = json.load(response)
+    except (OSError, ValueError):
+        raise RuntimeError("Не удалось проверить авторизацию панели") from None
+    if result.get("success") is not True:
+        raise RuntimeError("Панель не подтвердила вход с выданным паролем")
+    # The login response must also have established a usable session.
+    try:
+        with opener.open(base + "/", timeout=10):
+            pass
+    except urllib.error.HTTPError as err:
+        if err.code == 307 and err.headers.get("Location") in ("/panel/", base + "/panel/"):
+            return
+    except OSError:
+        pass
+    raise RuntimeError("Панель не подтвердила сессию администратора")
 
 def get_token(name, scope, token_name="wpo-installer"):
     out=compose("exec","-T",name,"/app/x-ui","setting","-getApiToken","-tokenName",token_name,"-tokenScope",scope,capture=True)
@@ -765,25 +846,23 @@ def install_impl(args):
         config["services"][name]["volumes"].append(str(binary)+":/app/x-ui:ro")
     if panel: (ROOT/"backup-control").mkdir(mode=0o700,exist_ok=True)
     write(ROOT/"compose.json",json.dumps(config,indent=2))
-    compose("up","-d","--pull","never","node",*(["panel"] if panel else []))
     stage("Настройка учётных данных")
-    # Set credentials before exposing Nginx.
-    for port in ([12053,12054] if panel else [12053]):
-        for attempt in range(60):
-            try:
-                with socket.create_connection(("127.0.0.1",port),timeout=2): pass
-                break
-            except OSError: time.sleep(2)
-        else: raise RuntimeError("Служба не запустилась")
+    # Start and configure one service at a time; reduce first-start memory peaks.
+    low_memory = low_memory_install()
     password=secrets.token_urlsafe(24)
     if panel: write(ROOT/"credentials",f"https://{panel}\nadmin\n{password}\n",0o600)
     node_password=secrets.token_urlsafe(32)
     write(ROOT/"node-local-credentials",f"admin\n{node_password}\n",0o600)
-    for name in (["panel","node"] if panel else ["node"]):
-        pwd=password if name=="panel" else node_password
-        compose("exec","-T",name,"/app/x-ui","setting","-username","admin","-password",pwd,
-                "-port","2053","-webBasePath","/",capture=True)
-    compose("restart",*(["panel","node"] if panel else ["node"]))
+    compose("up","-d","--pull","never","node")
+    configure_initial_credentials("node", node_password, 12053, low_memory)
+    if panel:
+        if low_memory:
+            compose("stop","node")
+        compose("up","-d","--pull","never","panel")
+        configure_initial_credentials("panel", password, 12054, low_memory)
+        if low_memory:
+            compose("start","node")
+            wait_initial_port(12053)
     stage("Создание подключений")
     node_token=get_token("node","admin")
     nodebase="http://127.0.0.1:12053"
@@ -839,7 +918,11 @@ def install_impl(args):
     run("systemctl","is-active","--quiet","certbot.timer")
     print("Автоматическое продление сертификатов включено.",flush=True)
     write(ROOT/"state.json",json.dumps({"panel":panel,"node":node,"sub":sub,"image":IMAGE,"site_language":language}),0o600)
-    if panel: setup_full_backup()
+    if panel:
+        setup_full_backup()
+        stage("Проверка авторизации")
+        verify_panel_login(panel, password)
+        print("Вход в панель проверен.", flush=True)
     write(ROOT/"install-stage","complete\n",0o600)
     if panel:
         write(ROOT/"credentials",f"https://{panel}\nadmin\n{password}\n",0o600)
