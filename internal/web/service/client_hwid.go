@@ -236,6 +236,50 @@ func (s *ClientService) HwidSlotStatusForSubID(subID string) (status HwidSlotSta
 	return status, true, nil
 }
 
+// SubscriptionDevicesForSubID exposes only model and OS to the holder of a
+// private subscription URL, never raw HWID, hash, user agent or IP.
+type SubscriptionDevice struct {
+	DeviceModel string `json:"model"`
+	DeviceOS    string `json:"os"`
+}
+
+type SubscriptionDevices struct {
+	Limit      int                  `json:"limit"`
+	Registered int64                `json:"registered"`
+	Devices    []SubscriptionDevice `json:"devices"`
+}
+
+func (s *ClientService) SubscriptionDevicesForSubID(subID string) (*SubscriptionDevices, error) {
+	subID = strings.TrimSpace(subID)
+	if subID == "" {
+		return nil, nil
+	}
+	db := database.GetDB()
+	if db == nil {
+		return nil, nil
+	}
+	var enabled int64
+	if err := db.Model(&model.ClientRecord{}).Where("sub_id = ? AND enable = ?", subID, true).Count(&enabled).Error; err != nil {
+		return nil, err
+	}
+	if enabled == 0 {
+		return nil, nil
+	}
+	limit, err := effectiveHwidLimitForSubID(db, subID)
+	if err != nil {
+		return nil, err
+	}
+	out := &SubscriptionDevices{Limit: limit, Devices: make([]SubscriptionDevice, 0)}
+	q := db.Model(&model.ClientHwid{}).Where("sub_id = ?", subID)
+	if err := q.Count(&out.Registered).Error; err != nil {
+		return nil, err
+	}
+	if err := q.Select("device_model", "device_os").Order("last_seen DESC").Order("id DESC").Limit(100).Scan(&out.Devices).Error; err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (s *ClientService) ListClientHwids(email string) ([]ClientHwidInfo, error) {
 	rec, err := s.GetRecordByEmail(nil, email)
 	if err != nil {
