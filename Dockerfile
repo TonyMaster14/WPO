@@ -33,7 +33,7 @@ FROM scratch AS wpo-app
 COPY --from=app-builder /app/build/x-ui /x-ui
 
 FROM app-builder AS builder
-RUN ./DockerInit.sh "$TARGETARCH" "$TARGETVARIANT"
+RUN ./deploy/docker/DockerInit.sh "$TARGETARCH" "$TARGETVARIANT"
 
 # ========================================================
 # Stage: Final Image of 3x-ui
@@ -51,8 +51,8 @@ RUN apk add --no-cache --update \
   openssl
 
 COPY --from=builder /app/build/ /app/
-COPY --from=builder /app/DockerEntrypoint.sh /app/
-COPY --from=builder /app/x-ui.sh /usr/bin/x-ui
+COPY --from=builder /app/deploy/docker/DockerEntrypoint.sh /app/
+COPY --from=builder /app/deploy/legacy/x-ui.sh /usr/bin/x-ui
 COPY --from=builder /app/internal/web/translation /app/internal/web/translation
 
 
