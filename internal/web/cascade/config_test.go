@@ -73,7 +73,15 @@ func TestCascadeReapplyAfterDomainChange(t *testing.T) {
  updatedRelay,err:=Relay(relay,next);if err!=nil{t.Fatal(err)}
  updatedEntry,err:=Entry(entry,next);if err!=nil{t.Fatal(err)}
  if strings.Contains(updatedRelay,Prefix+old.ID)||strings.Contains(updatedEntry,Prefix+old.ID){t.Fatal("stale managed route retained")}
- if strings.Contains(updatedEntry,old.Host)||!strings.Contains(updatedEntry,next.Host){t.Fatal("stale relay endpoint")}
+ parsedEntry,err:=decode(updatedEntry);if err!=nil{t.Fatal(err)}
+ var relayAddress string
+ for _,item:=range parsedEntry["outbounds"].([]any){
+  outbound:=item.(Object)
+  if outbound["tag"]!=Prefix+next.ID+"-exit"{continue}
+  settings:=outbound["settings"].(Object)
+  relayAddress=settings["servers"].([]any)[0].(Object)["address"].(string)
+ }
+ if relayAddress!=next.Host{t.Fatalf("stale relay endpoint: %q",relayAddress)}
  if !strings.Contains(updatedEntry,Prefix+next.ID+"-exit-foreign"){t.Fatal("fail-closed foreign rule missing")}
  again,err:=Entry(updatedEntry,next);if err!=nil||again!=updatedEntry{t.Fatal("migration retry not idempotent",err)}
  next.Tags=[]string{old.Tags[0]}
