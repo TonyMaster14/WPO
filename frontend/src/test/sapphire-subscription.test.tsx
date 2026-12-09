@@ -1,0 +1,61 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
+import type { ComponentType } from 'react';
+import { ClipboardManager, LanguageManager } from '@/utils';
+
+const url = 'https://sub.example.com/sub/sapphire-demo';
+let Page: ComponentType;
+beforeAll(async () => {
+  vi.spyOn(LanguageManager, 'getLanguage').mockReturnValue('en-US');
+  window.__SUB_PAGE_DATA__ = {
+    sId: 'sapphire-demo', enabled: true, subTitle: '🌍 Global VPN', subUrl: url,
+    totalByte: 1024 ** 3, downloadByte: 601 * 1024 ** 2, uploadByte: 101 * 1024 ** 2,
+    deviceSummary: { limit: 3, registered: 1, devices: [{ model: 'MacBook', os: 'macOS', app: 'Happ', appVersion: '6.5.0', lastSeen: Date.now() - 180000 }] },
+  };
+  Page = (await import('@/pages/sub/SubPage')).default;
+});
+afterAll(() => {
+  delete window.__SUB_PAGE_DATA__;
+  vi.restoreAllMocks();
+});
+
+describe('Sapphire personal page', () => {
+  it('renders the actual profile title, traffic and private device data', () => {
+    render(<Page />);
+    expect(screen.getByRole('heading', { name: '🌍 Global VPN' })).toBeTruthy();
+    expect(screen.getByText('702 MB')).toBeTruthy();
+    expect(screen.getByText('MacBook')).toBeTruthy();
+    expect(screen.getByText('macOS · Happ · 6.5.0')).toBeTruthy();
+    expect(screen.queryByText(/% of limit/)).toBeNull();
+  });
+  it('switches client and platform and uses the selected official download', () => {
+    render(<Page />);
+    fireEvent.click(screen.getByRole('button', { name: 'INCY' }));
+    expect(screen.getByRole('button', { name: 'INCY' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: /Android TV/ }));
+    expect(screen.getByRole('link', { name: /Google Play/ }).getAttribute('href')).toContain('llc.itdev.incy');
+    expect(screen.getByRole('button', { name: /Show QR code/ })).toBeTruthy();
+  });
+  it('copies the real URL, not a demo, and reveals QR independently', async () => {
+    const copy = vi.spyOn(ClipboardManager, 'copyText').mockResolvedValue(true);
+    const { container } = render(<Page />);
+    fireEvent.click(screen.getByRole('button', { name: /Copy link/ }));
+    await waitFor(() => expect(screen.getByText('Link copied')).toBeTruthy());
+    expect(copy).toHaveBeenCalledWith(url);
+    const qr = screen.getByRole('button', { name: /QR code/ });
+    fireEvent.click(qr);
+    expect(qr.getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelector('.sapphire-qr-frame svg')).toBeTruthy();
+    fireEvent.click(qr);
+    expect(qr.getAttribute('aria-expanded')).toBe('false');
+    copy.mockRestore();
+  });
+  it('never reports successful copying when the clipboard fails', async () => {
+    const copy = vi.spyOn(ClipboardManager, 'copyText').mockResolvedValue(false);
+    render(<Page />);
+    fireEvent.click(screen.getByRole('button', { name: /Copy link/ }));
+    await waitFor(() => expect(screen.getByText('Copy failed')).toBeTruthy());
+    expect(screen.queryByText('Link copied')).toBeNull();
+    copy.mockRestore();
+  });
+});
