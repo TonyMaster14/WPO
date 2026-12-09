@@ -38,7 +38,7 @@ export function CascadeForm() {
             entryId: entry, exitId: exit, domains: [], block,
           }, { headers: { 'Content-Type': 'application/json' }, silent: true, timeout: 120000 });
           if (!response?.success) throw new Error(response?.msg || 'Не удалось применить каскад');
-          setResult(block ? 'Зарубежный трафик заблокирован.' : 'Каскад и RU-FIN применены. Панель автоматически перезапускается. После запуска обновите подписку в Happ.');
+          setResult(block ? 'Каскад отключён.' : 'Каскад включён. Обновите, пожалуйста, подписку в Happ.');
         } catch (e) { msg.error(e instanceof Error ? e.message : 'Ошибка каскада'); }
         finally { setBusy(false); }
     };
