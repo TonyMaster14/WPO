@@ -219,7 +219,7 @@ class FastUpdateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)
             (root/"state.json").write_text("{}")
-            with patch.object(m,"ROOT",root), patch.object(m,"repair_installation") as repair, patch.object(m,"download_app",return_value=None) as download:
+            with patch.object(m,"ROOT",root), patch.object(m,"compose"), patch.object(m,"repair_installation") as repair, patch.object(m,"download_app",return_value=None) as download:
                 m.update()
                 repair.assert_called_once()
                 download.assert_called_once()
@@ -397,3 +397,36 @@ class StableReleaseTests(unittest.TestCase):
         with patch.dict(m.os.environ,{"WPO_RELEASE_TAG":"wpo-app-"+"a"*40}),patch.object(m.urllib.request,"urlopen",return_value=io.BytesIO(json.dumps({"tag_name":"wpo-app-"+"b"*40,"assets":[]}).encode())):
             with self.assertRaisesRegex(RuntimeError,"не соответствует"):
                 m.download_app()
+
+
+class ReleasePreparationTests(unittest.TestCase):
+    def test_initial_happ_matches_cascade(self):
+        import json,base64,re
+        settings=m.initial_happ_settings()
+        self.assertIs(settings["subHappAutoDetect"],True)
+        self.assertIs(settings["subEnableRouting"],True)
+        self.assertEqual(settings["subRoutingRules"],settings["subJsonRoutingRules"])
+        profile=json.loads(base64.b64decode(settings["subRoutingRules"].removeprefix("happ://routing/onadd/")))
+        go=(m.SOURCE/"internal/web/service/cascade_rufin.go").read_text()
+        self.assertEqual(profile,json.loads(re.search(r'const cascadeRUFINBase = `([^`]+)`',go).group(1)))
+    def test_backup_keeps_active_binary_and_data(self):
+        import tarfile
+        accept=m.backup_filter({"services":{"node":{"volumes":["/opt/wpo/runtime/active:/app/x-ui:ro"]}}})
+        for name in ("wpo/runtime/active","wpo/node/database.db","wpo/compose.json"):
+            self.assertIsNotNone(accept(tarfile.TarInfo(name)))
+        self.assertIsNone(accept(tarfile.TarInfo("wpo/runtime/obsolete")))
+    def test_backup_restarts_services_before_compression(self):
+        import tempfile,json
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/"wpo"
+            root.mkdir()
+            (root/"state.json").write_text("{}")
+            (root/"compose.json").write_text(json.dumps({"services":{}}))
+            # The ordering is part of the backup contract; runtime data must
+            # be copied before restart, compressed afterwards.
+            import inspect
+            source=inspect.getsource(m.backup)
+            self.assertLess(source.index('compose("stop")'),source.index('archive.add('))
+            self.assertLess(source.index('archive.add('),source.index('compose("up"'))
+            self.assertLess(source.index('compose("up"'),source.index('gzip.GzipFile'))
