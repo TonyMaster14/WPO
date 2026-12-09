@@ -16,7 +16,7 @@ func TestShadowsocksBridge(t *testing.T){
  if in["protocol"]!="shadowsocks"||out["protocol"]!="shadowsocks"||in["port"]!=float64(Port){t.Fatal("bridge mismatch")}
  server:=out["settings"].(map[string]any)["servers"].([]any)[0].(map[string]any)
  if server["password"]!=s.Secret||server["method"]!=Method||server["port"]!=float64(Port){t.Fatal("bridge credential mismatch")}
- if strings.Contains(entry,"gosuslugi")||strings.Contains(entry,"avito"){t.Fatal("unexpected service rule")}
+ if !strings.Contains(entry,"domain:gosuslugi.ru")||!strings.Contains(entry,"domain:avito.ru"){t.Fatal("Russian service rule missing")}
 }
 
 func TestEntryResolvesDomainsForIPRules(t *testing.T){
@@ -51,7 +51,7 @@ func TestRussianServiceDomainsOnEntry(t *testing.T) {
 		for _, domain := range rule["domain"].([]any) {
 			seen[domain.(string)] = true
 		}
-		for _, domain := range []string{"domain:ru", "domain:su", "domain:xn--p1ai", "geosite:category-ru", "domain:example.com"} {
+		for _, domain := range []string{"domain:ru", "domain:su", "domain:xn--p1ai", "geosite:category-ru", "domain:example.com", "domain:tdm.mos.ru", "domain:rdp-onedash.ru", "domain:my.hip.hosting", "domain:vkuservideo.com", "domain:yastatic.net", "domain:www.msftconnecttest.com"} {
 			if !seen[domain] {
 				t.Errorf("missing Russian service matcher %s", domain)
 			}

@@ -27,7 +27,7 @@ func TestCascadeRUFINProfile(t *testing.T) {
 	for _, rule := range profile["DirectSites"].([]any) {
 		count[rule.(string)]++
 	}
-	for _, rule := range []string{"domain:tdm.mos.ru", "domain:avito.ru", "domain:gosuslugi.ru", "domain:mos.ru", "domain:2ip.io", "domain:ru", "domain:su", "domain:xn--p1ai", "geosite:category-ru", "domain:example.com"} {
+	for _, rule := range []string{"domain:tdm.mos.ru", "domain:avito.ru", "domain:gosuslugi.ru", "domain:mos.ru", "domain:2ip.io", "domain:ru", "domain:su", "domain:xn--p1ai", "geosite:category-ru", "domain:example.com", "domain:rdp-onedash.ru", "domain:my.hip.hosting", "domain:vk.com", "domain:yastatic.net", "domain:www.msftconnecttest.com"} {
 		if count[rule] != 1 {
 			t.Fatalf("missing or duplicate %s", rule)
 		}
@@ -68,4 +68,19 @@ func TestCascadeRUFINSettings(t *testing.T) {
 			t.Fatalf("%s = %q, err=%v; want %q", key, got, err, want)
 		}
 	}
+}
+
+func TestCascadeRUFINUpgradeLegacyOnly(t *testing.T) {
+ initHappTestDB(t)
+ s:=&SettingService{}
+ old:="happ://routing/onadd/"+base64.StdEncoding.EncodeToString([]byte(legacyRUFINBase))
+ custom:=strings.Replace(legacyRUFINBase,`"ProxySites":[]`,`"ProxySites":["domain:custom.example"]`,1)
+ if err:=s.setString("subRoutingRules",old);err!=nil{t.Fatal(err)}
+ if err:=s.setString("subJsonRoutingRules",custom);err!=nil{t.Fatal(err)}
+ if err:=s.setString("subEnableRouting","false");err!=nil{t.Fatal(err)}
+ for i:=0;i<2;i++{if err:=s.UpgradeLegacyRUFIN();err!=nil{t.Fatal(err)}}
+ want,err:=CascadeRUFINProfile(nil);if err!=nil{t.Fatal(err)}
+ for key,value:=range map[string]string{"subRoutingRules":want,"subJsonRoutingRules":custom,"subEnableRouting":"false"}{
+  got,err:=s.getString(key);if err!=nil||got!=value{t.Fatal(key,"migration mismatch",err)}
+ }
 }
