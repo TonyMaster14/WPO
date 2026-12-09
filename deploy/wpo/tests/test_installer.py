@@ -506,6 +506,7 @@ class ReleasePreparationTests(unittest.TestCase):
         import json,base64,re
         settings=m.initial_happ_settings()
         self.assertIs(settings["subHappAutoDetect"],True)
+        self.assertEqual(settings["subProfileMode"],"builtin")
         self.assertIs(settings["subEnableRouting"],True)
         self.assertEqual(settings["subRoutingRules"],settings["subJsonRoutingRules"])
         profile=json.loads(base64.b64decode(settings["subRoutingRules"].removeprefix("happ://routing/onadd/")))

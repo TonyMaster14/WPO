@@ -109,6 +109,7 @@ def main():
             print("Panel API ready after restart",flush=True)
             actual=m.api(panelbase,pt,"setting/all",{})
             assert all(actual.get(k)==v for k,v in m.initial_happ_settings().items()),"Happ settings not persisted"
+            assert actual.get("subProfileMode")=="builtin","Personal subscription page not enabled"
             print("Fresh runtime: both 443 profiles, running Xray, separate panel DB and persisted Happ settings verified")
         except Exception:
             # Print only container health, not API payloads or credentials.
