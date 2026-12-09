@@ -120,3 +120,23 @@ func TestWPOProfileHostEnrollmentSync(t *testing.T) {
   if clients[0].ID!=c.UUID||clients[0].Auth!=c.Auth||clients[0].SubID!=c.SubID{t.Fatal("pushed identity changed")}
  }
 }
+
+func TestWPOProfileHostEnrollmentProtectsPartialSnapshot(t *testing.T) {
+ setupConflictDB(t)
+ db:=database.GetDB()
+ node:=model.Node{Name:"guard",Guid:"guid-wpo-guard",Enable:true,Scheme:"https",Address:"guard.example.com",Port:2053,TlsVerifyMode:"verify",InboundSyncMode:"all"}
+ if err:=db.Create(&node).Error;err!=nil{t.Fatal(err)}
+ settings:=`{"clients":[{"email":"guard-a","id":"11111111-1111-4111-8111-111111111111","enable":true},{"email":"guard-b","id":"22222222-2222-4222-8222-222222222222","enable":true}]}`
+ v:=&model.Inbound{Id:1,Tag:"in-443-tcp",Port:443,Enable:true,Protocol:model.VLESS,Remark:"VLESS Reality",Settings:settings,StreamSettings:`{"network":"tcp","security":"reality"}`}
+ h:=&model.Inbound{Id:2,Tag:"in-443-udp",Port:443,Enable:true,Protocol:model.Hysteria,Remark:"Hysteria 2",Settings:`{"clients":[],"version":2}`,StreamSettings:`{"network":"hysteria","security":"tls","hysteriaSettings":{"version":2}}`}
+ svc:=&InboundService{}
+ if _,err:=svc.setRemoteTrafficLocked(node.Id,&runtime.TrafficSnapshot{Inbounds:[]*model.Inbound{v,h}},false,false);err!=nil{t.Fatal(err)}
+ if n:=linkCount(t,db,"guard-b");n!=1{t.Fatal("missing seed link",n)}
+ partial:=*v
+ partial.Settings=`{"clients":[{"email":"guard-a","id":"11111111-1111-4111-8111-111111111111","enable":true}]}`
+ if _,err:=svc.setRemoteTrafficLocked(node.Id,&runtime.TrafficSnapshot{Inbounds:[]*model.Inbound{&partial}},false,false);err!=nil{t.Fatal(err)}
+ if n:=linkCount(t,db,"guard-b");n!=1{t.Fatal("partial snapshot deleted client",n)}
+ var rows []model.Inbound
+ if err:=db.Where("node_id = ?",node.Id).Find(&rows).Error;err!=nil||len(rows)!=2{t.Fatal("partial snapshot deleted profile",len(rows),err)}
+ if err:=db.First(&node,node.Id).Error;err!=nil||!node.ConfigDirty{t.Fatal("not scheduled for reconciliation",err)}
+}

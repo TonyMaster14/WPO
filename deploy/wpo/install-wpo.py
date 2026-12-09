@@ -229,6 +229,95 @@ def wait_api(base, token):
         except Exception: time.sleep(2)
     raise RuntimeError("API не запустился")
 
+def standard_profiles(rows, node_id=None):
+    """Recognize the two installer-created profiles, not just protocol names."""
+    if not isinstance(rows,list): raise RuntimeError("API не вернул список подключений")
+    found={}
+    for row in rows:
+        if not isinstance(row,dict) or row.get("nodeId") not in (None,0) and node_id is None:
+            continue
+        if node_id is not None and row.get("nodeId")!=node_id: continue
+        if not row.get("enable") or row.get("port")!=443: continue
+        proto=row.get("protocol")
+        if proto not in ("vless","hysteria"): continue
+        stream=json.loads(row.get("streamSettings") or "{}")
+        tag=row.get("tag","")
+        if node_id is not None: tag=tag.removeprefix(f"n{node_id}-")
+        if proto=="vless":
+            valid=(row.get("remark")=="VLESS Reality" and tag=="in-443-tcp"
+                   and stream.get("network")=="tcp" and stream.get("security")=="reality")
+        else:
+            valid=(row.get("remark")=="Hysteria 2" and tag=="in-443-udp"
+                   and stream.get("network")=="hysteria" and stream.get("security")=="tls"
+                   and stream.get("hysteriaSettings",{}).get("version")==2)
+        if not valid or proto in found: raise RuntimeError("Неоднозначное стандартное подключение: "+proto)
+        found[proto]=row
+    if set(found)!={"vless","hysteria"}: raise RuntimeError("Не подтверждены оба стандартных подключения на 443")
+    return found
+
+
+def profile_members(row):
+    """Compare identities without ever logging keys or subscription IDs."""
+    members={}
+    for client in json.loads(row.get("settings") or "{}").get("clients",[]):
+        email=client.get("email")
+        key=client.get("id") if row["protocol"]=="vless" else client.get("auth")
+        if not email or not key or email in members:
+            raise RuntimeError("Некорректная запись пользователя в подключении")
+        members[email]=(key,client.get("subId",""))
+    return members
+
+
+def expected_new_members(base,token):
+    """Capture existing standard profile membership before enrolling a new node."""
+    nodes=api(base,token,"nodes/list")
+    if not isinstance(nodes,list): raise RuntimeError("Не удалось прочитать список нод")
+    rows=api(base,token,"inbounds/list")
+    expected={"vless":{},"hysteria":{}}
+    guids=[n.get("guid") for n in nodes if n.get("enable") and not n.get("transitive")]
+    for n in nodes:
+        guid=n.get("guid")
+        if not (n.get("enable") and not n.get("transitive") and guid and guids.count(guid)==1
+                and n.get("scheme")=="https" and n.get("port")==2053
+                and n.get("tlsVerifyMode")=="verify" and n.get("inboundSyncMode")=="all"
+                and not n.get("outboundTag")): continue
+        try: pair=standard_profiles(rows,n["id"])
+        except RuntimeError: continue
+        for kind,row in pair.items():
+            if row.get("originNodeGuid")!=guid: continue
+            for email,identity in profile_members(row).items():
+                if email in expected[kind] and expected[kind][email]!=identity:
+                    raise RuntimeError("Несовпадающие идентификаторы пользователя в исходных подключениях")
+                expected[kind][email]=identity
+    return expected
+
+
+def verify_registration(base,token,node,node_token,node_id,expected=None, *, attempts=60):
+    """Wait for central adoption AND remote delivery, including existing users."""
+    for attempt in range(attempts):
+        try:
+            nodes=api(base,token,"nodes/list")
+            record=next((n for n in nodes if n.get("id")==node_id),None)
+            if not record or record.get("address")!=node or not record.get("enable") or record.get("status")!="online" or record.get("configDirty"):
+                raise RuntimeError("Нода ещё не синхронизирована")
+            central=standard_profiles(api(base,token,"inbounds/list"),node_id)
+            remote=standard_profiles(api("https://"+node+":2053",node_token,"inbounds/list"))
+            for kind in central:
+                a,b=profile_members(central[kind]),profile_members(remote[kind])
+                if a!=b: raise RuntimeError("Привязки пользователей ещё не синхронизированы")
+                if expected is not None and any(a.get(email)!=identity for email,identity in expected[kind].items()):
+                    raise RuntimeError("Не подтверждён перенос существующих пользователей")
+            status=api("https://"+node+":2053",node_token,"server/status")
+            if status.get("xray",{}).get("state")!="running":
+                raise RuntimeError("Xray ещё не запущен")
+            print("Оба протокола и привязки пользователей синхронизированы.",flush=True)
+            return
+        except (OSError,ValueError,TypeError,KeyError,RuntimeError) as error:
+            if attempt==attempts-1:
+                raise RuntimeError("Не подтверждена готовность ноды и пользователей") from error
+            time.sleep(2)
+
+
 def register(base, token, node, node_token, name=None, replacement=None):
     if replacement is not None:
         payload={"expectedAddress":replacement["address"],"address":node,"apiToken":node_token}
@@ -695,24 +784,11 @@ def install_impl(args):
     report_node_installation(args,"registering")
     # Rotate the bootstrap admin token into least-privilege node-sync.
     node_token=get_token("node","node-sync")
+    expected=expected_new_members(remote,remote_token) if not panel and replacement is None else None
     registered=register(remote,remote_token,node,node_token,label,replacement=replacement)
-    # Verify the external node API and both public HTTPS endpoints; do not
-    # announce success if TLS or registration is not usable.
-    for _ in range(30):
-        node_status=wait_api("https://"+node+":2053",node_token)
-        if node_status.get("xray",{}).get("state")=="running": break
-        time.sleep(2)
-    else: raise RuntimeError("Xray не подтверждён как работающий")
-    installed=api("https://"+node+":2053",node_token,"inbounds/list")
-    if not isinstance(installed,list) or not {"vless","hysteria"}.issubset({i.get("protocol") for i in installed if i.get("enable") and i.get("port")==443}):
-        raise RuntimeError("Не подтверждены оба подключения на 443")
     node_id=registered.get("id") if isinstance(registered,dict) else None
     if not node_id: raise RuntimeError("Не подтверждён ID зарегистрированной ноды")
-    for _ in range(60):
-        synced=api(remote,remote_token,"inbounds/list")
-        if isinstance(synced,list) and {"vless","hysteria"}.issubset({i.get("protocol") for i in synced if i.get("nodeId")==node_id and i.get("enable") and i.get("port")==443}): break
-        time.sleep(2)
-    else: raise RuntimeError("Панель не подтвердила синхронизацию двух подключений")
+    verify_registration(remote,remote_token,node,node_token,node_id,expected)
     verify_node_site(node)
     if panel:
         verify_panel_assets({"panel":panel,"sub":sub})
@@ -731,8 +807,8 @@ def install_impl(args):
     run("systemctl","is-active","--quiet","certbot.timer")
     print("Автоматическое продление сертификатов включено.",flush=True)
     write(ROOT/"state.json",json.dumps({"panel":panel,"node":node,"sub":sub,"image":IMAGE,"site_language":language}),0o600)
-    write(ROOT/"install-stage","complete\n",0o600)
     if panel: setup_full_backup()
+    write(ROOT/"install-stage","complete\n",0o600)
     if panel:
         write(ROOT/"credentials",f"https://{panel}\nadmin\n{password}\n",0o600)
         print(f"\nАдрес панели: https://{panel}\nЛогин: admin\nПароль: {password}")
