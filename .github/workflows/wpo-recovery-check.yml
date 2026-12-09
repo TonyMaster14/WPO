@@ -1,0 +1,27 @@
+name: WPO recovery validation
+on:
+  pull_request:
+    paths:
+      - 'deploy/wpo/full-backup.py'
+      - 'deploy/wpo/tests/**'
+      - 'internal/web/cascade/**'
+      - 'internal/web/service/cascade.go'
+      - '.github/workflows/wpo-recovery-check.yml'
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Backup and installer tests
+        run: |
+          python3 -m py_compile deploy/wpo/full-backup.py
+          python3 -m unittest discover -s deploy/wpo/tests
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Cascade tests
+        run: go test ./internal/web/cascade
+      - name: Cascade service tests
+        run: go test ./internal/web/service -run '^TestCascade'

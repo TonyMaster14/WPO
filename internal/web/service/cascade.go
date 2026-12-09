@@ -61,7 +61,9 @@ func (s *NodeService) ConfigureCascade(ctx context.Context,req CascadeRequest)er
   if !n.enabled||n.scheme!="https"||n.mode!="verify"||n.egress!=""{return fmt.Errorf("cascade requires enabled WPO nodes with verified TLS and direct management API")}
  }
  if strings.EqualFold(entry.Address,exit.Address)||(entry.Guid!=""&&entry.Guid==exit.Guid){return fmt.Errorf("nodes must be distinct")}
- id:=fmt.Sprintf("%x",sha256.Sum256([]byte(entry.Address+"\x00"+exit.Address)))[:16]
+ // Logical route identity is independent of hostnames. The node records
+ // retain their IDs when an operator explicitly replaces an enrolled node.
+ id:=fmt.Sprintf("%x",sha256.Sum256([]byte(fmt.Sprintf("wpo-cascade-v2:%d:%d",entry.Id,exit.Id))))[:16]
  from:=runtime.NewRemote(entry,nil);to:=runtime.NewRemote(exit,nil)
  options,err:=from.ListInboundOptions(ctx);if err!=nil{return err}
  tags:=[]string{}
