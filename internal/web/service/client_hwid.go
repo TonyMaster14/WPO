@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"regexp"
 	"strings"
 	"time"
 
@@ -241,7 +242,13 @@ func (s *ClientService) HwidSlotStatusForSubID(subID string) (status HwidSlotSta
 type SubscriptionDevice struct {
 	DeviceModel string `json:"model"`
 	DeviceOS    string `json:"os"`
+	LastSeen    int64  `json:"lastSeen"`
+	App         string `json:"app"`
+	AppVersion  string `json:"appVersion"`
 }
+
+// Only expose recognized app names and numeric versions, never the raw user agent.
+var subscriptionAppPattern = regexp.MustCompile(`(?i)\b(happ|incy)(?:[/ ]([0-9]+(?:\.[0-9]+){0,3}))?\b`)
 
 type SubscriptionDevices struct {
 	Limit      int                  `json:"limit"`
@@ -274,8 +281,17 @@ func (s *ClientService) SubscriptionDevicesForSubID(subID string) (*Subscription
 	if err := q.Count(&out.Registered).Error; err != nil {
 		return nil, err
 	}
-	if err := q.Select("device_model", "device_os").Order("last_seen DESC").Order("id DESC").Limit(100).Scan(&out.Devices).Error; err != nil {
+	var rows []model.ClientHwid
+	if err := q.Select("device_model", "device_os", "last_seen", "user_agent").Order("last_seen DESC").Order("id DESC").Limit(100).Find(&rows).Error; err != nil {
 		return nil, err
+	}
+	for _, row := range rows {
+		device := SubscriptionDevice{DeviceModel: row.DeviceModel, DeviceOS: row.DeviceOS, LastSeen: row.LastSeen}
+		if match := subscriptionAppPattern.FindStringSubmatch(row.UserAgent); len(match) == 3 {
+			if strings.EqualFold(match[1], "happ") { device.App = "Happ" } else { device.App = "INCY" }
+			device.AppVersion = match[2]
+		}
+		out.Devices = append(out.Devices, device)
 	}
 	return out, nil
 }
