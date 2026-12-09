@@ -4,14 +4,13 @@ on:
   push:
     branches: [main]
     paths:
-      - 'deploy/wpo/**'
+      - 'deploy/**'
       - 'bootstrap-wpo.sh'
       - 'frontend/**'
       - 'internal/**'
       - 'main.go'
       - 'go.mod'
       - 'go.sum'
-      - 'Dockerfile'
       - '.github/workflows/wpo-app.yml'
 permissions:
   contents: write
@@ -52,6 +51,7 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: .
+          file: deploy/docker/Dockerfile
           target: wpo-app
           platforms: linux/amd64
           outputs: type=local,dest=out

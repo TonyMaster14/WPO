@@ -25,6 +25,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
+          file: deploy/docker/Dockerfile
           platforms: linux/amd64
           push: true
           tags: ${{ steps.image.outputs.name }}:wpo-0.4.29

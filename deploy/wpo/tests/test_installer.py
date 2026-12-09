@@ -177,7 +177,7 @@ class UninstallTests(unittest.TestCase):
         with patch.object(m.platform,"machine",return_value="x86_64"), patch.object(m,"run") as run:
             m.build_image()
         self.assertIn("TARGETARCH=amd64",run.call_args.args)
-        self.assertNotIn("BUILDPLATFORM", (m.SOURCE/"Dockerfile").read_text())
+        self.assertNotIn("BUILDPLATFORM", (m.SOURCE/"deploy/docker/Dockerfile").read_text())
 
     def test_resume_only_bootstrap(self):
         from unittest.mock import patch
@@ -209,8 +209,8 @@ class UninstallTests(unittest.TestCase):
         from unittest.mock import patch
         with patch.dict(m.os.environ,{"WPO_RELEASE_IMAGE":""}), patch.object(m.platform,"machine",return_value="x86_64"), patch.object(m.Path,"is_file",return_value=True), patch.object(m,"run") as run:
             m.build_image()
-        self.assertIn(str(m.SOURCE/"Dockerfile.fast"),run.call_args.args)
-        self.assertNotIn("npm ci",(m.SOURCE/"Dockerfile.fast").read_text())
+        self.assertIn(str(m.SOURCE/"deploy/docker/Dockerfile.fast"),run.call_args.args)
+        self.assertNotIn("npm ci",(m.SOURCE/"deploy/docker/Dockerfile.fast").read_text())
 
 class FastUpdateTests(unittest.TestCase):
     def test_update_checks_published_application(self):
