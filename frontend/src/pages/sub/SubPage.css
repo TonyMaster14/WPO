@@ -562,7 +562,7 @@ a.sub-row-title:hover {
 .sapphire-meter svg { display:block; width:100%; height:auto; overflow:visible; font-variant-numeric:tabular-nums; }
 .sapphire-progress { transition:stroke-dasharray .6s cubic-bezier(.2,.8,.2,1),opacity .2s; }
 .sapphire-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
-.sapphire-stat { min-width:0; background:var(--sp-tile); border:1px solid var(--sp-border); border-inline-start:3px solid #72c6ff; border-radius:10px; padding:11px 9px 11px 11px; overflow-wrap:anywhere; }
+.sapphire-stat { min-width:0; background:var(--sp-tile); border:1px solid var(--sp-border); border-inline-start:3px solid var(--stat-stripe,#72c6ff); border-radius:10px; padding:11px 9px 11px 11px; overflow-wrap:anywhere; }
 .sapphire-stat span { display:block; color:#aabfdf; font-size:10px; font-weight:650; text-transform:uppercase; }
 .sapphire-stat strong { display:block; font-size:15px; color:#f2f5ff; margin-top:3px; font-variant-numeric:tabular-nums; }
 .sapphire-page button, .sapphire-downloads a, .sapphire-footer select {
