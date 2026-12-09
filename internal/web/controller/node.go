@@ -42,6 +42,7 @@ func (a *NodeController) initRouter(g *gin.RouterGroup) {
 	g.GET("/webCert/:id", a.webCert)
 
 	g.POST("/add", a.add)
+	g.POST("/replaceWPO/:id", a.replaceWPO)
 	g.POST("/update/:id", a.update)
 	g.POST("/del/:id", a.del)
 	g.POST("/setEnable/:id", a.setEnable)
@@ -478,4 +479,14 @@ func (a *NodeController) configureCascadeNode(c *gin.Context) {
  if err!=nil{jsonMsg(c,"Cascade not applied",err);return}
  if c.Param("role")!="relay"{secret=""}
  jsonObj(c,gin.H{"secret":secret},nil)
+}
+
+func (a *NodeController) replaceWPO(c *gin.Context) {
+ id, err := strconv.Atoi(c.Param("id"))
+ if err != nil || id <= 0 { jsonMsg(c,"Invalid node ID",fmt.Errorf("invalid node ID")); return }
+ var req service.WPOReplacementRequest
+ if err := c.ShouldBindJSON(&req); err != nil { jsonMsg(c,"Invalid replacement",err); return }
+ view, err := a.nodeService.ReplaceWPO(c.Request.Context(),id,req)
+ if err != nil { jsonMsg(c,"Node replacement not completed",err); return }
+ jsonObj(c,view,nil)
 }

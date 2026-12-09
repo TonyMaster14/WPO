@@ -156,6 +156,19 @@ class UninstallTests(unittest.TestCase):
         self.assertEqual(payload["name"],"Finland")
         self.assertEqual(payload["address"],"fi.example.com")
 
+    def test_wpo_replacement_selection_and_registration(self):
+        from unittest.mock import patch
+        rows=[{"id":1,"name":"Finland","address":"fi.example.com","enable":True,"status":"online"},
+              {"id":2,"name":"Moscow","address":"old.example.com","enable":True,"status":"offline"}]
+        with patch.object(m,"api",return_value=rows), patch("builtins.input",return_value="1"):
+            selected=m.choose_replacement("https://panel.example.com","admin-token")
+        self.assertEqual(selected["id"],2)
+        with patch.object(m,"api") as api:
+            m.register("https://panel.example.com","admin-token","new.example.com","node-token","Moscow",selected)
+        self.assertEqual(api.call_args.args[2],"nodes/replaceWPO/2")
+        self.assertEqual(api.call_args.args[3]["expectedAddress"],"old.example.com")
+        self.assertEqual(api.call_args.args[3]["address"],"new.example.com")
+
     def test_certificate_missing_is_not_success(self):
         from unittest.mock import patch
         import io

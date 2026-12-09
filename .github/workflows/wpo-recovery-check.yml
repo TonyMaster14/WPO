@@ -6,6 +6,9 @@ on:
       - 'deploy/wpo/tests/**'
       - 'internal/web/cascade/**'
       - 'internal/web/service/cascade.go'
+      - 'internal/web/service/node_replacement*.go'
+      - 'internal/web/controller/node.go'
+      - 'deploy/wpo/install-wpo.py'
       - '.github/workflows/wpo-recovery-check.yml'
 permissions:
   contents: read
@@ -24,4 +27,7 @@ jobs:
       - name: Cascade tests
         run: go test ./internal/web/cascade
       - name: Cascade service tests
-        run: go test ./internal/web/service -run '^TestCascade'
+        run: go test ./internal/web/service -run '^(TestCascade|TestWPOReplacement)'
+      - name: Node controller compile
+        run: go test ./internal/web/controller -run '^TestResolveNodeDisplayIPLiteral
+
