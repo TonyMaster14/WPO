@@ -124,6 +124,7 @@ class FullBackupTests(unittest.TestCase):
                     """)
                     db.execute("INSERT INTO users VALUES (1,'keep-user')")
                     db.execute("INSERT INTO settings VALUES (1,'subDomain',?)",(old["sub"],))
+                    db.execute("INSERT INTO settings VALUES (2,'wpoCascadeRequest',?)",(json.dumps({"entryId":2,"exitId":1,"domains":[],"block":False}),))
                     db.execute("INSERT INTO inbounds VALUES (9,?,?)",(old["node"],json.dumps({"serverNames":[old["node"]]})))
             files={p.relative_to(source).as_posix():m.digest(p) for p in source.rglob("*") if p.is_file()}
             manifest={"format":"wpo-full-1","domains":old,"files":files}
@@ -131,12 +132,15 @@ class FullBackupTests(unittest.TestCase):
             with zipfile.ZipFile(archive,"w") as z:
                 z.writestr("manifest.json",json.dumps(manifest))
                 for path in files: z.write(source/path,path)
+            self.assertTrue(m.verify_archive(archive))
+            self.assertTrue(m.verify_archive(archive,new))
             staged=root/"staged"
             m.unpack(archive,staged,new)
             for name in m.DBS:
                 with sqlite3.connect(staged/name) as db:
                     self.assertEqual(db.execute("SELECT username FROM users").fetchone(),("keep-user",))
-                    self.assertEqual(db.execute("SELECT value FROM settings").fetchone(),(new["sub"],))
+                    self.assertEqual(db.execute("SELECT value FROM settings WHERE key='subDomain'").fetchone(),(new["sub"],))
+                    self.assertEqual(json.loads(db.execute("SELECT value FROM settings WHERE key='wpoCascadeRequest'").fetchone()[0]),{"entryId":2,"exitId":1,"domains":[],"block":False})
                     self.assertEqual(db.execute("SELECT share_addr FROM inbounds").fetchone(),(new["node"],))
             self.assertEqual((staged/"sites"/new["node"]/"index.html").read_text(),"node")
             self.assertEqual((staged/"credentials").read_text(),"https://"+new["panel"]+"\nadmin\nkeep-password\n")
@@ -150,6 +154,8 @@ class FullBackupTests(unittest.TestCase):
                 for path in files: z.write(source/path,path)
             with self.assertRaisesRegex(ValueError,"checksum"):
                 m.unpack(archive,root/"bad",new)
+            with self.assertRaisesRegex(ValueError,"checksum"):
+                m.verify_archive(archive)
 
     def test_roundtrip_and_rollback(self):
         with tempfile.TemporaryDirectory() as temp:

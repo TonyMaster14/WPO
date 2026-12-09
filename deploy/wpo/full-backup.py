@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Local-only WPO recovery agent. No shell, Docker socket or arbitrary paths exposed."""
+import argparse
 import contextlib
 import fcntl
 import hashlib
@@ -452,8 +453,30 @@ class Handler(http.server.BaseHTTPRequestHandler):
 class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
     daemon_threads = True
 
+def verify_archive(source, target_roles=None):
+    """Validate an off-server ZIP without contacting or modifying a VPS."""
+    with zipfile.ZipFile(source) as z:
+        if len(z.infolist()) > MAX_FILES + 1 or z.getinfo("manifest.json").file_size > 2 * 1024 * 1024:
+            raise ValueError("Invalid archive size")
+        manifest=json.loads(z.read("manifest.json"))
+        roles=domain_roles(manifest.get("domains"))
+    with tempfile.TemporaryDirectory(prefix="wpo-verify-") as directory:
+        unpack(source,Path(directory)/"data",target_roles or roles)
+    return True
+
+
 def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--verify",type=Path,help="Validate a ZIP locally without starting the backup agent")
+    args=parser.parse_args()
     os.umask(0o077)
+    if args.verify:
+        try:
+            verify_archive(args.verify)
+        except (OSError,ValueError,TypeError,KeyError,zipfile.BadZipFile,sqlite3.Error):
+            parser.exit(1,"Проверка ZIP не пройдена. Архив не изменён.\n")
+        print("ZIP проверен: манифест, контрольные суммы и обе базы SQLite корректны.")
+        return
     CONTROL.mkdir(mode=0o700, exist_ok=True)
     SOCKET.unlink(missing_ok=True)
     with Server(str(SOCKET), Handler) as server:
