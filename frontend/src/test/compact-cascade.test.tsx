@@ -64,7 +64,7 @@ describe('Standalone compact cascade', () => {
     const notice = await screen.findByText('Каскад отключён.');
     expect(HttpUtil.post).toHaveBeenCalledWith('/panel/api/nodes/cascade', { ...saved, block: true }, expect.any(Object));
     expect(screen.getAllByText('Выберите ноду')).toHaveLength(2);
-    expect(screen.getByRole('button', { name: 'Применить каскад' }).hasAttribute('disabled')).toBe(true);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Применить каскад' }).hasAttribute('disabled')).toBe(true));
     await waitForElementToBeRemoved(notice, { timeout: 6500 });
     expect(screen.getByRole('status', { name: 'Каскад отключён' }).classList.contains('is-inactive')).toBe(true);
   }, 12000);
