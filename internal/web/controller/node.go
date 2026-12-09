@@ -36,6 +36,7 @@ func (a *NodeController) initRouter(g *gin.RouterGroup) {
 	g.GET("/addresses", a.addresses)
 	g.GET("/installation", a.listInstallations)
 	g.POST("/installation", a.updateInstallation)
+	g.GET("/cascade/saved", a.savedCascade)
 	g.POST("/cascade", a.configureCascade)
 	g.POST("/cascade/:role", a.configureCascadeNode)
 	g.GET("/get/:id", a.get)
@@ -489,4 +490,9 @@ func (a *NodeController) replaceWPO(c *gin.Context) {
  view, err := a.nodeService.ReplaceWPO(c.Request.Context(),id,req)
  if err != nil { jsonMsg(c,"Node replacement not completed",err); return }
  jsonObj(c,view,nil)
+}
+
+func (a *NodeController) savedCascade(c *gin.Context) {
+ req,err:=a.nodeService.SavedCascade()
+ jsonObj(c,req,err)
 }

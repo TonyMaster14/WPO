@@ -29,5 +29,5 @@ jobs:
       - name: Cascade service tests
         run: go test ./internal/web/service -run '^(TestCascade|TestWPOReplacement)'
       - name: Node controller compile
-        run: go test ./internal/web/controller -run '^TestResolveNodeDisplayIPLiteral
+        run: go test ./internal/web/controller -run '^TestResolveNodeDisplayIPLiteral$'
 

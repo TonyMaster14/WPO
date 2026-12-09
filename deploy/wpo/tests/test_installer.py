@@ -169,6 +169,20 @@ class UninstallTests(unittest.TestCase):
         self.assertEqual(api.call_args.args[3]["expectedAddress"],"old.example.com")
         self.assertEqual(api.call_args.args[3]["address"],"new.example.com")
 
+    def test_replacement_uses_saved_route_or_explicit_legacy_choice(self):
+        from unittest.mock import patch
+        replacement={"id":2,"name":"Moscow","address":"old.example.com"}
+        with patch.object(m,"api",return_value={"entryId":2,"exitId":1}), patch("builtins.input") as prompt:
+            self.assertEqual(m.choose_replacement_route("https://panel.example.com","token",replacement),{})
+            prompt.assert_not_called()
+        rows=[{"id":1,"name":"Finland","enable":True}]
+        with patch.object(m,"api",side_effect=[None,rows]), patch("builtins.input",return_value="1"):
+            route=m.choose_replacement_route("https://panel.example.com","token",replacement)
+        self.assertEqual(route["cascade"]["entryId"],2)
+        self.assertEqual(route["cascade"]["exitId"],1)
+        with patch.object(m,"api",side_effect=[None,rows]), patch("builtins.input",return_value="0"):
+            self.assertEqual(m.choose_replacement_route("https://panel.example.com","token",replacement),{"direct":True})
+
     def test_certificate_missing_is_not_success(self):
         from unittest.mock import patch
         import io
