@@ -183,7 +183,7 @@ def unpack(source, work, current):
 # private keys or privileged configuration. New domains belong to the target.
 def rebase_endpoint(value, mapping):
     if not isinstance(value, str): return value
-    if value in mapping: return mapping[value]
+    if value.lower() in mapping: return mapping[value.lower()]
     for old, new in mapping.items():
         prefix = f"/etc/letsencrypt/live/{old}/"
         if value.startswith(prefix) and value[len(prefix):] in CERT_NAMES:
@@ -228,6 +228,10 @@ def migrate_db(path, mapping):
                 if table == "hosts" and not columns: continue
                 if table == "nodes" and not columns: continue
                 raise ValueError(f"Unsupported migration schema: {table}")
+            if table == "hosts":
+                # These fields exist in current WPO, but older snapshots
+                # may predate them. Preserve custom hosts and SNI lists.
+                fields += tuple(c for c in ("host_header","verify_peer_cert_by_name","snis") if c in columns)
             if table == "settings":
                 keys = ("webDomain", "webCertFile", "webKeyFile", "subDomain", "subURI",
                         "subJsonURI", "subClashURI", "subCertFile", "subKeyFile", "xrayTemplateConfig")
@@ -246,6 +250,12 @@ def migrate_db(path, mapping):
                     if field == "stream_settings":
                         parsed = json.loads(value)
                         updated = rebase_config(parsed, mapping)
+                        new = json.dumps(updated) if updated != parsed else value
+                    elif field == "snis":
+                        parsed = json.loads(value)
+                        if parsed is None: continue
+                        if not isinstance(parsed,list): raise ValueError("Invalid host SNI list")
+                        updated = [rebase_endpoint(name,mapping) for name in parsed]
                         new = json.dumps(updated) if updated != parsed else value
                     else: new = rebase_endpoint(value, mapping)
                     if new != value:
@@ -267,6 +277,16 @@ def migrate_domains(work, source_roles, target_roles):
             old.rename(staged / target_roles[role])
     shutil.rmtree(work / "sites")
     staged.rename(work / "sites")
+    # Keep the archived initial login metadata consistent with the restored
+    # DB. Do not copy archived Nginx, Compose, state.json or TLS private keys.
+    credentials = work / "credentials"
+    if credentials.exists():
+        lines = credentials.read_text().splitlines(keepends=True)
+        if lines:
+            first = lines[0].rstrip("\r\n")
+            lines[0] = rebase_endpoint(first,mapping) + lines[0][len(first):]
+            credentials.write_text("".join(lines))
+            credentials.chmod(0o600)
 
 def compose(*args):
     subprocess.run(["docker", "compose", "--project-name", "wpo", "-f", str(ROOT / "compose.json"), *args],
@@ -282,6 +302,23 @@ def health():
             time.sleep(1)
         else: raise RuntimeError("Local service did not restart")
     compose("exec", "-T", "nginx", "nginx", "-t")
+    # The restored local Reality/TLS profiles must still serve all three
+    # HTTPS origins using the fresh installation's trusted certificates.
+    current = state()
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    for role in DOMAINS:
+        url = "https://" + current[role] + "/"
+        for _ in range(10):
+            try:
+                with opener.open(url, timeout=5) as response:
+                    target = urllib.parse.urlsplit(response.geturl())
+                    if response.status == 200 and target.scheme == "https" and target.hostname == current[role]:
+                        break
+            except OSError:
+                pass
+            time.sleep(2)
+        else:
+            raise RuntimeError("Restored HTTPS origin did not pass verification: " + role)
 
 def status(value):
     tmp = CONTROL / ".status.tmp"
@@ -295,7 +332,9 @@ def apply_restore(work):
     # Archived copies are recovery evidence, never privileged executable input.
     # Restore both databases (identities, keys, subscriptions) and site assets.
     rollback = Path(tempfile.mkdtemp(prefix="restore-", dir=ROOT))
-    targets = [ROOT / n for n in ("panel", "node", "sites")]
+    directories = ("panel", "node", "sites")
+    metadata = ("credentials", "node-local-credentials")
+    targets = [ROOT / n for n in directories + metadata]
     old = rollback / "old"
     old.mkdir()
     moved = []
@@ -306,8 +345,10 @@ def apply_restore(work):
         for target in targets:
             os.rename(target, old / target.name)
             moved.append(target)
-        for name in ("panel", "node", "sites"):
+        for name in directories:
             shutil.copytree(work / name, ROOT / name)
+        for name in metadata:
+            copy_regular(work / name, ROOT / name)
         (ROOT / "sites").chmod(0o755)
         for path in (ROOT / "sites").rglob("*"):
             path.chmod(0o755 if path.is_dir() else 0o644)
@@ -319,7 +360,8 @@ def apply_restore(work):
         try:
             compose("stop", "panel", "node", "nginx")
             for target in moved:
-                if target.exists(): shutil.rmtree(target)
+                if target.is_dir(): shutil.rmtree(target)
+                elif target.exists(): target.unlink()
                 os.rename(old / target.name, target)
             compose("up", "-d", "--pull", "never", "--force-recreate", "node", "panel", "nginx")
             health()
