@@ -596,3 +596,19 @@ class FinalRegistrationTests(unittest.TestCase):
         with patch.object(m,"api",side_effect=[ready,self.pair(2,False),self.pair(populated=False)]):
             with self.assertRaisesRegex(RuntimeError,"Не подтверждена готовность"):
                 m.verify_registration("https://panel.example.com","panel",node,"node",2,expected,attempts=1)
+
+class SubscriptionProxyBufferTests(unittest.TestCase):
+    def test_expanded_subscription_header_buffer(self):
+        conf=m.nginx_config("panel.example.com","node.example.com","sub.example.com")
+        for directive in ("proxy_buffer_size 32k;","proxy_buffers 8 32k;","proxy_busy_buffers_size 64k;"):
+            self.assertEqual(conf.count(directive),1)
+            self.assertIn(directive,conf.split("server { listen 80",1)[0])
+    def test_reload_uses_fresh_mount_only_when_needed(self):
+        from unittest.mock import patch, call
+        with patch.object(m,"compose",side_effect=["old","","","new","",""]) as compose:
+            m.reload_nginx_config("new")
+            self.assertIn(call("run","--rm","--no-deps","-T","nginx","nginx","-t"),compose.call_args_list)
+            self.assertIn(call("up","-d","--pull","never","--no-deps","--force-recreate","nginx"),compose.call_args_list)
+        with patch.object(m,"compose",side_effect=["new","",""]) as compose:
+            m.reload_nginx_config("new")
+            self.assertEqual(compose.call_count,3)

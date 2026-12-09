@@ -148,6 +148,10 @@ def nginx_config(panel, node, sub, tls=True, node_site_direct=False):
         if sites.domain_name(domain) != domain: raise ValueError("Некорректный домен")
     http = """events {}
 http {
+ # Routing and subscription metadata share the upstream response header buffer.
+ proxy_buffer_size 32k;
+ proxy_buffers 8 32k;
+ proxy_busy_buffers_size 64k;
  include /etc/nginx/mime.types;
  map $http_upgrade $connection_upgrade { default upgrade; '' close; }
  map $upstream_http_profile_title $wpo_profile_title { "" "base64:V1BPIFZQTg=="; "base64:" "base64:V1BPIFZQTg=="; default $upstream_http_profile_title; }
@@ -1053,6 +1057,21 @@ def verify_node_site(node):
             raise RuntimeError("HTTPS возвращает другой сайт ноды")
 
 
+def reload_nginx_config(expected):
+    """Check the mounted file, not just the host file, before reloading."""
+    def mounted():
+        return compose("exec","-T","nginx","cat","/etc/nginx/nginx.conf",capture=True)
+    if mounted()!=expected:
+        # Atomic host edits can leave a bind mount on the previous inode.
+        # Test a fresh mount before replacing the running proxy.
+        compose("run","--rm","--no-deps","-T","nginx","nginx","-t")
+        compose("up","-d","--pull","never","--no-deps","--force-recreate","nginx")
+        if mounted()!=expected:
+            raise RuntimeError("Nginx не получил актуальную конфигурацию")
+    compose("exec","-T","nginx","nginx","-t")
+    compose("exec","-T","nginx","nginx","-s","reload")
+
+
 def repair_installation():
     state=json.loads((ROOT/"state.json").read_text())
     node=sites.domain_name(state["node"])
@@ -1072,18 +1091,16 @@ def repair_installation():
     except (OSError, ValueError, RuntimeError, KeyError, TypeError):
         pass
     updated=nginx_config(state.get("panel"),node,state.get("sub"),node_site_direct=direct)
-    if previous!=updated:
+    if previous!=updated or state.get("panel"):
         try:
-            write(conf,updated)
-            compose("exec","-T","nginx","nginx","-t")
-            compose("exec","-T","nginx","nginx","-s","reload")
+            if previous!=updated:
+                write(conf,updated)
+            reload_nginx_config(updated)
         except Exception:
             write(conf,previous)
-            compose("exec","-T","nginx","nginx","-s","reload")
+            reload_nginx_config(previous)
             raise
     if state.get("panel"):
-        compose("exec","-T","nginx","nginx","-t",capture=True)
-        compose("exec","-T","nginx","nginx","-s","reload",capture=True)
         verify_panel_assets(state)
     try:
         index=ROOT/"sites"/node/"index.html"
