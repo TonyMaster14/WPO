@@ -2,8 +2,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./media/3x-ui-dark.png">
-    <img alt="3x-ui" src="../../media/3x-ui-light.png">
+    <source media="(prefers-color-scheme: dark)" srcset="../media/3x-ui-dark.png">
+    <img alt="3x-ui" src="../media/3x-ui-light.png">
   </picture>
 </p>
 
@@ -50,23 +50,23 @@ Construido como un fork mejorado del proyecto X-UI original, 3X-UI añade un sop
 <summary>Haz clic para expandir</summary>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./media/01-overview-dark.png">
-  <img alt="Overview" src="../../media/01-overview-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="../media/01-overview-dark.png">
+  <img alt="Overview" src="../media/01-overview-light.png">
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./media/02-add-inbound-dark.png">
-  <img alt="Inbounds" src="../../media/02-add-inbound-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="../media/02-add-inbound-dark.png">
+  <img alt="Inbounds" src="../media/02-add-inbound-light.png">
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./media/03-add-client-dark.png">
-  <img alt="Add client" src="../../media/03-add-client-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="../media/03-add-client-dark.png">
+  <img alt="Add client" src="../media/03-add-client-light.png">
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./media/05-add-nodes-dark.png">
-  <img alt="Configs" src="../../media/05-add-nodes-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="../media/05-add-nodes-dark.png">
+  <img alt="Configs" src="../media/05-add-nodes-light.png">
 </picture>
 
 </details>
@@ -206,12 +206,12 @@ Herramientas e integraciones construidas por la comunidad alrededor de 3x-ui.
 **Si este proyecto te es útil, puedes darle una**:star2:
 
 <a href="https://www.buymeacoffee.com/MHSanaei" target="_blank">
-<img src="../../media/default-yellow.png" alt="Buy Me A Coffee" style="height: 70px !important;width: 277px !important;" >
+<img src="../media/default-yellow.png" alt="Buy Me A Coffee" style="height: 70px !important;width: 277px !important;" >
 </a>
 
 </br>
 <a href="https://nowpayments.io/donation/hsanaei" target="_blank" rel="noreferrer noopener">
-   <img src="../../media/donation-button-black.svg" alt="Crypto donation button by NOWPayments">
+   <img src="../media/donation-button-black.svg" alt="Crypto donation button by NOWPayments">
 </a>
 
 ## Historial de estrellas
