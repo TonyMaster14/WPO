@@ -1,0 +1,15 @@
+[Unit]
+Description=WPO stable release check
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/wpo/auto-update.json
+ConditionPathExists=/opt/wpo/state.json
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+ExecStart=/usr/bin/python3 /usr/local/lib/wpo-installer/auto-update.py --check
+TimeoutStartSec=90
+NoNewPrivileges=true
+PrivateTmp=true
