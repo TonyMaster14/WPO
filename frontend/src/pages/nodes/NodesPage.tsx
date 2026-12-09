@@ -161,7 +161,11 @@ export default function NodesPage() {
     (node: NodeRecord) => {
       modal.confirm({
         title: t('pages.nodes.deleteConfirmTitle', { name: node.name }),
-        content: node.installationPending ? 'Удалить запись об установке? Если установщик ещё работает, сначала остановите его на VPS.' : t('pages.nodes.deleteConfirmContent'),
+        content: node.installationPending
+          ? 'Удалить запись об установке? Если установщик ещё работает, сначала остановите его на VPS.'
+          : node.enable === false
+            ? 'Удалить ноду из панели вместе с её подключениями и привязками? Пользователи, другие ноды и сам VPS не будут удалены.'
+            : t('pages.nodes.deleteConfirmContent'),
         okText: t('delete'),
         okType: 'danger',
         cancelText: t('cancel'),

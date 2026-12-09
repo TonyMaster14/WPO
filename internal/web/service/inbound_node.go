@@ -556,7 +556,13 @@ func (s *InboundService) setRemoteTrafficLocked(nodeID int, snap *runtime.Traffi
 	// origin (an inbound the node forwards from its own sub-node) is kept as-is,
 	// so a chained Node1->Node2->Node3 still attributes Node3's inbounds to Node3.
 	var nodeRow model.Node
-	db.Select("guid", "config_dirty", "inbound_sync_mode", "inbound_tags", "scheme", "tls_verify_mode", "port", "outbound_tag", "enable").Where("id = ?", nodeID).First(&nodeRow)
+	if err := db.Select("guid", "config_dirty", "inbound_sync_mode", "inbound_tags", "scheme", "tls_verify_mode", "port", "outbound_tag", "enable").Where("id = ?", nodeID).First(&nodeRow).Error; err != nil {
+		if database.IsNotFound(err) {
+			// A snapshot queued before retirement must not recreate its inbounds.
+			return false, nil
+		}
+		return false, err
+	}
 	// Re-read inside the serialized writer: a client added while this snapshot
 	// was in flight marks the node dirty after the caller sampled the flag.
 	dirty = dirty || nodeRow.ConfigDirty

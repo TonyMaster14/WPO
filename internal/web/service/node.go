@@ -836,32 +836,37 @@ func FilterNodeSnapshot(n *model.Node, snap *runtime.TrafficSnapshot) {
 }
 
 func (s *NodeService) Delete(id int) error {
-	db := database.GetDB()
-	// Refuse to delete a node that still owns inbounds: dropping the node row
-	// while inbounds keep its node_id leaves orphaned, dangling references that
-	// confuse node sync, subscriptions and cleanup. The operator must detach or
-	// remove those inbounds first. (DB-002)
-	var attached int64
-	if err := db.Model(&model.Inbound{}).Where("node_id = ?", id).Count(&attached).Error; err != nil {
-		return err
-	}
-	if attached > 0 {
-		return common.NewError(fmt.Sprintf("cannot delete node: %d inbound(s) still attached to it; detach or delete them first", attached))
-	}
-	// Capture the node's guid before deleting the row so we can drop its per-node
-	// IP attribution. NodeClientIp is keyed by the node's attribution key, which
-	// is its guid normally but its node-unique key for a cloned/ambiguous-guid
-	// node (see effectiveNodeKey) — so we purge both below.
-	var guid string
-	var n model.Node
-	if err := db.Select("guid").Where("id = ?", id).First(&n).Error; err == nil {
-		guid = n.Guid
-	}
-	// Delete the node row and its per-node child rows atomically. Remove the
-	// children (traffic baselines, IP attribution) before the parent node row so
-	// the ordering already matches a future ON DELETE constraint. Delete stays
-	// tolerant of a missing node row so it can still clean up orphaned baselines.
-	if err := db.Transaction(func(tx *gorm.DB) error {
+	// Serialize against cascade changes and incoming traffic snapshots.
+	cascadePlanMu.Lock()
+	defer cascadePlanMu.Unlock()
+	if err := runSerializedTx(func(tx *gorm.DB) error {
+		var n model.Node
+		err := tx.First(&n, id).Error
+		if err != nil && !database.IsNotFound(err) {
+			return err
+		}
+		var attached []model.Inbound
+		if err := tx.Where("node_id = ?", id).Find(&attached).Error; err != nil {
+			return err
+		}
+		// Retain the old DB-002 guard for enabled and custom nodes. Only an
+		// explicitly disabled, standard WPO node can retire its local replicas.
+		if len(attached) > 0 {
+			if !isRetiredWPONode(&n) {
+				return common.NewError(fmt.Sprintf("cannot delete node: %d inbound(s) still attached to it; detach or delete them first", len(attached)))
+			}
+			if err := retireWPOInbounds(tx, &n, attached); err != nil {
+				return err
+			}
+		}
+		if isRetiredWPONode(&n) {
+			if err := clearRetiredWPOCascade(tx, id); err != nil {
+				return err
+			}
+		}
+		guid := n.Guid
+		// Clean the per-node children before the parent, retaining the shared
+		// canonical client records and master traffic counters.
 		if err := tx.Where("node_id = ?", id).Delete(&model.NodeClientTraffic{}).Error; err != nil {
 			return err
 		}
@@ -879,6 +884,8 @@ func (s *NodeService) Delete(id int) error {
 	}); err != nil {
 		return err
 	}
+	InvalidateSubData()
+	(&InboundService{}).ClearNodeOnlineClients(id)
 	if mgr := runtime.GetManager(); mgr != nil {
 		mgr.InvalidateNode(id)
 	}

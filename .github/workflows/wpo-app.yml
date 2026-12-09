@@ -34,7 +34,7 @@ jobs:
       - name: Subscription device limit and privacy tests
         run: go test ./internal/sub -run '^TestSubscription(Hwid|DeviceList)'
       - name: Host binding and node adoption tests
-        run: go test ./internal/web/service -run 'Test.*(Host|CascadeRUFIN|WPOReplacement)'
+        run: go test ./internal/web/service -run 'Test.*(Host|CascadeRUFIN|WPOReplacement|NodeDelete_BlocksWhenInboundsAttached)'
       - name: Happ expiry display tests
         run: go test ./internal/sub -run '^TestHappDisplayUserinfo$'
       - name: Cascade tests
