@@ -28,17 +28,19 @@ export default function BackupModal({
   const isPostgres = window.X_UI_DB_TYPE === 'postgres';
   const [keepHostSettings, setKeepHostSettings] = useState(true);
 
-  const [full, setFull] = useState(false);
+  const [full, setFull] = useState<boolean | null>(null);
   useEffect(() => {
     if (!open) return;
     let active = true;
-    void HttpUtil.get('/panel/api/server/fullBackupAvailable').then(result => {
+    setFull(null);
+    void HttpUtil.get('/panel/api/server/fullBackupAvailable', undefined, { silent: true }).then(result => {
       if (active) setFull(Boolean(result?.success && (result.obj as { available?: boolean })?.available));
     }).catch(() => { if (active) setFull(false); });
     return () => { active = false; };
   }, [open]);
 
   function exportDb() {
+    if (full === null) return;
     window.location.href = (window.X_UI_BASE_PATH || '') + (full ? 'panel/api/server/fullBackup' : 'panel/api/server/getDb');
   }
 
@@ -59,12 +61,10 @@ export default function BackupModal({
           title: 'Восстановить панель и встроенную ноду?',
           content: 'Требуются те же домены. Текущие данные будут заменены, перед восстановлением будет сохранена резервная копия. После завершения войдите со старыми данными.',
           onOk: async () => {
-            const response = await fetch((window.X_UI_BASE_PATH || '') + 'panel/api/server/fullRestore', {
-              method: 'POST', credentials: 'same-origin',
-              headers: { 'Content-Type': 'application/zip', 'X-Requested-With': 'XMLHttpRequest' },
-              body: dbFile,
+            const response = await HttpUtil.post('/panel/api/server/fullRestore', dbFile, {
+              headers: { 'Content-Type': 'application/zip' }, timeout: 600000,
             });
-            if (!response.ok) { message.error('Архив не принят. Проверьте формат и домены.'); return; }
+            if (!response?.success) { throw new Error('Архив не принят. Проверьте формат и домены.'); }
             message.success('Архив принят. Восстановление выполняется на VPS.');
             onClose();
           },
@@ -102,6 +102,7 @@ export default function BackupModal({
           {t('pages.index.backupPostgresNote')}
         </div>
       )}
+      {full === false && !isPostgres && <div className="backup-description">Полный архив недоступен. Экспорт сохраняет только базу данных панели (.db).</div>}
       <div className="backup-list">
         <div className="backup-item">
           <div className="backup-meta">
@@ -115,6 +116,7 @@ export default function BackupModal({
           <Button
             type="primary"
             aria-label={t('pages.index.exportDatabase')}
+            disabled={full === null}
             onClick={exportDb}
             icon={<DownloadOutlined aria-hidden />}
           />
@@ -147,6 +149,7 @@ export default function BackupModal({
           <Button
             type="primary"
             aria-label={t('pages.index.importDatabase')}
+            disabled={full === null}
             onClick={importDb}
             icon={<UploadOutlined aria-hidden />}
           />

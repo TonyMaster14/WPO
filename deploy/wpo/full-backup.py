@@ -56,7 +56,7 @@ def digest(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 def validate_db(path):
-    with contextlib.closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+    with contextlib.closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
         if db.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
             raise ValueError("Invalid SQLite database")
         tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -70,6 +70,7 @@ def snapshot_db(source, target):
     with contextlib.closing(sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True, timeout=15)) as src:
         with contextlib.closing(sqlite3.connect(target)) as dst:
             src.backup(dst, pages=128, sleep=.05)
+            dst.execute("PRAGMA journal_mode=DELETE")
     target.chmod(0o600)
     validate_db(target)
 
@@ -120,6 +121,10 @@ def export_archive(output, work):
     files = sorted(p for p in work.rglob("*") if p.is_file())
     if len(files) > MAX_FILES or sum(p.stat().st_size for p in files) > LIMIT:
         raise ValueError("Backup size limit exceeded")
+    required = set(DBS + FIXED) | {f"certificates/{st[n]}/{c}" for n in DOMAINS for c in CERT_NAMES}
+    required |= {f"sites/{st[n]}/index.html" for n in ("node", "sub")}
+    if not required <= {p.relative_to(work).as_posix() for p in files}:
+        raise ValueError("Incomplete local installation")
     manifest = {"format": "wpo-full-1", "domains": {n: st[n] for n in DOMAINS},
                 "files": {p.relative_to(work).as_posix(): digest(p) for p in files}}
     with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
@@ -191,6 +196,8 @@ def apply_restore(work):
     old = rollback / "old"
     old.mkdir()
     moved = []
+    # Persist the recovery location before stopping containers.
+    (rollback / "recovery.json").write_text(json.dumps({"targets": [str(p) for p in targets]}))
     try:
         compose("stop", "panel", "node", "nginx")
         for target in targets:
@@ -198,9 +205,10 @@ def apply_restore(work):
             moved.append(target)
         for name in ("panel", "node", "sites"):
             shutil.copytree(work / name, ROOT / name)
+        (ROOT / "sites").chmod(0o755)
         for path in (ROOT / "sites").rglob("*"):
             path.chmod(0o755 if path.is_dir() else 0o644)
-        compose("up", "-d", "--pull", "never", "node", "panel", "nginx")
+        compose("up", "-d", "--pull", "never", "--force-recreate", "node", "panel", "nginx")
         health()
         status("success")
         # Keep the pre-restore data for manual recovery; never overwrite it.
@@ -210,7 +218,7 @@ def apply_restore(work):
             for target in moved:
                 if target.exists(): shutil.rmtree(target)
                 os.rename(old / target.name, target)
-            compose("up", "-d", "--pull", "never", "node", "panel", "nginx")
+            compose("up", "-d", "--pull", "never", "--force-recreate", "node", "panel", "nginx")
             health()
             status("rolled-back")
         except Exception:
@@ -218,6 +226,10 @@ def apply_restore(work):
         raise
 
 class Handler(http.server.BaseHTTPRequestHandler):
+    def setup(self):
+        self.request.settimeout(120)
+        super().setup()
+
     def log_message(self, *args): pass
     def reply(self, code, payload):
         data = json.dumps(payload).encode()
@@ -261,6 +273,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.reply(409, {"error":"WPO maintenance in progress"})
             return
         temp = None
+        accepted = False
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= LIMIT: raise ValueError("Invalid upload size")
@@ -278,12 +291,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 status("restoring")
                 self.reply(202, {"state":"restoring"})
                 self.wfile.flush()
+                accepted = True
                 # Host process survives container restart and browser disconnect.
                 apply_restore(temp / "data")
         except (ValueError, KeyError, zipfile.BadZipFile, sqlite3.Error):
-            self.reply(400, {"error":"Invalid or incompatible WPO backup"})
+            if not accepted: self.reply(400, {"error":"Invalid or incompatible WPO backup"})
         except Exception:
-            try: self.reply(500, {"error":"Restore failed; check WPO service log"})
+            try:
+                if not accepted: self.reply(500, {"error":"Restore failed; check WPO service log"})
             except OSError: pass
         finally:
             if temp is not None: shutil.rmtree(temp, ignore_errors=True)

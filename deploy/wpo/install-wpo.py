@@ -118,11 +118,11 @@ def compose(*args, **kwargs):
     return run(*COMPOSE, *args, **kwargs)
 
 def proxy(port, path="/"):
+    backup_limits = "client_max_body_size 256m; proxy_read_timeout 600s;" if port=="panel:2053" and path=="/" else ""
     return f"""location {path} {{
  proxy_pass http://{port};
  proxy_http_version 1.1;
- client_max_body_size 256m;
- proxy_read_timeout 600s;
+ {backup_limits}
  proxy_set_header Host $host;
  proxy_set_header X-Forwarded-Proto https;
  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -986,6 +986,14 @@ def setup_full_backup():
     run("systemctl","daemon-reload")
     run("systemctl","enable","wpo-full-backup.service")
     run("systemctl","restart","wpo-full-backup.service")
+    for _ in range(50):
+        try:
+            with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as conn:
+                conn.settimeout(1)
+                conn.connect(str(ROOT/"backup-control"/"agent.sock"))
+            break
+        except OSError: time.sleep(.2)
+    else: raise RuntimeError("Служба резервного копирования не запустилась")
     cfg=json.loads((ROOT/"compose.json").read_text())
     volumes=cfg["services"]["panel"]["volumes"]
     mount=str(ROOT/"backup-control")+":/run/wpo-backup:ro"

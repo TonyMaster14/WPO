@@ -25,7 +25,13 @@ func wpoBackupClient() *http.Client {
 
 func (a *ServerController) fullBackupAvailable(c *gin.Context) {
  info, err := os.Stat(backupSocket)
- jsonObj(c, gin.H{"available": err == nil && info.Mode()&os.ModeSocket != 0}, nil)
+ available := err == nil && info.Mode()&os.ModeSocket != 0
+ if available {
+  conn, dialErr := net.DialTimeout("unix", backupSocket, 2*time.Second)
+  available = dialErr == nil
+  if conn != nil { _ = conn.Close() }
+ }
+ jsonObj(c, gin.H{"available": available}, nil)
 }
 
 func (a *ServerController) fullBackup(c *gin.Context) {
