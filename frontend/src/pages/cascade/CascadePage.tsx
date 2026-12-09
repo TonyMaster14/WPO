@@ -126,8 +126,8 @@ export function CascadeForm() {
         </label>
       </div>
       <Space wrap className="cascade-actions" align="center">
-        <Button type="primary" disabled={locked || !valid} loading={busy} onClick={() => apply(false)}>Применить каскад</Button>
-        <Button danger disabled={locked || !canDisable} onClick={() => apply(true)}>Отключить каскад</Button>
+        <Button type="primary" aria-label="Применить каскад" disabled={locked || !valid} loading={busy} onClick={() => apply(false)}>Применить каскад</Button>
+        <Button danger aria-label="Отключить каскад" disabled={locked || !canDisable} onClick={() => apply(true)}>Отключить каскад</Button>
         {!restoring && !restoreError && (
           <span
             role="status"
