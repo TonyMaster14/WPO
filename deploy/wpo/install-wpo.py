@@ -668,6 +668,25 @@ def initial_happ_settings():
     return {"subHappAutoDetect": True, "subEnableRouting": True,
             "subRoutingRules": link, "subJsonRoutingRules": link}
 
+def show_panel_install_result(panel, password):
+    """Show credentials on a fresh interactive screen, not in the install log."""
+    if sys.stdout.isatty() and os.environ.get("TERM", "") not in ("", "dumb"):
+        # Clear the visible screen only; preserve terminal scrollback.
+        print("\033[2J\033[H", end="", flush=True)
+    width=54
+    print("═"*width+"\n")
+    print("WPO · Web Panel Online".center(width))
+    print()
+    print("УСТАНОВКА ЗАВЕРШЕНА ✓".center(width))
+    print("\n"+"─"*width+"\n")
+    print(f"  Панель:  https://{panel}")
+    print("  Логин:   admin")
+    print(f"  Пароль:  {password}")
+    print("\n"+"─"*width+"\n")
+    print("Управление: sudo wpo".center(width))
+    print("\n"+"═"*width,flush=True)
+
+
 def install_impl(args):
     panel,node,sub,domains=collect_domains(args)
     label=node_label(args.name or input("Название ноды ["+node+"]: ").strip() or node,
@@ -824,11 +843,7 @@ def install_impl(args):
     write(ROOT/"install-stage","complete\n",0o600)
     if panel:
         write(ROOT/"credentials",f"https://{panel}\nadmin\n{password}\n",0o600)
-        print("\n"+"═"*54+"\n  WPO  ·  УСТАНОВКА ЗАВЕРШЕНА\n"+"═"*54,flush=True)
-        print(f"Адрес панели: https://{panel}\nЛогин: admin\nПароль: {password}")
-        print(f"Нода: {label} · {node}\nПодписки: https://{sub}/")
-        print("Подключения: VLESS Reality и Hysteria 2")
-        print("Управление установкой: sudo wpo\n"+"─"*54,flush=True)
+        show_panel_install_result(panel,password)
     else:
         report_node_installation(args,"complete")
         print("\n"+"═"*54+"\n  WPO  ·  НОДА УСТАНОВЛЕНА\n"+"═"*54,flush=True)

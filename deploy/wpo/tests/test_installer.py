@@ -6,6 +6,31 @@ spec=importlib.util.spec_from_file_location("installer",Path(__file__).resolve()
 m=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 
+class InstallResultTests(unittest.TestCase):
+    def test_interactive_result_clears_visible_screen_only(self):
+        import io
+        from unittest.mock import patch
+        output=io.StringIO()
+        with patch.object(m.sys,"stdout",output), patch.object(output,"isatty",return_value=True), patch.dict(m.os.environ,{"TERM":"xterm"}):
+            m.show_panel_install_result("panel.example.com","test-password-123")
+        result=output.getvalue()
+        self.assertTrue(result.startswith("\033[2J\033[H"))
+        self.assertNotIn("\033[3J",result)
+        self.assertIn("УСТАНОВКА ЗАВЕРШЕНА ✓",result)
+        self.assertIn("https://panel.example.com",result)
+        self.assertIn("Логин:   admin",result)
+        self.assertIn("Пароль:  test-password-123",result)
+
+    def test_redirected_result_contains_no_clear_sequence(self):
+        import io
+        from unittest.mock import patch
+        output=io.StringIO()
+        with patch.object(m.sys,"stdout",output):
+            m.show_panel_install_result("panel.example.com","test-password")
+        self.assertNotIn("\033",output.getvalue())
+        self.assertIn("Пароль:  test-password",output.getvalue())
+
+
 class InstallerTests(unittest.TestCase):
     def test_panel_and_node(self):
         c=m.compose_config("panel.example.com","fi.example.com","sub.example.com")
