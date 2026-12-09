@@ -455,12 +455,13 @@ class CrystalSubscriptionTests(unittest.TestCase):
                 self.assertIn(label,active)
             for label in ("Hiddify","Clash / Mihomo","Получено","Отправлено","config-list"):
                 self.assertNotIn(label,active)
+            self.assertIn("grid-template-columns:minmax(0,1fr)",active)
             for label in ("Мои устройства","deviceSummary","device-count","copyButton.classList.add('copied')"):
                 self.assertIn(label,active)
-            for label in ("WPO PREMIUM ©","Обновить данные","Техническая поддержка","set('feedback'"):
+            for label in ("WPO PREMIUM ©","Обновить данные","Техническая поддержка","set('feedback'","ПЕРСОНАЛЬНЫЙ ДОСТУП","<header>","set('status'"):
                 self.assertNotIn(label,active)
             import shutil
             if shutil.which("node"):
                 for path in (classic,crystal):
                     subprocess.run(["node","--check",str(path)],check=True,capture_output=True)
-            self.assertIn("/wpo-sub.js?v=5",m.nginx_config("panel.example.com","node.example.com","sub.example.com"))
+            self.assertIn("/wpo-sub.js?v=6",m.nginx_config("panel.example.com","node.example.com","sub.example.com"))
