@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, createElement, type ReactNode } from 'react';
+import { useStatusQuery } from '@/api/queries/useStatusQuery';
 
 import { HttpUtil, TimeFormatter } from '@/utils';
 import type { Status } from '@/models/status';
@@ -175,4 +176,21 @@ export function useOverviewHistory(status: Status, hasData: boolean): OverviewHi
   const labels = useMemo(() => trend.times.map(TimeFormatter.formatClock), [trend.times]);
 
   return useMemo(() => ({ series: trend.series, labels }), [trend.series, labels]);
+}
+
+type OverviewData = ReturnType<typeof useStatusQuery> & { history: OverviewHistory };
+const OverviewContext = createContext<OverviewData | null>(null);
+
+// The authenticated panel layout outlives every child route. Keep one poller
+// and one rolling history there, rather than reseeding on dashboard remount.
+export function OverviewHistoryProvider({ children }: { children: ReactNode }) {
+  const query = useStatusQuery();
+  const history = useOverviewHistory(query.status, query.fetched && !query.fetchError);
+  return createElement(OverviewContext.Provider, { value: { ...query, history } }, children);
+}
+
+export function usePanelOverview(): OverviewData {
+  const value = useContext(OverviewContext);
+  if (!value) throw new Error('OverviewHistoryProvider is missing');
+  return value;
 }

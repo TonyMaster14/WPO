@@ -1,10 +1,11 @@
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, render, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { Status } from '@/models/status';
-import { useOverviewHistory } from '@/pages/index/useOverviewHistory';
+import { OverviewHistoryProvider, usePanelOverview, useOverviewHistory } from '@/pages/index/useOverviewHistory';
 
-const { get } = vi.hoisted(() => ({ get: vi.fn() }));
+const { get, statusQuery } = vi.hoisted(() => ({ get: vi.fn(), statusQuery: vi.fn() }));
+vi.mock('@/api/queries/useStatusQuery', () => ({ useStatusQuery: statusQuery }));
 vi.mock('@/utils', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/utils')>();
   return { ...original, HttpUtil: { get } };
@@ -183,4 +184,25 @@ it('can return to a previously seeded scope while a different seed is in flight'
   await waitFor(() => expect(result.current.series.cpu).toEqual([10, 60]));
   await act(async () => release({ success: true, obj: [{ t: 1, v: 99 }] }));
   expect(result.current.series.cpu).toEqual([10, 60]);
+});
+
+it('keeps the same live history when the dashboard route unmounts and returns', async () => {
+  get.mockResolvedValue({ success: true, obj: [{ t: 1, v: 7 }] });
+  let status = new Status({ netIO: { up: 8, down: 0 } });
+  statusQuery.mockImplementation(() => ({ status, fetched: true, fetchError: '', refresh: vi.fn() }));
+  function Dashboard() {
+    const { history } = usePanelOverview();
+    return <div data-testid="trend">{history.series.netUp.join(',')}</div>;
+  }
+  function Panel({ dashboard }: { dashboard: boolean }) {
+    return <OverviewHistoryProvider>{dashboard ? <Dashboard /> : <div>Users</div>}</OverviewHistoryProvider>;
+  }
+  const view = render(<Panel dashboard />);
+  await waitFor(() => expect(view.getByTestId('trend').textContent).toBe('7,8'));
+  view.rerender(<Panel dashboard={false} />);
+  status = new Status({ netIO: { up: 9, down: 0 } });
+  view.rerender(<Panel dashboard={false} />);
+  view.rerender(<Panel dashboard />);
+  expect(view.getByTestId('trend').textContent).toBe('7,8,9');
+  expect(get).toHaveBeenCalledTimes(8);
 });

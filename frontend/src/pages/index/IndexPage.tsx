@@ -15,7 +15,6 @@ import {
   USAGE_WARN_PERCENT,
 } from '@/models/status';
 import { useTheme } from '@/hooks/useTheme';
-import { useStatusQuery } from '@/api/queries/useStatusQuery';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import AppSidebar from '@/layouts/AppSidebar';
 import { LazyMount } from '@/components/utility';
@@ -25,7 +24,7 @@ import VitalTile from './VitalTile';
 import ThroughputCard from './ThroughputCard';
 import ConnectionsCard from './ConnectionsCard';
 import SystemStrip from './SystemStrip';
-import { mean, peak, useOverviewHistory } from './useOverviewHistory';
+import { mean, peak, usePanelOverview } from './useOverviewHistory';
 const JsonEditor = lazy(() => import('@/components/form/JsonEditor'));
 const LogModal = lazy(() => import('./LogModal'));
 const BackupModal = lazy(() => import('./BackupModal'));
@@ -39,7 +38,7 @@ import './IndexPage.css';
 export default function IndexPage() {
   const { t } = useTranslation();
   const { isDark, isUltra, antdThemeConfig } = useTheme();
-  const { status, fetched, fetchError, refresh } = useStatusQuery();
+  const { status, fetched, fetchError, refresh, history } = usePanelOverview();
   const { isMobile } = useMediaQuery();
   const [messageApi, messageContextHolder] = message.useMessage();
   useEffect(() => {
@@ -61,8 +60,6 @@ export default function IndexPage() {
   const [configText, setConfigText] = useState('');
   const [loading, setLoading] = useState(false);
   const [loadingTip, setLoadingTip] = useState(t('loading'));
-
-  const history = useOverviewHistory(status, fetched && !fetchError);
 
   useEffect(() => {
     HttpUtil.post<{ accessLogEnable?: boolean }>(
