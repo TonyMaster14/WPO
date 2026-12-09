@@ -354,10 +354,10 @@ export default function NodeFormModal({
         onCancel={close}
       >
         {mode === 'add' && (
-          <section className={enrollmentToken ? 'wpo-node-enrollment has-key' : 'wpo-node-enrollment'} aria-label="Установка ноды">
+          <section className="wpo-node-enrollment" aria-label="Установка ноды" title="Временный ключ администратора: действует 2 часа. Не передавайте его другим.">
             <div className="wpo-node-enrollment-title">
               <InfoCircleOutlined aria-hidden />
-              <span>{enrollmentToken ? 'Ключ установки ноды' : 'Установка ноды'}</span>
+              <span>Установка ноды</span>
             </div>
             {enrollmentToken ? (
               <>
@@ -367,12 +367,12 @@ export default function NodeFormModal({
                   <Button type="text" size="small"
                     className={enrollmentCopied ? 'wpo-node-key-copy is-copied' : 'wpo-node-key-copy'}
                     aria-label="Копировать ключ"
-                    title="Копировать ключ"
+                    title={enrollmentCopied ? "Ключ скопирован" : enrollmentCopyFailed ? "Не скопирован. Нажмите ещё раз" : "Копировать ключ"}
                     icon={enrollmentCopied ? <CheckOutlined aria-hidden /> : <CopyOutlined aria-hidden />}
                     disabled={generating}
                     onClick={generateEnrollment} />
                 </div>
-                <span className={enrollmentCopied ? 'wpo-node-key-feedback is-copied' : 'wpo-node-key-feedback'} role="status">
+                <span className="wpo-node-key-feedback" role="status">
                   {enrollmentCopied ? 'Ключ скопирован' : enrollmentCopyFailed ? 'Не скопирован. Нажмите значок или выделите ключ.' : 'Действует 2 часа. Не передавайте ключ другим.'}
                 </span>
               </>

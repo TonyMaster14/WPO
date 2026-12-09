@@ -1,0 +1,11 @@
+[Unit]
+Description=Check WPO stable releases every 15 minutes
+
+[Timer]
+OnCalendar=*:0/15
+RandomizedDelaySec=120
+Persistent=true
+Unit=wpo-auto-update.service
+
+[Install]
+WantedBy=timers.target

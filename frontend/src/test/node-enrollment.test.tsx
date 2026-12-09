@@ -25,10 +25,14 @@ describe('WPO compact node enrollment', () => {
     const copy = vi.spyOn(ClipboardManager, 'copyText').mockResolvedValue(true);
     try {
       const view = renderWithProviders(<NodeFormModal {...props} />);
+      const frame = view.getByRole('region', { name: 'Установка ноды' });
+      const heading = frame.querySelector('.wpo-node-enrollment-title')?.textContent;
       fireEvent.click(view.getByRole('button', { name: 'Получить ключ' }));
       await waitFor(() => expect(view.getByRole('status').textContent).toBe('Ключ скопирован'));
       expect(copy).toHaveBeenCalledWith('test-enrollment');
       expect(view.getByTestId('node-enrollment-key').textContent).toBe('test-enrollment');
+      expect(frame.className).toBe('wpo-node-enrollment');
+      expect(frame.querySelector('.wpo-node-enrollment-title')?.textContent).toBe(heading);
       await waitFor(() => expect((view.getByRole('button', { name: 'Копировать ключ' }) as HTMLButtonElement).disabled).toBe(false));
       fireEvent.click(view.getByRole('button', { name: 'Копировать ключ' }));
       await waitFor(() => expect(copy).toHaveBeenCalledTimes(2));
