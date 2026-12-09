@@ -318,7 +318,8 @@ export default function NodeFormModal({
             <Button
               type="primary"
               className={enrollmentCopied ? 'wpo-node-key is-copied' : 'wpo-node-key'}
-              icon={enrollmentCopied ? <CheckOutlined /> : undefined}
+              aria-label={enrollmentCopied ? 'Ключ скопирован' : enrollmentToken ? 'Копировать ключ' : 'Получить ключ'}
+              icon={enrollmentCopied ? <CheckOutlined aria-hidden /> : undefined}
               loading={generating}
               onClick={generateEnrollment}
               title="Временный ключ администратора: действует 2 часа. Не передавайте его другим."
