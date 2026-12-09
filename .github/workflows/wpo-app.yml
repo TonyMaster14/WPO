@@ -28,6 +28,8 @@ jobs:
           go-version-file: go.mod
       - name: Node display IP tests
         run: go test ./internal/web/controller -run '^TestResolveNodeDisplayIPLiteral$'
+      - name: Subscription device limit and privacy tests
+        run: go test ./internal/sub -run '^TestSubscription(Hwid|DeviceList)'
       - name: Happ expiry display tests
         run: go test ./internal/sub -run '^TestHappDisplayUserinfo$'
       - name: Cascade tests
