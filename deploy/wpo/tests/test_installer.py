@@ -430,3 +430,33 @@ class ReleasePreparationTests(unittest.TestCase):
             self.assertLess(source.index('compose("stop")'),source.index('archive.add('))
             self.assertLess(source.index('archive.add('),source.index('compose("up"'))
             self.assertLess(source.index('compose("up"'),source.index('gzip.GzipFile'))
+
+
+class CrystalSubscriptionTests(unittest.TestCase):
+    def test_crystal_and_classic_are_generated(self):
+        import tempfile
+        import subprocess
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            with patch.object(m,"ROOT",root):
+                m.write_subscription_landing("sub.example.com")
+            target=root/"sites"/"sub.example.com"
+            classic=target/"wpo-sub-classic.js"
+            crystal=target/"wpo-sub.js"
+            old=classic.read_text()
+            new=crystal.read_text()
+            marker="(() => {\n const data=window.__SUB_PAGE_DATA__"
+            self.assertIn(marker,old)
+            self.assertTrue(new.startswith(old.split(marker,1)[0]))
+            self.assertEqual(new.count(marker),1)
+            active=new.split(marker,1)[1]
+            for label in ("Копировать ссылку","QR-код","Открыть в Happ","Скачать приложение","Информация о подписке","happ://add/","qrImage(url.href)"):
+                self.assertIn(label,active)
+            for label in ("Hiddify","Clash / Mihomo","Получено","Отправлено","config-list"):
+                self.assertNotIn(label,active)
+            import shutil
+            if shutil.which("node"):
+                for path in (classic,crystal):
+                    subprocess.run(["node","--check",str(path)],check=True,capture_output=True)
+            self.assertIn("/wpo-sub.js?v=4",m.nginx_config("panel.example.com","node.example.com","sub.example.com"))
