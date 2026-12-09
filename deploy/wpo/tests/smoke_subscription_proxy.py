@@ -19,16 +19,19 @@ spec=importlib.util.spec_from_file_location("installer",Path(__file__).resolve()
 m=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 
+SAPPHIRE_HTML = b'<!doctype html><html><head><meta name="wpo-subscription-theme" content="sapphire"></head><body><div id="app"></div><script type="module" src="/assets/subpage-fixture.js"></script></body></html>'
+
 class Upstream(BaseHTTPRequestHandler):
     def do_GET(self):
-        body=b'[{"remarks":"WPO smoke fixture"}]'
+        html = self.path == '/sub/fixture?html=1'
+        body = SAPPHIRE_HTML if html else b'[{"remarks":"WPO smoke fixture"}]'
         self.send_response(200)
         # 8 KiB is the application limit for the routing profile alone.
         # Additional metadata must fit in the same response buffer.
         self.send_header("Routing","happ://routing/onadd/"+"A"* (8192-len("happ://routing/onadd/")))
         self.send_header("Profile-Title","base64:V1BPIFZQTg==")
         self.send_header("Announce","B"*2048)
-        self.send_header("Content-Type","application/json")
+        self.send_header("Content-Type","text/html; charset=utf-8" if html else "application/json")
         self.send_header("Content-Length",str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -61,7 +64,11 @@ def main():
                     except OSError:
                         if attempt==24: raise
                         time.sleep(.2)
-            print("Nginx: all three subscription paths preserve 8 KiB routing header and metadata",flush=True)
+            with urllib.request.urlopen("http://127.0.0.1:"+str(port)+"/sub/fixture?html=1",timeout=3) as response:
+                assert response.status==200
+                assert response.read()==SAPPHIRE_HTML,"Nginx modified the embedded subscription HTML"
+                assert len(response.headers["Routing"])==8192
+            print("Nginx: subscription HTML unchanged; all three paths preserve 8 KiB routing header and metadata",flush=True)
         finally:
             subprocess.run(["docker","rm","-f",name],check=False,capture_output=True,timeout=30)
             upstream.shutdown()
