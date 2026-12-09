@@ -9,6 +9,8 @@ on:
       - 'internal/web/service/cascade_rufin*.go'
       - 'frontend/src/pages/settings/happPresets.ts'
       - 'frontend/src/pages/settings/HappSettingsContent.tsx'
+      - 'frontend/src/pages/cascade/**'
+      - 'frontend/src/test/compact-cascade.test.tsx'
       - 'frontend/src/pages/settings/happRoutingEditor.ts'
       - 'frontend/src/test/happ-settings-presets.test.tsx'
       - 'frontend/src/test/happ-presets.test.ts'
@@ -51,7 +53,7 @@ jobs:
         working-directory: frontend
         run: |
           npm ci
-          npm test -- src/test/host-inbound-picker.test.tsx src/test/grouped-inbound-options.test.ts src/test/happ-presets.test.ts src/test/happ-settings-presets.test.tsx
+          npm test -- src/test/host-inbound-picker.test.tsx src/test/grouped-inbound-options.test.ts src/test/happ-presets.test.ts src/test/happ-settings-presets.test.tsx src/test/compact-cascade.test.tsx
       - name: Node controller compile
         run: go test ./internal/web/controller -run '^TestResolveNodeDisplayIPLiteral$'
 

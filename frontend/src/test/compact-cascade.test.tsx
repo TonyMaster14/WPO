@@ -1,4 +1,4 @@
-import { fireEvent, screen, within, waitFor } from '@testing-library/react';
+import { fireEvent, screen, within, waitFor, waitForElementToBeRemoved } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CascadeForm } from '@/pages/cascade/CascadePage';
 import { nodeIdentity } from '@/pages/nodes/nodeIdentity';
@@ -23,29 +23,51 @@ describe('Standalone compact cascade', () => {
     const saved = { entryId: 1, exitId: 2, domains: ['example.ru'], block: false };
     vi.mocked(HttpUtil.get).mockResolvedValue(new Msg(true, '', saved));
     const first = renderWithProviders(<CascadeForm />);
-    await screen.findByText('Каскад включён.');
+    await screen.findByRole('status', { name: 'Каскад включён' });
     expect(screen.getByText('Moscow — moscow.example.com')).toBeTruthy();
     expect(screen.getByText('Finland — finland.example.com')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Применить каскад' }).hasAttribute('disabled')).toBe(false);
     expect(HttpUtil.post).not.toHaveBeenCalled();
     first.unmount();
     renderWithProviders(<CascadeForm />);
-    await screen.findByText('Каскад включён.');
+    await screen.findByRole('status', { name: 'Каскад включён' });
     expect(HttpUtil.get).toHaveBeenCalledTimes(2);
     expect(HttpUtil.post).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Применить каскад' }));
-    await screen.findByText('Каскад включён. Обновите, пожалуйста, подписку в Happ.');
+    const notice = await screen.findByText('Каскад включён. Обновите, пожалуйста, подписку в Happ.');
     expect(HttpUtil.post).toHaveBeenCalledWith('/panel/api/nodes/cascade', saved, expect.any(Object));
-  });
+    await waitForElementToBeRemoved(notice, { timeout: 6500 });
+    expect(screen.getByRole('status', { name: 'Каскад включён' })).toBeTruthy();
+    expect(screen.getByText('Moscow — moscow.example.com')).toBeTruthy();
+  }, 12000);
 
-  it('restores disabled cascade and keeps both saved nodes selected', async () => {
+  it('restores disabled cascade with empty selectors and a persistent red indicator', async () => {
     vi.mocked(HttpUtil.get).mockResolvedValue(new Msg(true, '', { entryId: 1, exitId: 2, domains: null, block: true }));
     renderWithProviders(<CascadeForm />);
-    await screen.findByText('Каскад отключён.');
-    expect(screen.getByText('Moscow — moscow.example.com')).toBeTruthy();
-    expect(screen.getByText('Finland — finland.example.com')).toBeTruthy();
+    const indicator = await screen.findByRole('status', { name: 'Каскад отключён' });
+    expect(indicator.classList.contains('is-inactive')).toBe(true);
+    expect(screen.getAllByText('Выберите ноду')).toHaveLength(2);
+    expect(screen.queryByText('Каскад отключён.')).toBeNull();
+    expect(screen.queryByText('Сохранённая нода недоступна.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Отключить каскад' }).hasAttribute('disabled')).toBe(true);
     expect(HttpUtil.post).not.toHaveBeenCalled();
   });
+
+  it('clears both fields after confirmed disable, then hides only the temporary notice', async () => {
+    const saved = { entryId: 1, exitId: 2, domains: ['example.ru'], block: false };
+    vi.mocked(HttpUtil.get).mockResolvedValue(new Msg(true, '', saved));
+    renderWithProviders(<CascadeForm />);
+    await screen.findByRole('status', { name: 'Каскад включён' });
+    fireEvent.click(screen.getByRole('button', { name: 'Отключить каскад' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: /^(OK|ОК)$/i }));
+    const notice = await screen.findByText('Каскад отключён.');
+    expect(HttpUtil.post).toHaveBeenCalledWith('/panel/api/nodes/cascade', { ...saved, block: true }, expect.any(Object));
+    expect(screen.getAllByText('Выберите ноду')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Применить каскад' }).hasAttribute('disabled')).toBe(true);
+    await waitForElementToBeRemoved(notice, { timeout: 6500 });
+    expect(screen.getByRole('status', { name: 'Каскад отключён' }).classList.contains('is-inactive')).toBe(true);
+  }, 12000);
 
   it('does not silently replace unavailable saved settings with an empty form', async () => {
     vi.mocked(HttpUtil.get).mockResolvedValueOnce(new Msg(false, 'Ошибка загрузки'));
@@ -54,7 +76,7 @@ describe('Standalone compact cascade', () => {
     expect(screen.getByRole('button', { name: 'Применить каскад' }).hasAttribute('disabled')).toBe(true);
     vi.mocked(HttpUtil.get).mockResolvedValue(new Msg(true, '', { entryId: 1, exitId: 2, domains: [], block: false }));
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
-    await screen.findByText('Каскад включён.');
+    await screen.findByRole('status', { name: 'Каскад включён' });
     expect(HttpUtil.post).not.toHaveBeenCalled();
   });
   it('has only the two node selectors and no domain textarea or introductory banner', () => {
