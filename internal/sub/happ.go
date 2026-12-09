@@ -153,7 +153,7 @@ func ApplyHappHeaders(c *gin.Context, cfg HappConfig, isHapp bool) {
 }
 
 // happDisplayUserinfo keeps traffic counters and short-term expiration intact.
-// A zero expiry means no displayed expiration; the database cutoff is untouched.
+// Omit the optional expiry field for long-term subscriptions; the database cutoff is untouched.
 func happDisplayUserinfo(header string, now time.Time) string {
 	parts := strings.Split(header, ";")
 	for i, part := range parts {
@@ -162,8 +162,8 @@ func happDisplayUserinfo(header string, now time.Time) string {
 			continue
 		}
 		expiry, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
-		if err == nil && expiry > now.AddDate(0, 6, 0).Unix() {
-			parts[i] = " expire=0"
+		if err == nil && (expiry == 0 || expiry > now.AddDate(0, 6, 0).Unix()) {
+			return strings.Join(append(parts[:i], parts[i+1:]...), ";")
 		}
 	}
 	return strings.Join(parts, ";")
