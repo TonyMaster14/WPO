@@ -24,6 +24,7 @@ interface SubPageData {
   downloadByte?: string | number;
   uploadByte?: string | number;
   usedByte?: string | number;
+  deviceSummary?: { limit: number; registered: number; devices: { model: string; os: string; lastSeen: number; app: string; appVersion: string }[] };
 }
 
 interface Window {
