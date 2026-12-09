@@ -627,6 +627,11 @@ func (a *SUBController) serveSubPage(c *gin.Context, basePath string, page PageD
 	}
 
 	subData := a.subPageContext(page)
+	if page.Enabled {
+		if devices, err := a.clientService.SubscriptionDevicesForSubID(page.SId); err == nil && devices != nil {
+			subData["deviceSummary"] = devices
+		}
+	}
 
 	// When an admin has configured a custom subscription theme, render it
 	// instead of the default SPA. We render into a buffer first so a template
