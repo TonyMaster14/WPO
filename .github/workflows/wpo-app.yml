@@ -24,7 +24,7 @@ jobs:
       - name: Installer tests
         run: |
           bash -n bootstrap-wpo.sh
-          python3 -m py_compile deploy/wpo/install-wpo.py deploy/wpo/prepare-sites.py
+          python3 -m py_compile deploy/wpo/install-wpo.py deploy/wpo/prepare-sites.py deploy/wpo/full-backup.py
           python3 -m unittest discover -s deploy/wpo/tests
       - uses: actions/setup-go@v5
         with:

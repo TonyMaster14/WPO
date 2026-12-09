@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Checkbox, Modal } from 'antd';
+import { Button, Checkbox, Modal, message } from 'antd';
 import { DownloadOutlined, UploadOutlined } from '@ant-design/icons';
 
 import { HttpUtil, PromiseUtil } from '@/utils';
@@ -28,8 +28,20 @@ export default function BackupModal({
   const isPostgres = window.X_UI_DB_TYPE === 'postgres';
   const [keepHostSettings, setKeepHostSettings] = useState(true);
 
+  const [full, setFull] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    setFull(null);
+    void HttpUtil.get('/panel/api/server/fullBackupAvailable', undefined, { silent: true }).then(result => {
+      if (active) setFull(Boolean(result?.success && (result.obj as { available?: boolean })?.available));
+    }).catch(() => { if (active) setFull(false); });
+    return () => { active = false; };
+  }, [open]);
+
   function exportDb() {
-    window.location.href = (window.X_UI_BASE_PATH || '') + 'panel/api/server/getDb';
+    if (full === null) return;
+    window.location.href = (window.X_UI_BASE_PATH || '') + (full ? 'panel/api/server/fullBackup' : 'panel/api/server/getDb');
   }
 
   function exportMigration() {
@@ -39,10 +51,26 @@ export default function BackupModal({
   function importDb() {
     const fileInput = document.createElement('input');
     fileInput.type = 'file';
-    fileInput.accept = '.dump,.db';
+    fileInput.accept = full ? '.zip,.dump,.db' : '.dump,.db';
     fileInput.addEventListener('change', async (e) => {
       const dbFile = (e.target as HTMLInputElement).files?.[0];
       if (!dbFile) return;
+
+      if (dbFile.name.toLowerCase().endsWith('.zip')) {
+        Modal.confirm({
+          title: 'Восстановить панель и встроенную ноду?',
+          content: 'Требуются те же домены. Текущие данные будут заменены, перед восстановлением будет сохранена резервная копия. После завершения войдите со старыми данными.',
+          onOk: async () => {
+            const response = await HttpUtil.post('/panel/api/server/fullRestore', dbFile, {
+              headers: { 'Content-Type': 'application/zip' }, timeout: 600000,
+            });
+            if (!response?.success) { throw new Error('Архив не принят. Проверьте формат и домены.'); }
+            message.success('Архив принят. Восстановление выполняется на VPS.');
+            onClose();
+          },
+        });
+        return;
+      }
 
       const formData = new FormData();
       formData.append('db', dbFile);
@@ -74,12 +102,13 @@ export default function BackupModal({
           {t('pages.index.backupPostgresNote')}
         </div>
       )}
+      {full === false && !isPostgres && <div className="backup-description">Полный архив недоступен. Экспорт сохраняет только базу данных панели (.db).</div>}
       <div className="backup-list">
         <div className="backup-item">
           <div className="backup-meta">
             <div className="backup-title">{t('pages.index.exportDatabase')}</div>
             <div className="backup-description">
-              {isPostgres
+              {full ? 'Полная резервная копия панели и встроенной ноды (.zip)' : isPostgres
                 ? t('pages.index.exportDatabasePgDesc')
                 : t('pages.index.exportDatabaseDesc')}
             </div>
@@ -87,6 +116,7 @@ export default function BackupModal({
           <Button
             type="primary"
             aria-label={t('pages.index.exportDatabase')}
+            disabled={full === null}
             onClick={exportDb}
             icon={<DownloadOutlined aria-hidden />}
           />
@@ -111,7 +141,7 @@ export default function BackupModal({
           <div className="backup-meta">
             <div className="backup-title">{t('pages.index.importDatabase')}</div>
             <div className="backup-description">
-              {isPostgres
+              {full ? 'Восстановление из .zip или импорт старой базы .db' : isPostgres
                 ? t('pages.index.importDatabasePgDesc')
                 : t('pages.index.importDatabaseDesc')}
             </div>
@@ -119,6 +149,7 @@ export default function BackupModal({
           <Button
             type="primary"
             aria-label={t('pages.index.importDatabase')}
+            disabled={full === null}
             onClick={importDb}
             icon={<UploadOutlined aria-hidden />}
           />
