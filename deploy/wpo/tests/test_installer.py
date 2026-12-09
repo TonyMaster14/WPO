@@ -116,7 +116,7 @@ class UninstallTests(unittest.TestCase):
         import io
         from contextlib import redirect_stdout
         output=io.StringIO()
-        with patch.object(m.os,"geteuid",return_value=0), patch.object(m.sys,"argv",["installer"]), patch("builtins.input",side_effect=["9","n","0"]) as prompt, patch.object(m,"run") as run, patch.object(m.shutil,"rmtree") as rm, redirect_stdout(output):
+        with patch.object(m,"maintenance_lock"), patch.object(m.os,"geteuid",return_value=0), patch.object(m.sys,"argv",["installer"]), patch("builtins.input",side_effect=["9","n","0"]) as prompt, patch.object(m,"run") as run, patch.object(m.shutil,"rmtree") as rm, redirect_stdout(output):
             m.main()
         self.assertEqual(output.getvalue().count("WPO  ·  Web Panel Online"),2)
         self.assertEqual(prompt.call_count,3)
@@ -465,3 +465,46 @@ class CrystalSubscriptionTests(unittest.TestCase):
                 for path in (classic,crystal):
                     subprocess.run(["node","--check",str(path)],check=True,capture_output=True)
             self.assertIn("/wpo-sub.js?v=6",m.nginx_config("panel.example.com","node.example.com","sub.example.com"))
+
+class FinalInstallerTests(unittest.TestCase):
+    def test_panel_parallel_preparation_issues_all_certificates_and_waits_for_sites(self):
+        from unittest.mock import patch, call
+        binary=Path("/tmp/wpo-app")
+        with patch.object(m,"ThreadingHTTPServer") as server, patch.object(m,"Thread"), patch.object(m,"ensure_nginx_image") as nginx, patch.object(m,"build_image") as image, patch.object(m,"require_app",return_value=binary) as app, patch.object(m,"issue_certificate") as cert, patch.object(m,"prepare_install_sites") as site:
+            domains=["panel.example.com","node.example.com","sub.example.com"]
+            self.assertEqual(m.prepare_components(domains,"admin@example.com",site_job=site),binary)
+            cert.assert_has_calls([call(d,"admin@example.com",i,3) for i,d in enumerate(domains,1)])
+            site.assert_called_once()
+            nginx.assert_called_once()
+            image.assert_called_once()
+            app.assert_called_once()
+            server.return_value.__enter__.return_value.shutdown.assert_called_once()
+
+    def test_failed_certificate_does_not_report_preparation_success(self):
+        from unittest.mock import patch
+        with patch.object(m,"ThreadingHTTPServer") as server, patch.object(m,"Thread"), patch.object(m,"ensure_nginx_image"), patch.object(m,"build_image"), patch.object(m,"require_app"), patch.object(m,"issue_certificate",side_effect=RuntimeError("ACME failed")):
+            with self.assertRaisesRegex(RuntimeError,"ACME failed"):
+                m.prepare_components(["node.example.com"],"admin@example.com")
+            server.return_value.__enter__.return_value.shutdown.assert_called_once()
+
+    def test_resume_before_site_download_finishes(self):
+        from unittest.mock import patch
+        import tempfile,json
+        with tempfile.TemporaryDirectory() as d, patch.object(m,"ROOT",Path(d)):
+            domains=["panel.example.com","node.example.com","sub.example.com"]
+            (Path(d)/"install-stage").write_text("Выпуск сертификатов ACME")
+            (Path(d)/"compose.json").write_text(json.dumps(m.compose_config(*domains,False)))
+            self.assertTrue(m.resumable_build(*domains,domains))
+
+    def test_node_site_requires_exact_content(self):
+        from unittest.mock import patch
+        import tempfile,io
+        with tempfile.TemporaryDirectory() as d, patch.object(m,"ROOT",Path(d)):
+            path=Path(d)/"sites/node.example.com/index.html"
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b"expected")
+            with patch.object(m.urllib.request,"urlopen",return_value=io.BytesIO(b"wrong")):
+                with self.assertRaisesRegex(RuntimeError,"другой сайт"):
+                    m.verify_node_site("node.example.com")
+            with patch.object(m.urllib.request,"urlopen",return_value=io.BytesIO(b"expected")):
+                m.verify_node_site("node.example.com")

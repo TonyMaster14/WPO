@@ -17,7 +17,8 @@ install_dir=/usr/local/lib/wpo-installer
 install -d -m 0755 "$install_dir"
 # Use the same published revision for installer code and application binary.
 WPO_RELEASE_TAG=$(python3 - "$install_dir" <<'PY'
-import json, os, pathlib, re, sys, tempfile, urllib.request
+import json, os, pathlib, re, sys, tempfile, urllib.request, shutil
+from concurrent.futures import ThreadPoolExecutor
 root = pathlib.Path(sys.argv[1])
 api = "https://api.github.com/repos/TonyMaster14/WPO/releases/latest"
 headers = {"User-Agent": "WPO-installer", "Cache-Control": "no-cache"}
@@ -33,7 +34,7 @@ base = "https://raw.githubusercontent.com/TonyMaster14/WPO/" + revision + "/depl
 with tempfile.TemporaryDirectory(prefix=".release-", dir=root) as work:
     stage = pathlib.Path(work)
     names = ("install-wpo.py", "prepare-sites.py", "templates/catalog.json")
-    for name in names:
+    def download(name):
         with urllib.request.urlopen(urllib.request.Request(base + name, headers=headers), timeout=30) as response:
             data = response.read(2_000_001)
         if not data or len(data) > 2_000_000:
@@ -46,10 +47,20 @@ with tempfile.TemporaryDirectory(prefix=".release-", dir=root) as work:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
         target.chmod(0o644)
-    for name in names:
-        target = root / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        os.replace(stage / name, target)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        list(pool.map(download, names))
+    # Publish a complete immutable directory before changing the current pointer.
+    releases = root / "releases"
+    releases.mkdir(exist_ok=True)
+    bundle = releases / tag
+    if not bundle.exists():
+        try:
+            os.rename(stage, bundle)
+        except OSError:
+            if not bundle.is_dir(): raise
+    pointer = root / (".current-" + next(tempfile._get_candidate_names()))
+    pointer.symlink_to(bundle)
+    os.replace(pointer, root / "current")
 print(tag)
 PY
 )
@@ -69,11 +80,14 @@ if [[ ${1:-} == update || ${1:-} == --update || ${1:-} == --update-app ]]; then
   bash "$f" "$action" "$@"
   exit
 fi
+if [[ -f /usr/local/lib/wpo-installer/current/install-wpo.py ]]; then
+  exec python3 /usr/local/lib/wpo-installer/current/install-wpo.py "$@"
+fi
 exec python3 /usr/local/lib/wpo-installer/install-wpo.py "$@"
 WPO
 chmod 0755 /usr/local/bin/wpo
 # A piped bootstrap consumes stdin; restore the terminal for menu and prompts.
 if [[ ! -t 0 && -t 2 ]] && ( : </dev/tty ) 2>/dev/null; then
-  exec python3 "$install_dir/install-wpo.py" "$@" </dev/tty
+  exec python3 "$install_dir/releases/$WPO_RELEASE_TAG/install-wpo.py" "$@" </dev/tty
 fi
-exec python3 "$install_dir/install-wpo.py" "$@"
+exec python3 "$install_dir/releases/$WPO_RELEASE_TAG/install-wpo.py" "$@"

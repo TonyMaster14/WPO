@@ -22,7 +22,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Installer tests
-        run: python3 -m unittest discover -s deploy/wpo/tests
+        run: |
+          bash -n bootstrap-wpo.sh
+          python3 -m py_compile deploy/wpo/install-wpo.py deploy/wpo/prepare-sites.py
+          python3 -m unittest discover -s deploy/wpo/tests
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
