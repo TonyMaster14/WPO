@@ -31,7 +31,7 @@ file locations when it can answer in one hop.
   built into `internal/web/dist/` (gitignored) and embedded via `embed.FS`.
 
 ## Repo map
-- `main.go` — entry point + `x-ui` CLI (run, migrate, migrate-db, encrypt-tokens, setting, cert).
+- `internal/app/main.go` — entry point + `x-ui` CLI (run, migrate, migrate-db, encrypt-tokens, setting, cert).
 - `internal/config/` — env parsing (XUI_DEBUG, XUI_LOG_LEVEL, XUI_LOG_FOLDER,
   XUI_BIN_FOLDER, XUI_SKIP_HSTS, XUI_PORT, XUI_DB_*).
 - `internal/database/` + `internal/database/model/` — GORM schema (~24 models;
@@ -65,7 +65,7 @@ file locations when it can answer in one hop.
     `runtime/` (master/sub-node over mTLS), `websocket/`.
   - `locale/` + `translation/` — i18n, 14 embedded locale JSON files.
 - `frontend/` — React + TS source (see `frontend/CLAUDE.md`).
-- `tools/openapigen/` — Go generator that emits frontend types + Zod/JSON schemas
+- `internal/tools/openapigen/` — Go generator that emits frontend types + Zod/JSON schemas
   into `frontend/src/generated/` from Go structs. The OpenAPI doc itself
   (`frontend/public/openapi.json`) is assembled from those + `endpoints.ts` by
   `frontend/scripts/build-openapi.mjs`.
@@ -98,9 +98,9 @@ file locations when it can answer in one hop.
   `TestRouteRegistryContract` (`internal/web/routes_contract_test.go`): a missing
   OR stale entry fails `make test-go`. Scope: `/panel/api/*` + a few session
   routes; sub-server routes are exempt.
-- Response examples come from Go struct `example:` tags via `tools/openapigen` —
+- Response examples come from Go struct `example:` tags via `internal/tools/openapigen` —
   never hand-write them. A new struct must be added to openapigen's `StructAllow`
-  allowlist (`tools/openapigen/main.go`) or it is silently omitted from
+  allowlist (`internal/tools/openapigen/main.go`) or it is silently omitted from
   schemas/examples (and `build-openapi.mjs` then fails on the missing schema).
 - A new or renamed endpoint has a FOURTH step: copy
   `frontend/public/openapi.json` → `docs/public/openapi.json`, then
@@ -178,7 +178,7 @@ file locations when it can answer in one hop.
 - Editing `frontend/src` does NOT change what users see until the Vite build is
   regenerated into `internal/web/dist/`. In `XUI_DEBUG=true`, HTML is served from
   the frozen embedded FS but JS/CSS off disk — after `npm run build` you MUST
-  restart `go run .` or you get a blank page with 404s.
+  restart `go run ./internal/app` or you get a blank page with 404s.
 - After touching share-link logic (`src/lib/xray/`), run `npm run test` (golden
   fixtures); regenerate snapshots (`npx vitest run -u`) only for intentional
   output changes, never to make a red test green.

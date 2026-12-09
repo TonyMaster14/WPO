@@ -8,7 +8,6 @@ on:
       - 'bootstrap-wpo.sh'
       - 'frontend/**'
       - 'internal/**'
-      - 'main.go'
       - 'go.mod'
       - 'go.sum'
       - '.github/workflows/wpo-app.yml'

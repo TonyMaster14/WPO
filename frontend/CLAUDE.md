@@ -21,7 +21,7 @@ The `@` import alias maps to `src/`.
   Extend an existing hook before adding a global.
 - Zod (`src/schemas/`) is the single source of truth for the xray config model.
   Infer types with `z.infer`. Go-side types are mirrored into `src/generated/`
-  by `npm run gen:zod` (`go run ./tools/openapigen`) — do not hand-edit that
+  by `npm run gen:zod` (`go run ./internal/tools/openapigen`) — do not hand-edit that
   folder (every file is marked `DO NOT EDIT`).
 - xray domain logic (links, defaults, form<->wire adapters) is pure functions in
   `src/lib/xray/`. HTTP goes through `HttpUtil` in `src/utils/index.ts`.
@@ -71,5 +71,5 @@ Only standalone bundles (login/subpage) need a new `.html` + `src/entries/*` +
   compile-checks every story). Reusable `src/components/` get a co-located
   `<Component>.stories.tsx` with `tags: ['autodocs']`; document props via
   `argTypes` / `parameters.docs` string metadata, never JSDoc.
-- After `npm run build`, RESTART `go run .` (see the XUI_DEBUG gotcha in root
+- After `npm run build`, RESTART `go run ./internal/app` (see the XUI_DEBUG gotcha in root
   CLAUDE.md) before checking the panel.

@@ -35,6 +35,8 @@ sudo bash -c 'curl -fsSL https://raw.githubusercontent.com/TonyMaster14/WPO/main
 
 Команды разработчика: `make -f deploy/Makefile help`. Сборка Docker из корня: `docker build -f deploy/docker/Dockerfile .`.
 
+Исполняемый код Go: `internal/app`; генератор API: `internal/tools`; ресурсы документации: `docs/media`; диагностика: `deploy/scripts`.
+
 ## Проект
 
 [Сборки](https://github.com/TonyMaster14/WPO/actions) · [Лицензия GPL-3.0](LICENSE)

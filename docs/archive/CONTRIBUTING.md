@@ -41,7 +41,7 @@ Thanks for taking the time to contribute to 3x-ui. This guide gets a development
 4. Add `C:\msys64\ucrt64\bin` to the Windows `PATH`.
 5. Verify with `gcc --version` in a fresh terminal.
 
-After either path, `go build ./...` and `go run .` work normally.
+After either path, `go build ./...` and `go run ./internal/app` work normally.
 
 > **Why MinGW-w64 over MSVC:** `mattn/go-sqlite3` officially supports GCC, builds are faster on Windows, and the toolchain does not require a Visual Studio install. If Visual Studio Build Tools are already present that works too — just make sure `CC=cl` is **not** set in the environment.
 
@@ -53,7 +53,7 @@ Cross-building the Linux SQLite target from Windows (or vice versa) requires a s
 git clone https://github.com/MHSanaei/3x-ui.git
 cd 3x-ui
 
-cp .env.example .env
+cp deploy/config/.env.example .env
 
 mkdir x-ui
 
@@ -81,10 +81,10 @@ Drop the xray binary (`xray-windows-amd64.exe` on Windows, `xray-linux-amd64` on
 ## Running
 
 ```bash
-go run .
+go run ./internal/app
 ```
 
-Open [http://localhost:2053](http://localhost:2053) and log in with the username and password the first start prints to the terminal (`No panel user existed, so one was generated…`). Lost them? Set new ones with `go run . setting -username <user> -password <pass>`.
+Open [http://localhost:2053](http://localhost:2053) and log in with the username and password the first start prints to the terminal (`No panel user existed, so one was generated…`). Lost them? Set new ones with `go run ./internal/app setting -username <user> -password <pass>`.
 
 ### Inside VS Code
 
@@ -162,12 +162,12 @@ Locale strings live in `internal/web/translation/<locale>.json`, **not** under `
 | Goal | Command |
 |------|---------|
 | Iterate on UI changes with HMR | `cd frontend && npm run dev` (Vite on `:5173`, proxies `/panel/*` and the WebSocket to the Go panel on `:2053`). Start the Go panel first. |
-| Verify what end users actually see | `cd frontend && npm run build`, then `go run .`. The Go binary serves the built bundle — embedded in release mode, off disk in debug mode. |
+| Verify what end users actually see | `cd frontend && npm run build`, then `go run ./internal/app`. The Go binary serves the built bundle — embedded in release mode, off disk in debug mode. |
 | Develop/preview a reusable component in isolation | `cd frontend && npm run storybook` (Storybook workbench + autodocs on `:6006`). |
 
 The Vite dev proxy serves the admin SPA for any `/panel/*` URL — `bypassMigratedRoute` in `vite.config.js` rewrites those requests to `index.html` and lets React Router take over — while forwarding `/panel/api/*`, `/panel/api/setting/*`, `/panel/api/xray/*`, and the WebSocket to the Go panel. Because routing is now client-side, new panel routes need no proxy or allowlist changes.
 
-> **`XUI_DEBUG=true` gotcha** — in debug mode the panel serves HTML from the embedded FS (frozen at the last `go build` / `go run`) but JS/CSS off disk. Re-running `npm run build` without restarting Go leaves the embedded HTML pointing at the *old* hashed asset names, producing a blank page with 404s in the console. Always restart `go run .` after a frontend rebuild.
+> **`XUI_DEBUG=true` gotcha** — in debug mode the panel serves HTML from the embedded FS (frozen at the last `go build` / `go run`) but JS/CSS off disk. Re-running `npm run build` without restarting Go leaves the embedded HTML pointing at the *old* hashed asset names, producing a blank page with 404s in the console. Always restart `go run ./internal/app` after a frontend rebuild.
 
 ### Adding a new page
 
@@ -230,7 +230,7 @@ For deeper notes on the frontend toolchain see [`frontend/README.md`](frontend/R
 
 | Path | Contents |
 |------|----------|
-| `main.go` | Process entry point, CLI subcommands, signal handling |
+| `internal/app/main.go` | Process entry point, CLI subcommands, signal handling |
 | `internal/web/` | Gin HTTP server, controllers, services, embedded frontend assets |
 | `frontend/` | React + Ant Design 6 + TypeScript source for the panel UI |
 | `internal/database/` | GORM models, migrations, seeders (SQLite / PostgreSQL) |
