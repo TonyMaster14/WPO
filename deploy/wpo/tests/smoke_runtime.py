@@ -94,6 +94,12 @@ def main():
             wait_xray(nodebase,nt)
             pair=m.standard_profiles(m.api(nodebase,nt,"inbounds/list"))
             assert all(not m.profile_members(row) for row in pair.values()),"Fresh node contains unexpected clients"
+            reality=m.api_object(pair["vless"]["streamSettings"])["realitySettings"]
+            assert reality["minClientVer"]=="1.0.0","REALITY version floor not persisted"
+            runtime_cfg=json.loads(docker("exec",node,"cat","/app/bin/config.json"))
+            runtime_reality=[ib["streamSettings"]["realitySettings"] for ib in runtime_cfg["inbounds"]
+                             if ib.get("tag")=="in-443-tcp" and ib.get("streamSettings",{}).get("security")=="reality"]
+            assert len(runtime_reality)==1 and runtime_reality[0].get("minClientVer")=="1.0.0","REALITY version floor missing in running configuration"
             cfg=m.api(panelbase,pt,"setting/all",{})
             cfg.update(m.initial_happ_settings())
             m.api(panelbase,pt,"setting/update",cfg)

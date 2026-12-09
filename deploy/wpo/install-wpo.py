@@ -386,8 +386,9 @@ def node_label(name, country):
 
 def profiles(base, token, node, label=None):
     keys=api(base,token,"server/getNewX25519Cert")
+    # Explicit REALITY client version floor for newly installed WPO profiles.
     reality={"network":"tcp","security":"reality","realitySettings":{"show":False,"target":"nginx:9443",
-        "serverNames":[node],"privateKey":keys["privateKey"],"shortIds":[secrets.token_hex(8)],"settings":{"publicKey":keys["publicKey"],"fingerprint":"chrome","serverName":node}}}
+        "minClientVer":"1.0.0","serverNames":[node],"privateKey":keys["privateKey"],"shortIds":[secrets.token_hex(8)],"settings":{"publicKey":keys["publicKey"],"fingerprint":"chrome","serverName":node}}}
     hysteria={"network":"hysteria","security":"tls","tlsSettings":{"serverName":node,"minVersion":"1.3","maxVersion":"1.3","alpn":["h3"],"settings":{"fingerprint":""},
         "certificates":[{"certificateFile":f"/etc/letsencrypt/live/{node}/fullchain.pem",
                          "keyFile":f"/etc/letsencrypt/live/{node}/privkey.pem"}]},

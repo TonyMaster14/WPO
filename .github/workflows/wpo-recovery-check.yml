@@ -20,6 +20,8 @@ on:
       - 'internal/sub/sub.go'
       - 'internal/web/service/node_replacement*.go'
       - 'internal/web/service/wpo_profile_clients*.go'
+      - 'internal/web/service/wpo_node_retirement*.go'
+      - 'internal/web/service/node.go'
       - 'internal/web/service/inbound_node.go'
       - 'internal/web/service/xray_setting_routing_sync*.go'
       - 'frontend/src/pages/hosts/HostInboundPicker.tsx'
@@ -46,7 +48,7 @@ jobs:
       - name: Cascade service tests
         run: go test ./internal/web/service -run '^(TestCascade|TestWPOReplacement)'
       - name: WPO profile enrollment
-        run: go test ./internal/web/service -run '^TestWPOProfileHostEnrollment'
+        run: go test ./internal/web/service -run '^(TestWPOProfileHostEnrollment|TestWPOProfileHostRetirement|TestNodeDelete_BlocksWhenInboundsAttached)'
       - uses: actions/setup-node@v4
         with:
           node-version: '26'

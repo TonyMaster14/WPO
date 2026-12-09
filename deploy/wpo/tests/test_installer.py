@@ -69,6 +69,8 @@ class PreflightTests(unittest.TestCase):
         reality=json.loads(adds[0]["streamSettings"])["realitySettings"]
         self.assertEqual(reality["target"],"nginx:9443")
         self.assertEqual(reality["serverNames"],["fi.example.com"])
+        self.assertEqual(reality["minClientVer"],"1.0.0")
+        self.assertNotIn("minClientVer",json.loads(adds[1]["streamSettings"]))
     def test_country_label(self):
         self.assertEqual(m.node_label("Финляндия","fi"),"🇫🇮 Финляндия")
         self.assertEqual(m.node_label("Москва","RU"),"🇷🇺 Москва")
