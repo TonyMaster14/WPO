@@ -543,8 +543,8 @@ class ReleasePreparationTests(unittest.TestCase):
             self.assertLess(source.index('compose("up"'),source.index('gzip.GzipFile'))
 
 
-class CrystalSubscriptionTests(unittest.TestCase):
-    def test_crystal_and_classic_are_generated(self):
+class SapphireSubscriptionProxyTests(unittest.TestCase):
+    def test_legacy_templates_are_retained_but_not_activated(self):
         import tempfile
         import subprocess
         from unittest.mock import patch
@@ -554,7 +554,7 @@ class CrystalSubscriptionTests(unittest.TestCase):
                 m.write_subscription_landing("sub.example.com")
             target=root/"sites"/"sub.example.com"
             classic=target/"wpo-sub-classic.js"
-            crystal=target/"wpo-sub.js"
+            crystal=target/"wpo-sub-crystal.js"
             old=classic.read_text()
             new=crystal.read_text()
             marker="(() => {\n const data=window.__SUB_PAGE_DATA__"
@@ -575,7 +575,16 @@ class CrystalSubscriptionTests(unittest.TestCase):
             if shutil.which("node"):
                 for path in (classic,crystal):
                     subprocess.run(["node","--check",str(path)],check=True,capture_output=True)
-            self.assertIn("/wpo-sub.js?v=6",m.nginx_config("panel.example.com","node.example.com","sub.example.com"))
+            self.assertEqual((target/"wpo-sub.js").read_text(), "/* Sapphire is rendered by the embedded application. */\n")
+            proxy=m.subscription_proxy()
+            self.assertNotIn("sub_filter",proxy)
+            self.assertNotIn("wpo-sub.js",proxy)
+            self.assertIn("Profile-Title",proxy)
+            config=m.nginx_config("panel.example.com","node.example.com","sub.example.com")
+            self.assertNotIn('src="/wpo-sub.js',config)
+            self.assertNotIn('href="/wpo-sub.css',config)
+            self.assertIn("location /assets/",config)
+
 
 class FinalInstallerTests(unittest.TestCase):
     def test_panel_parallel_preparation_issues_all_certificates_and_waits_for_sites(self):
