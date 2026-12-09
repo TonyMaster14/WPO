@@ -17,6 +17,7 @@ import tempfile
 import threading
 import time
 import urllib.request
+import urllib.parse
 import zipfile
 
 ROOT = Path("/opt/wpo")
@@ -32,14 +33,20 @@ CERT_NAMES = ("cert.pem", "chain.pem", "fullchain.pem", "privkey.pem")
 LOCK = Path("/run/lock/wpo-maintenance.lock")
 BUSY = threading.Lock()
 
-def state():
-    data = json.loads((ROOT / "state.json").read_text())
+def domain_roles(data):
+    if not isinstance(data, dict):
+        raise ValueError("Invalid WPO domains")
     for name in DOMAINS:
         value = data.get(name)
         if not isinstance(value, str) or not re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?", value) or "." not in value or ".." in value:
             raise ValueError("Invalid WPO domain")
     if len({data[n] for n in DOMAINS}) != 3:
         raise ValueError("Invalid WPO installation")
+    return {name: data[name] for name in DOMAINS}
+
+def state():
+    data = json.loads((ROOT / "state.json").read_text())
+    domain_roles(data)
     return data
 
 @contextlib.contextmanager
@@ -133,7 +140,7 @@ def export_archive(output, work):
             z.write(p, p.relative_to(work).as_posix())
 
 def unpack(source, work, current):
-    domains = [current[n] for n in DOMAINS]
+    target_roles = domain_roles(current)
     with zipfile.ZipFile(source) as z:
         infos = z.infolist()
         names = [i.filename for i in infos]
@@ -142,13 +149,17 @@ def unpack(source, work, current):
         if "manifest.json" not in names or z.getinfo("manifest.json").file_size > 2 * 1024 * 1024:
             raise ValueError("Missing backup manifest")
         m = json.loads(z.read("manifest.json"))
-        if m.get("format") != "wpo-full-1" or m.get("domains") != {n: current[n] for n in DOMAINS}:
-            raise ValueError("Restore requires a clean WPO installation with the same three domains")
+        if m.get("format") != "wpo-full-1":
+            raise ValueError("Unsupported backup format")
+        source_roles = domain_roles(m.get("domains"))
+        if set(m["domains"]) != set(DOMAINS):
+            raise ValueError("Invalid backup domains")
+        domains = list(source_roles.values())
         hashes = m.get("files", {})
         if not isinstance(hashes, dict) or set(hashes) != set(names) - {"manifest.json"}:
             raise ValueError("Invalid backup manifest")
         required = set(DBS + FIXED) | {f"certificates/{d}/{n}" for d in domains for n in CERT_NAMES}
-        required |= {f"sites/{current[n]}/index.html" for n in ("node", "sub")}
+        required |= {f"sites/{source_roles[n]}/index.html" for n in ("node", "sub")}
         if not required <= set(hashes): raise ValueError("Incomplete backup")
         for info in infos:
             name = info.filename
@@ -162,8 +173,120 @@ def unpack(source, work, current):
             dest.chmod(0o600)
             if digest(dest) != hashes[name]: raise ValueError("Backup checksum mismatch")
     saved = json.loads((work / "state.json").read_text())
-    if any(saved.get(n) != current[n] for n in DOMAINS): raise ValueError("Backup domain mismatch")
+    if domain_roles(saved) != source_roles: raise ValueError("Backup domain mismatch")
     for name in DBS: validate_db(work / name)
+    if source_roles != target_roles:
+        migrate_domains(work, source_roles, target_roles)
+
+# Transform only the staged databases and site directories. Source archive
+# hashes are verified before any modification. Never install archived TLS
+# private keys or privileged configuration. New domains belong to the target.
+def rebase_endpoint(value, mapping):
+    if not isinstance(value, str): return value
+    if value.lower() in mapping: return mapping[value.lower()]
+    for old, new in mapping.items():
+        prefix = f"/etc/letsencrypt/live/{old}/"
+        if value.startswith(prefix) and value[len(prefix):] in CERT_NAMES:
+            return f"/etc/letsencrypt/live/{new}/" + value[len(prefix):]
+    try:
+        parts = urllib.parse.urlsplit(value)
+        if parts.scheme in ("https", "http") and parts.hostname in mapping and parts.username is None and parts.password is None:
+            host = mapping[parts.hostname]
+            if parts.port is not None: host += f":{parts.port}"
+            return urllib.parse.urlunsplit((parts.scheme, host, parts.path, parts.query, parts.fragment))
+    except ValueError:
+        pass
+    return value
+
+def rebase_config(value, mapping):
+    if isinstance(value, list):
+        return [rebase_config(item, mapping) for item in value]
+    if not isinstance(value, dict): return value
+    out = {}
+    for key, item in value.items():
+        if key in ("serverName", "address", "host", "certificateFile", "keyFile"):
+            out[key] = rebase_endpoint(item, mapping)
+        elif key == "serverNames" and isinstance(item, list):
+            out[key] = [rebase_endpoint(name, mapping) for name in item]
+        else:
+            out[key] = rebase_config(item, mapping)
+    return out
+
+def migrate_db(path, mapping):
+    with contextlib.closing(sqlite3.connect(path)) as db, db:
+        # Only known schema columns are allowed; no blanket string replacement
+        # of credentials, users, routing-domain lists or subscription IDs.
+        for table, fields in (
+            ("nodes", ("address",)),
+            ("inbounds", ("share_addr", "stream_settings")),
+            ("hosts", ("address", "sni")),
+            ("settings", ("key", "value")),
+        ):
+            columns = {row[1] for row in db.execute(f"PRAGMA table_info({table})")}
+            if not set(fields) <= columns or "id" not in columns:
+                # A database with a different schema is not silently migrated.
+                if table == "hosts" and not columns: continue
+                if table == "nodes" and not columns: continue
+                raise ValueError(f"Unsupported migration schema: {table}")
+            if table == "hosts":
+                # These fields exist in current WPO, but older snapshots
+                # may predate them. Preserve custom hosts and SNI lists.
+                fields += tuple(c for c in ("host_header","verify_peer_cert_by_name","snis") if c in columns)
+            if table == "settings":
+                keys = ("webDomain", "webCertFile", "webKeyFile", "subDomain", "subURI",
+                        "subJsonURI", "subClashURI", "subCertFile", "subKeyFile", "xrayTemplateConfig")
+                for row_id, key, value in db.execute("SELECT id,key,value FROM settings").fetchall():
+                    if key not in keys or not value: continue
+                    if key == "xrayTemplateConfig":
+                        parsed = json.loads(value)
+                        updated = rebase_config(parsed, mapping)
+                        new = json.dumps(updated) if updated != parsed else value
+                    else: new = rebase_endpoint(value, mapping)
+                    if new != value: db.execute("UPDATE settings SET value=? WHERE id=?", (new, row_id))
+                continue
+            for field in fields:
+                for row_id, value in db.execute(f"SELECT id,{field} FROM {table}").fetchall():
+                    if not value: continue
+                    if field == "stream_settings":
+                        parsed = json.loads(value)
+                        updated = rebase_config(parsed, mapping)
+                        new = json.dumps(updated) if updated != parsed else value
+                    elif field == "snis":
+                        parsed = json.loads(value)
+                        if parsed is None: continue
+                        if not isinstance(parsed,list): raise ValueError("Invalid host SNI list")
+                        updated = [rebase_endpoint(name,mapping) for name in parsed]
+                        new = json.dumps(updated) if updated != parsed else value
+                    else: new = rebase_endpoint(value, mapping)
+                    if new != value:
+                        db.execute(f"UPDATE {table} SET {field}=? WHERE id=?", (new, row_id))
+    validate_db(path)
+
+def migrate_domains(work, source_roles, target_roles):
+    mapping = {source_roles[role]: target_roles[role] for role in DOMAINS
+               if source_roles[role] != target_roles[role]}
+    for name in DBS:
+        migrate_db(work / name, mapping)
+    # Stage all role directories separately, including role swaps, before
+    # renaming to destination names. Never copy old certificate directories.
+    staged = work / "sites-rebased"
+    staged.mkdir()
+    for role in DOMAINS:
+        old = work / "sites" / source_roles[role]
+        if old.exists():
+            old.rename(staged / target_roles[role])
+    shutil.rmtree(work / "sites")
+    staged.rename(work / "sites")
+    # Keep the archived initial login metadata consistent with the restored
+    # DB. Do not copy archived Nginx, Compose, state.json or TLS private keys.
+    credentials = work / "credentials"
+    if credentials.exists():
+        lines = credentials.read_text().splitlines(keepends=True)
+        if lines:
+            first = lines[0].rstrip("\r\n")
+            lines[0] = rebase_endpoint(first,mapping) + lines[0][len(first):]
+            credentials.write_text("".join(lines))
+            credentials.chmod(0o600)
 
 def compose(*args):
     subprocess.run(["docker", "compose", "--project-name", "wpo", "-f", str(ROOT / "compose.json"), *args],
@@ -179,6 +302,23 @@ def health():
             time.sleep(1)
         else: raise RuntimeError("Local service did not restart")
     compose("exec", "-T", "nginx", "nginx", "-t")
+    # The restored local Reality/TLS profiles must still serve all three
+    # HTTPS origins using the fresh installation's trusted certificates.
+    current = state()
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    for role in DOMAINS:
+        url = "https://" + current[role] + "/"
+        for _ in range(10):
+            try:
+                with opener.open(url, timeout=5) as response:
+                    target = urllib.parse.urlsplit(response.geturl())
+                    if response.status == 200 and target.scheme == "https" and target.hostname == current[role]:
+                        break
+            except OSError:
+                pass
+            time.sleep(2)
+        else:
+            raise RuntimeError("Restored HTTPS origin did not pass verification: " + role)
 
 def status(value):
     tmp = CONTROL / ".status.tmp"
@@ -187,12 +327,14 @@ def status(value):
     os.replace(tmp, CONTROL / "status.json")
 
 def apply_restore(work):
-    # The destination has already obtained fresh certificates for these exact
-    # domains. Keep its known-good Compose, Nginx and Certbot installation.
+    # The destination has already obtained fresh certificates for its domains.
+    # Keep its known-good Compose, Nginx and Certbot installation.
     # Archived copies are recovery evidence, never privileged executable input.
     # Restore both databases (identities, keys, subscriptions) and site assets.
     rollback = Path(tempfile.mkdtemp(prefix="restore-", dir=ROOT))
-    targets = [ROOT / n for n in ("panel", "node", "sites")]
+    directories = ("panel", "node", "sites")
+    metadata = ("credentials", "node-local-credentials")
+    targets = [ROOT / n for n in directories + metadata]
     old = rollback / "old"
     old.mkdir()
     moved = []
@@ -203,8 +345,10 @@ def apply_restore(work):
         for target in targets:
             os.rename(target, old / target.name)
             moved.append(target)
-        for name in ("panel", "node", "sites"):
+        for name in directories:
             shutil.copytree(work / name, ROOT / name)
+        for name in metadata:
+            copy_regular(work / name, ROOT / name)
         (ROOT / "sites").chmod(0o755)
         for path in (ROOT / "sites").rglob("*"):
             path.chmod(0o755 if path.is_dir() else 0o644)
@@ -216,7 +360,8 @@ def apply_restore(work):
         try:
             compose("stop", "panel", "node", "nginx")
             for target in moved:
-                if target.exists(): shutil.rmtree(target)
+                if target.is_dir(): shutil.rmtree(target)
+                elif target.exists(): target.unlink()
                 os.rename(old / target.name, target)
             compose("up", "-d", "--pull", "never", "--force-recreate", "node", "panel", "nginx")
             health()

@@ -210,7 +210,7 @@ def api(base, token, endpoint, data=None):
         def redirect_request(self, req, fp, code, msg, headers, newurl):
             return None
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
-    with opener.open(req, timeout=20) as response:
+    with opener.open(req, timeout=180 if endpoint.startswith("nodes/replaceWPO/") else 20) as response:
         result=json.load(response)
     if not result.get("success"):
         raise RuntimeError("API отклонил запрос: "+endpoint)
@@ -229,9 +229,52 @@ def wait_api(base, token):
         except Exception: time.sleep(2)
     raise RuntimeError("API не запустился")
 
-def register(base, token, node, node_token, name=None):
+def register(base, token, node, node_token, name=None, replacement=None):
+    if replacement is not None:
+        payload={"expectedAddress":replacement["address"],"address":node,"apiToken":node_token}
+        payload.update(replacement.get("route_choice",{}))
+        return api(base,token,"nodes/replaceWPO/"+str(replacement["id"]),payload)
     return api(base,token,"nodes/add",{"name":name or node,"address":node,"scheme":"https","port":2053,
         "basePath":"/","apiToken":node_token,"enable":True,"tlsVerifyMode":"verify","inboundSyncMode":"all"})
+
+def choose_replacement(base, token):
+    rows=api(base,token,"nodes/list")
+    if not isinstance(rows,list): raise RuntimeError("Не удалось получить список нод")
+    candidates=[n for n in rows if isinstance(n,dict) and isinstance(n.get("id"),int)
+                and n["id"]>0 and not n.get("transitive") and (not n.get("enable") or n.get("status")=="offline")]
+    if not candidates: return None
+    print("0. Добавить новую ноду",flush=True)
+    for i,n in enumerate(candidates,1):
+        print(f"{i}. Заменить {n['name']} — {n['address']} (сохранить привязки)",flush=True)
+    while True:
+        choice=input("Выберите новую или заменяемую ноду [0]: ").strip() or "0"
+        if choice.isdecimal() and len(choice)<10 and 0<=int(choice)<=len(candidates):
+            return candidates[int(choice)-1] if int(choice) else None
+        print("Выберите номер из списка.",flush=True)
+
+def choose_replacement_route(base, token, replacement):
+    # The normal path uses a route saved by the panel. Older backups require a
+    # one-time explicit selection instead of assuming the server's role.
+    saved=api(base,token,"nodes/cascade/saved")
+    if saved is not None: return {}
+    rows=api(base,token,"nodes/list")
+    if not isinstance(rows,list): raise RuntimeError("Не удалось получить список нод")
+    peers=[n for n in rows if isinstance(n,dict) and isinstance(n.get("id"),int) and n["id"]>0
+           and n["id"]!=replacement["id"] and not n.get("transitive") and n.get("enable")]
+    options=[(None,"Прямое подключение без каскада")]
+    for n in peers:
+        options.append(({"entryId":replacement["id"],"exitId":n["id"],"domains":[],"block":False},
+                        "Входная нода → "+n["name"]))
+        options.append(({"entryId":n["id"],"exitId":replacement["id"],"domains":[],"block":False},
+                        n["name"]+" → выходная нода"))
+    print("Старый бэкап не содержит сохранённого маршрута. Укажите роль ноды:",flush=True)
+    for i,(_,label) in enumerate(options): print(f"{i}. {label}",flush=True)
+    while True:
+        choice=input("Выберите маршрут: ").strip()
+        if choice.isdecimal() and len(choice)<10 and 0<=int(choice)<len(options):
+            route=options[int(choice)][0]
+            return {"cascade":route} if route else {"direct":True}
+        print("Выберите номер из списка.",flush=True)
 
 def node_label(name, country):
     name=name.strip()
@@ -544,12 +587,15 @@ def install_impl(args):
     ipv6=any(info[0]==socket.AF_INET6 for domain in domains for info in socket.getaddrinfo(domain,None))
     os.umask(0o022)  # Nginx workers must read ACME webroot and public assets.
     email=collect_email(args.email)
-    remote=None; remote_token=None
+    remote=None; remote_token=None; replacement=None
     if not panel:
         remote="https://"+sites.domain_name(args.manager or input("Домен панели: "))
         remote_token=getpass.getpass("Ключ подключения из раздела Ноды → Добавить ноду: ").strip()
         if not remote_token: raise RuntimeError("Токен обязателен")
         api(remote,remote_token,"server/status")
+        replacement=choose_replacement(remote,remote_token)
+        if replacement is not None:
+            replacement=dict(replacement,route_choice=choose_replacement_route(remote,remote_token,replacement))
         args.installation_report=(remote,remote_token,node,label)
         report_node_installation(args,"installing")
     binary=None
@@ -649,7 +695,7 @@ def install_impl(args):
     report_node_installation(args,"registering")
     # Rotate the bootstrap admin token into least-privilege node-sync.
     node_token=get_token("node","node-sync")
-    registered=register(remote,remote_token,node,node_token,label)
+    registered=register(remote,remote_token,node,node_token,label,replacement=replacement)
     # Verify the external node API and both public HTTPS endpoints; do not
     # announce success if TLS or registration is not usable.
     for _ in range(30):
@@ -671,6 +717,11 @@ def install_impl(args):
     if panel:
         verify_panel_assets({"panel":panel,"sub":sub})
     print("HTTPS, сайты, логотип и интерфейс проверены.",flush=True)
+    if replacement is not None:
+        print("Старая запись ноды и привязки сохранены.",flush=True)
+        if registered.get("cascadeApplied"): print("Сохранённый каскад применён.",flush=True)
+        if registered.get("cascadePending"):
+            print("ВНИМАНИЕ: каскад не подтверждён. Повторите применение в панели. Входная нода не должна обходить защиту.",flush=True)
 
     # Persist renewal hook and settings only after API registration succeeds.
     write(Path("/etc/letsencrypt/renewal-hooks/deploy/wpo.sh"),

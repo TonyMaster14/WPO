@@ -3,15 +3,19 @@ package service
 import (
  "context"
  "crypto/sha256"
+ "encoding/json"
  "fmt"
  "strings"
  "sync"
 
+ "github.com/mhsanaei/3x-ui/v3/internal/database"
  "github.com/mhsanaei/3x-ui/v3/internal/web/cascade"
  "github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
 )
 
 var cascadeMu sync.Mutex
+var cascadePlanMu sync.Mutex
+const savedCascadeKey = "wpoCascadeRequest"
 
 type CascadeRequest struct {
  EntryID int `json:"entryId"`
@@ -53,7 +57,26 @@ func ConfigureCascadeNode(role string, spec cascade.Spec)(string,error){
  return spec.Secret,nil
 }
 
+func cascadeIdentity(entryID,exitID int)string{
+ return fmt.Sprintf("%x",sha256.Sum256([]byte(fmt.Sprintf("wpo-cascade-v2:%d:%d",entryID,exitID))))[:16]
+}
+
+func (s *NodeService) SavedCascade()(*CascadeRequest,error){
+ row,err:=(&SettingService{}).getSetting(savedCascadeKey)
+ if database.IsNotFound(err){return nil,nil}
+ if err!=nil{return nil,err}
+ var req CascadeRequest
+ if err=json.Unmarshal([]byte(row.Value),&req);err!=nil{return nil,err}
+ if req.EntryID<=0||req.ExitID<=0||req.EntryID==req.ExitID{return nil,fmt.Errorf("invalid saved cascade")}
+ return &req,nil
+}
+
 func (s *NodeService) ConfigureCascade(ctx context.Context,req CascadeRequest)error{
+ cascadePlanMu.Lock();defer cascadePlanMu.Unlock()
+ return s.configureCascade(ctx,req)
+}
+
+func (s *NodeService) configureCascade(ctx context.Context,req CascadeRequest)error{
  if req.EntryID<=0||req.ExitID<=0||req.EntryID==req.ExitID{return fmt.Errorf("choose two distinct nodes")}
  entry,err:=s.GetById(req.EntryID);if err!=nil{return err}
  exit,err:=s.GetById(req.ExitID);if err!=nil{return err}
@@ -61,7 +84,9 @@ func (s *NodeService) ConfigureCascade(ctx context.Context,req CascadeRequest)er
   if !n.enabled||n.scheme!="https"||n.mode!="verify"||n.egress!=""{return fmt.Errorf("cascade requires enabled WPO nodes with verified TLS and direct management API")}
  }
  if strings.EqualFold(entry.Address,exit.Address)||(entry.Guid!=""&&entry.Guid==exit.Guid){return fmt.Errorf("nodes must be distinct")}
- id:=fmt.Sprintf("%x",sha256.Sum256([]byte(entry.Address+"\x00"+exit.Address)))[:16]
+ // Logical route identity is independent of hostnames. The node records
+ // retain their IDs when an operator explicitly replaces an enrolled node.
+ id:=cascadeIdentity(entry.Id,exit.Id)
  from:=runtime.NewRemote(entry,nil);to:=runtime.NewRemote(exit,nil)
  options,err:=from.ListInboundOptions(ctx);if err!=nil{return err}
  tags:=[]string{}
@@ -76,5 +101,6 @@ func (s *NodeService) ConfigureCascade(ctx context.Context,req CascadeRequest)er
   spec.Secret=secret
  }
  if _,err=from.ConfigureCascade(ctx,"entry",spec);err!=nil{return fmt.Errorf("entry node: %w; relay retained for safe retry",err)}
- return nil
+ raw,err:=json.Marshal(req);if err!=nil{return err}
+ return (&SettingService{}).saveSetting(savedCascadeKey,string(raw))
 }
