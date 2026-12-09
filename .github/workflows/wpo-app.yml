@@ -35,7 +35,7 @@ jobs:
         run: go test ./internal/sub -run '^TestSubscription(Hwid|DeviceList)'
       - name: Host binding and node adoption tests
         run: go test ./internal/web/service -run 'Test.*(Host|CascadeRUFIN|WPOReplacement|NodeDelete_BlocksWhenInboundsAttached)'
-      - name: Happ expiry display tests
+      - name: Happ expiry and personal subscription page tests
         run: go test ./internal/sub -run '^(TestHappDisplayUserinfo|TestSubscriptionProfileModesFromSavedSettings)
       - name: Cascade tests
         run: go test ./internal/web/cascade
