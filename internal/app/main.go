@@ -390,6 +390,7 @@ func updateSetting(port int, username string, password string, webBasePath strin
 		err := userService.UpdateFirstUser(username, password)
 		if err != nil {
 			fmt.Println("Failed to update username and password:", err)
+			return err
 		} else {
 			fmt.Println("Username and password updated successfully")
 		}
@@ -724,7 +725,7 @@ func main() {
 			}
 		} else {
 			if err = updateSetting(port, username, password, webBasePath, listenIP, resetTwoFactor); err != nil {
-				return
+				os.Exit(1)
 			}
 		}
 		if webCertFile != "" || webKeyFile != "" {
