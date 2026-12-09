@@ -63,6 +63,10 @@ jobs:
           outputs: type=local,dest=out
           cache-from: type=gha,scope=wpo-app
           cache-to: type=gha,scope=wpo-app,mode=max
+      - name: Smoke test fresh runtime databases
+        run: |
+          docker pull ghcr.io/tonymaster14/wpo:wpo-0.4.29
+          python3 deploy/wpo/tests/smoke_runtime.py out/x-ui
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}

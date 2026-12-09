@@ -9,6 +9,7 @@ on:
       - 'internal/web/service/node_replacement*.go'
       - 'internal/web/service/wpo_profile_clients*.go'
       - 'internal/web/service/inbound_node.go'
+      - 'internal/web/service/xray_setting_routing_sync*.go'
       - 'frontend/src/pages/hosts/HostInboundPicker.tsx'
       - 'frontend/src/test/host-inbound-picker.test.tsx'
       - 'internal/web/controller/node.go'

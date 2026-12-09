@@ -94,3 +94,29 @@ func TestCascadeReapplyAfterDomainChange(t *testing.T) {
  next.Tags=old.Tags
  if _,err:=Entry(custom,next);err==nil{t.Fatal("custom reference was orphaned")}
 }
+
+func TestLegacyCascadeDeletedInboundRepair(t *testing.T) {
+ old:=spec(t)
+ raw,err:=Entry(base,old);if err!=nil{t.Fatal(err)}
+ cfg,err:=decode(raw);if err!=nil{t.Fatal(err)}
+ routing,rules,err:=routing(cfg);if err!=nil{t.Fatal(err)}
+ damaged:=[]any{}
+ for _,item:=range rules{
+  rule:=item.(Object)
+  tag,_:=rule["ruleTag"].(string)
+  if tag==Prefix+old.ID+"-exit-foreign"{continue}
+  if IsManagedEntryRule(tag){delete(rule,"inboundTag")}
+  damaged=append(damaged,rule)
+ }
+ routing["rules"]=damaged
+ broken,err:=marshal(cfg);if err!=nil{t.Fatal(err)}
+ next:=old;next.ID="0123456789abcdef";next.Host="new.example.com"
+ repaired,err:=Entry(broken,next);if err!=nil{t.Fatal(err)}
+ if strings.Contains(repaired,Prefix+old.ID)||!strings.Contains(repaired,Prefix+next.ID+"-exit-foreign"){t.Fatal("legacy route was not fully repaired")}
+ next.Tags=[]string{"in-443-tcp"}
+ if _,err=Entry(broken,next);err==nil{t.Fatal("accepted incomplete ingress")}
+ next.Tags=old.Tags
+ damaged[0].(Object)["inboundTag"]=[]any{"custom"}
+ modified,err:=marshal(cfg);if err!=nil{t.Fatal(err)}
+ if _,err=Entry(modified,next);err==nil{t.Fatal("accepted ambiguous custom rule")}
+}

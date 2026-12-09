@@ -7,6 +7,7 @@ import (
  "encoding/json"
  "fmt"
  "regexp"
+ "reflect"
  "strings"
 )
 
@@ -68,6 +69,44 @@ func marshal(cfg Object)(string,error){b,e:=json.Marshal(cfg);return string(b),e
 func managedTag(tag, suffix string) bool {
  if !strings.HasPrefix(tag,Prefix)||!strings.HasSuffix(tag,suffix){return false}
  return idPattern.MatchString(strings.TrimSuffix(strings.TrimPrefix(tag,Prefix),suffix))
+}
+
+// IsManagedEntryRule identifies the exact reserved entry rule names.
+func IsManagedEntryRule(tag string) bool {
+ for _,suffix:=range []string{"-private","-torrent","-ru","-ru-ip","-foreign"}{
+  if managedTag(strings.TrimSuffix(tag,suffix),"-exit")&&strings.HasSuffix(tag,suffix){return true}
+ }
+ return false
+}
+
+// A legacy inbound deletion stripped the scope from the four generated
+// match rules and removed the inbound-only foreign rule. Recognize only that
+// exact damaged fragment, and only when the operator explicitly applies the
+// route to both installer-standard ingress tags. Never infer custom scopes.
+func legacyEntryDamage(rules []any,tag string,newTags []string)bool{
+ if len(newTags)!=2 || !((newTags[0]=="in-443-tcp"&&newTags[1]=="in-443-udp")||(newTags[1]=="in-443-tcp"&&newTags[0]=="in-443-udp")){return false}
+ expected:=map[string]Object{
+  "-private":{"ip":[]any{"geoip:private"},"outboundTag":"blocked"},
+  "-torrent":{"protocol":[]any{"bittorrent"},"outboundTag":"blocked"},
+  "-ru-ip":{"ip":[]any{"geoip:ru"},"outboundTag":"direct"},
+ }
+ seen:=map[string]bool{}
+ for _,v:=range rules{
+  m,ok:=v.(Object);if !ok{continue}
+  rt,ok:=m["ruleTag"].(string);if !ok||!strings.HasPrefix(rt,tag+"-"){continue}
+  suffix:=strings.TrimPrefix(rt,tag)
+  if seen[suffix]||m["type"]!="field"||len(m)!=4{return false}
+  if suffix=="-ru"{
+   list,ok:=m["domain"].([]any);if !ok||len(list)<4||len(list)>504||m["outboundTag"]!="direct"{return false}
+   if !reflect.DeepEqual(list[:4],[]any{"domain:ru","domain:su","domain:xn--p1ai","geosite:category-ru"}){return false}
+   for _,d:=range list[4:]{name,ok:=d.(string);if !ok||!strings.HasPrefix(name,"domain:"){return false};name=strings.TrimPrefix(name,"domain:");if !domainPattern.MatchString(name)||!strings.Contains(name,".")||strings.Contains(name,".."){return false}}
+  }else{
+   exp,ok:=expected[suffix];if !ok{return false}
+   for k,v:=range exp{if !reflect.DeepEqual(m[k],v){return false}}
+  }
+  seen[suffix]=true
+ }
+ return len(seen)==4
 }
 
 // retireRules removes only known WPO-generated rules belonging to the old
@@ -150,7 +189,7 @@ func Entry(raw string,s Spec)(string,error){
  for _,v:=range obs{
   m,ok:=v.(map[string]any);if !ok{continue}
   t,ok:=m["tag"].(string);if !ok||!strings.HasPrefix(t,Prefix)||t==tag{continue}
-  if previous!=""||!managedTag(t,"-exit")||(m["protocol"]!="shadowsocks"&&m["protocol"]!="blackhole")||!oldEntryCovered(rules,t,s.Tags){return "",fmt.Errorf("another cascade already exists on entry")}
+  if previous!=""||!managedTag(t,"-exit")||(m["protocol"]!="shadowsocks"&&m["protocol"]!="blackhole")||(!oldEntryCovered(rules,t,s.Tags)&&!legacyEntryDamage(rules,t,s.Tags)){return "",fmt.Errorf("another cascade already exists on entry")}
   previous=t
  }
  if previous!=""{

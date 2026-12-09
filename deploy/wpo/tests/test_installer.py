@@ -535,3 +535,44 @@ class FinalInstallerTests(unittest.TestCase):
                     m.verify_node_site("node.example.com")
             with patch.object(m.urllib.request,"urlopen",return_value=io.BytesIO(b"expected")):
                 m.verify_node_site("node.example.com")
+
+class FinalRegistrationTests(unittest.TestCase):
+    def pair(self,node_id=None, populated=True):
+        import json
+        rows=[]
+        for protocol,tag,name,stream in (
+            ("vless","in-443-tcp","VLESS Reality",{"network":"tcp","security":"reality"}),
+            ("hysteria","in-443-udp","Hysteria 2",{"network":"hysteria","security":"tls","hysteriaSettings":{"version":2}})):
+            row={"protocol":protocol,"tag":(f"n{node_id}-" if node_id else "")+tag,"remark":name,
+                 "port":443,"enable":True,"streamSettings":json.dumps(stream),
+                 "settings":json.dumps({"clients":[{"email":"user","id":"uuid","auth":"auth","subId":"sub"}] if populated else []})}
+            if node_id: row["nodeId"]=node_id
+            rows.append(row)
+        return rows
+
+    def test_exact_profiles_and_user_keys(self):
+        pair=m.standard_profiles(self.pair(2),2)
+        self.assertEqual(m.profile_members(pair["vless"]),{"user":("uuid","sub")})
+        self.assertEqual(m.profile_members(pair["hysteria"]),{"user":("auth","sub")})
+        with self.assertRaises(RuntimeError): m.standard_profiles(self.pair(2)[:1],2)
+        with self.assertRaises(RuntimeError): m.standard_profiles(self.pair(2)+self.pair(2),2)
+
+    def test_waits_until_remote_membership_arrives(self):
+        from unittest.mock import patch
+        node="msk.example.com"
+        ready=[{"id":2,"address":node,"enable":True,"status":"online","configDirty":False}]
+        expected={k:m.profile_members(r) for k,r in m.standard_profiles(self.pair(2),2).items()}
+        responses=[ready,self.pair(2),self.pair(populated=False),ready,self.pair(2),self.pair(),{"xray":{"state":"running"}}]
+        with patch.object(m,"api",side_effect=responses) as api, patch.object(m.time,"sleep") as sleep:
+            m.verify_registration("https://panel.example.com","panel",node,"node",2,expected,attempts=2)
+            sleep.assert_called_once_with(2)
+            self.assertEqual(api.call_count,7)
+
+    def test_empty_both_sides_is_not_success_when_users_expected(self):
+        from unittest.mock import patch
+        node="msk.example.com"
+        ready=[{"id":2,"address":node,"enable":True,"status":"online","configDirty":False}]
+        expected={k:m.profile_members(r) for k,r in m.standard_profiles(self.pair(2),2).items()}
+        with patch.object(m,"api",side_effect=[ready,self.pair(2,False),self.pair(populated=False)]):
+            with self.assertRaisesRegex(RuntimeError,"Не подтверждена готовность"):
+                m.verify_registration("https://panel.example.com","panel",node,"node",2,expected,attempts=1)

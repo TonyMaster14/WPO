@@ -192,6 +192,13 @@ func (s *InboundService) ReconcileNode(ctx context.Context, rt *runtime.Remote, 
 		if _, want := desiredTags[tag]; want {
 			continue
 		}
+		// Standard WPO ingress is managed from the panel. Never turn a
+		// missing central row into a destructive remote sweep. The next
+		// clean snapshot can adopt it; explicit online deletion remains
+		// available through the inbound controller.
+		if wpoAutoAttachNode(n) && protectedWPORemoteTag(tag, prefix) {
+			continue
+		}
 		if selected != nil {
 			if _, managed := selected[tag]; !managed {
 				continue
@@ -856,9 +863,18 @@ func (s *InboundService) setRemoteTrafficLocked(nodeID int, snap *runtime.Traffi
 			adoptedSettings = deduped
 		}
 		updates := map[string]any{}
-		if !dirty && snapshotDropsEveryHubClient(tx, c.Id, adoptedSettings) {
+		protected := wpoAutoAttachNode(&nodeRow) && !guidShared && c.OriginNodeGuid == nodeRow.Guid && wpoProfile(c) != ""
+		missingMembers := false
+		if protected && !dirty {
+			var membershipErr error
+			missingMembers, membershipErr = wpoSnapshotDropsClients(tx, c.Id, adoptedSettings)
+			if membershipErr != nil {
+				return false, membershipErr
+			}
+		}
+		if !dirty && (missingMembers || snapshotDropsEveryHubClient(tx, c.Id, adoptedSettings)) {
 			degradedInbounds[c.Id] = c.Tag
-		} else if !dirty {
+		} else if !dirty && !(protected && justPushed) {
 			// Defer lifecycle lift until after client_traffics absorbs this tick's
 			// deltas so quota stale-disable matches SQL (#6228).
 			pendingAdopts = append(pendingAdopts, pendingAdopt{
@@ -933,6 +949,12 @@ func (s *InboundService) setRemoteTrafficLocked(nodeID int, snap *runtime.Traffi
 		// the snapshot is ambiguous rather than evidence of a node-side delete.
 		if !c.Enable {
 			continue
+		}
+		if wpoAutoAttachNode(&nodeRow) && !guidShared && c.OriginNodeGuid == nodeRow.Guid && wpoProfile(&c) != "" && !unmanagedTag(c.Tag) {
+			if _, kept := snapTags[c.Tag]; !kept {
+				degradedInbounds[c.Id] = c.Tag
+				continue
+			}
 		}
 		if len(snapTags) == 0 {
 			// A node mid-restart or with a transient DB error can return an empty
@@ -1285,7 +1307,8 @@ func (s *InboundService) setRemoteTrafficLocked(nodeID int, snap *runtime.Traffi
 		if !ok {
 			continue
 		}
-		if dirty {
+		if dirty || (justPushed && wpoAutoAttachNode(&nodeRow) && !guidShared &&
+			c.OriginNodeGuid == nodeRow.Guid && wpoProfile(c) != "") {
 			continue
 		}
 		var oldEmailsRows []string
@@ -1328,7 +1351,7 @@ func (s *InboundService) setRemoteTrafficLocked(nodeID int, snap *runtime.Traffi
 		// A degraded node (reset/restart/removal) reports zero clients for an inbound the
 		// hub populates; adopting it empties links and ReapSyncOrphans deletes shared clients (#6734).
 		if _, degraded := degradedInbounds[c.Id]; degraded {
-			logger.Warningf("setRemoteTraffic: node %d reported zero clients for tag %q while the hub has %d attached — keeping them and re-pushing", nodeID, snapIb.Tag, len(oldEmailsRows))
+			logger.Warningf("setRemoteTraffic: node %d reported incomplete clients for tag %q while the hub has %d attached — keeping them and re-pushing", nodeID, snapIb.Tag, len(oldEmailsRows))
 			syncFailedInbounds[c.Id] = struct{}{}
 			continue
 		}

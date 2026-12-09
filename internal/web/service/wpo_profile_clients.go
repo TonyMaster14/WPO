@@ -108,3 +108,22 @@ func extendWPOProfileClients(tx *gorm.DB, node *model.Node, newlyAdopted map[int
  }
  return changed,nil
 }
+
+// Only installer-reserved ingress tags are protected from automatic sweeps.
+func protectedWPORemoteTag(tag,prefix string)bool{
+ tag=strings.TrimPrefix(tag,prefix)
+ return tag=="in-443-tcp" || tag=="in-443-udp"
+}
+
+// Standard WPO nodes are downstream replicas. A partial client snapshot must
+// not remove the panel's canonical memberships. Explicit panel edits already
+// change the central links before reconciliation, so they are not resurrected.
+func wpoSnapshotDropsClients(tx *gorm.DB,id int,settings string)(bool,error){
+ reported,valid:=snapshotAttachedEmails(settings)
+ var expected []string
+ if err:=tx.Table("clients").Joins("JOIN client_inbounds ON client_inbounds.client_id = clients.id").
+  Where("client_inbounds.inbound_id = ?",id).Pluck("clients.email",&expected).Error;err!=nil{return false,err}
+ if !valid{return len(expected)>0,nil}
+ for _,email:=range expected{if _,ok:=reported[strings.ToLower(email)];!ok{return true,nil}}
+ return false,nil
+}
