@@ -1,9 +1,10 @@
-import { fireEvent, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen, within, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CascadeForm } from '@/pages/cascade/CascadePage';
 import { nodeIdentity } from '@/pages/nodes/nodeIdentity';
 import { PANEL_ROUTES } from '@/routes/panelRoutes';
 import { renderWithProviders } from './test-utils';
+import { HttpUtil, Msg } from '@/utils';
 
 vi.mock('@/api/queries/useNodesQuery', () => ({
   useNodesQuery: () => ({ nodes: [
@@ -13,6 +14,49 @@ vi.mock('@/api/queries/useNodesQuery', () => ({
 }));
 
 describe('Standalone compact cascade', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.spyOn(HttpUtil, 'get').mockResolvedValue(new Msg(true, '', null));
+    vi.spyOn(HttpUtil, 'post').mockResolvedValue(new Msg(true, '', null));
+  });
+  it('restores enabled cascade on mount and remount without applying it', async () => {
+    const saved = { entryId: 1, exitId: 2, domains: ['example.ru'], block: false };
+    vi.mocked(HttpUtil.get).mockResolvedValue(new Msg(true, '', saved));
+    const first = renderWithProviders(<CascadeForm />);
+    await screen.findByText('Каскад включён.');
+    expect(screen.getByText('Moscow — moscow.example.com')).toBeTruthy();
+    expect(screen.getByText('Finland — finland.example.com')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Применить каскад' }).hasAttribute('disabled')).toBe(false);
+    expect(HttpUtil.post).not.toHaveBeenCalled();
+    first.unmount();
+    renderWithProviders(<CascadeForm />);
+    await screen.findByText('Каскад включён.');
+    expect(HttpUtil.get).toHaveBeenCalledTimes(2);
+    expect(HttpUtil.post).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Применить каскад' }));
+    await screen.findByText('Каскад включён. Обновите, пожалуйста, подписку в Happ.');
+    expect(HttpUtil.post).toHaveBeenCalledWith('/panel/api/nodes/cascade', saved, expect.any(Object));
+  });
+
+  it('restores disabled cascade and keeps both saved nodes selected', async () => {
+    vi.mocked(HttpUtil.get).mockResolvedValue(new Msg(true, '', { entryId: 1, exitId: 2, domains: null, block: true }));
+    renderWithProviders(<CascadeForm />);
+    await screen.findByText('Каскад отключён.');
+    expect(screen.getByText('Moscow — moscow.example.com')).toBeTruthy();
+    expect(screen.getByText('Finland — finland.example.com')).toBeTruthy();
+    expect(HttpUtil.post).not.toHaveBeenCalled();
+  });
+
+  it('does not silently replace unavailable saved settings with an empty form', async () => {
+    vi.mocked(HttpUtil.get).mockResolvedValueOnce(new Msg(false, 'Ошибка загрузки'));
+    renderWithProviders(<CascadeForm />);
+    await screen.findByText('Ошибка загрузки');
+    expect(screen.getByRole('button', { name: 'Применить каскад' }).hasAttribute('disabled')).toBe(true);
+    vi.mocked(HttpUtil.get).mockResolvedValue(new Msg(true, '', { entryId: 1, exitId: 2, domains: [], block: false }));
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    await screen.findByText('Каскад включён.');
+    expect(HttpUtil.post).not.toHaveBeenCalled();
+  });
   it('has only the two node selectors and no domain textarea or introductory banner', () => {
     renderWithProviders(<CascadeForm />);
     const section = within(screen.getByRole('region', { name: 'Каскад' }));
@@ -41,9 +85,10 @@ describe('Standalone compact cascade', () => {
     expect(nodeIdentity('Unknown').flag).toBeUndefined();
   });
 
-  it('renders flags when choosing nodes', () => {
+  it('renders flags when choosing nodes', async () => {
     renderWithProviders(<CascadeForm />);
     const control = screen.getAllByRole('combobox')[0];
+    await waitFor(() => expect(control.closest('.ant-select')?.classList.contains('ant-select-disabled')).toBe(false));
     const select = control.closest('.ant-select')!;
     fireEvent.mouseDown(select.querySelector('.ant-select-selector') ?? select);
     const flags = Array.from(document.querySelectorAll('.ant-select-dropdown .cascade-node-flag')).map(el => el.textContent);
