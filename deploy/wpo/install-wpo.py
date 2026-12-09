@@ -429,7 +429,7 @@ def preflight(domains, expected_ips, resume=False):
         if "=" in line:
             k,v=line.split("=",1); osrelease[k]=v.strip('"')
     if osrelease.get("ID")!="ubuntu" or osrelease.get("VERSION_ID")!="24.04":
-        raise RuntimeError("Тестовый релиз рассчитан на Ubuntu 24.04 LTS")
+        raise RuntimeError("WPO поддерживает Ubuntu 24.04 LTS")
     required_space = 4 if os.environ.get("WPO_RELEASE_IMAGE") else 10
     if shutil.disk_usage("/opt").free < required_space*1024**3:
         raise RuntimeError(f"Нужно минимум {required_space} ГиБ свободного места для установки")
@@ -824,10 +824,17 @@ def install_impl(args):
     write(ROOT/"install-stage","complete\n",0o600)
     if panel:
         write(ROOT/"credentials",f"https://{panel}\nadmin\n{password}\n",0o600)
-        print(f"\nАдрес панели: https://{panel}\nЛогин: admin\nПароль: {password}")
+        print("\n"+"═"*54+"\n  WPO  ·  УСТАНОВКА ЗАВЕРШЕНА\n"+"═"*54,flush=True)
+        print(f"Адрес панели: https://{panel}\nЛогин: admin\nПароль: {password}")
+        print(f"Нода: {label} · {node}\nПодписки: https://{sub}/")
+        print("Подключения: VLESS Reality и Hysteria 2")
+        print("Управление установкой: sudo wpo\n"+"─"*54,flush=True)
     else:
         report_node_installation(args,"complete")
-        print("Нода установлена и зарегистрирована")
+        print("\n"+"═"*54+"\n  WPO  ·  НОДА УСТАНОВЛЕНА\n"+"═"*54,flush=True)
+        print(f"Нода: {label} · {node}\nПанель: {remote}")
+        print("Подключения: VLESS Reality и Hysteria 2")
+        print("Управление установкой: sudo wpo\n"+"─"*54,flush=True)
 
 @contextmanager
 def maintenance_lock():

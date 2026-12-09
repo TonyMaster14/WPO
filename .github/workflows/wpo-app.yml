@@ -77,4 +77,4 @@ jobs:
         run: |
           gzip -n -9 -c out/x-ui > wpo-amd64.gz
           sha256sum wpo-amd64.gz > wpo-amd64.gz.sha256
-          gh release create "wpo-app-${GITHUB_SHA}" wpo-amd64.gz wpo-amd64.gz.sha256 --target "$GITHUB_SHA" --title "WPO · ${GITHUB_SHA:0:7}" --notes "WPO" --latest
+          gh release create "wpo-app-${GITHUB_SHA}" wpo-amd64.gz wpo-amd64.gz.sha256 --target "$GITHUB_SHA" --title "WPO · ${GITHUB_SHA:0:7}" --notes "Готовая сборка WPO для Ubuntu 24.04 LTS (amd64). Установка панели и ноды или дополнительной ноды, обновление без сборки на VPS. Перед публикацией пройдены тесты установщика, интерфейса, подписок Nginx и чистых контейнеров. Команды установки и восстановления — в README.md. Реальная установка с DNS и ACME проверяется отдельно." --latest
