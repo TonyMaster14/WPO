@@ -17,7 +17,7 @@ vi.mock('@/pages/inbounds/qr', () => ({
   ),
 }));
 
-const STANDARD_LINK = 'https://panel.example/sub/alpha';
+const STANDARD_LINK = 'https://panel.example/sub/alpha?view=raw';
 const HAPP_LINK = 'happ://crypt5/encrypted-alpha';
 const HAPP_OPTION_LABEL = 'Happ Encrypted Link';
 const SOURCE_TOO_LONG_HINT =

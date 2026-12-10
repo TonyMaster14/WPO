@@ -8,6 +8,7 @@ import {
   CustomerServiceOutlined, ClockCircleOutlined,
 } from '@ant-design/icons';
 import { ClipboardManager, LanguageManager } from '@/utils';
+import { subscriptionImportURL } from '@/lib/subscription-import';
 import {
   daysUntil, resolveSubStatus, sapphireGauge, sapphireDownloads, sapphireImport,
   sapphirePlatform, sapphirePlatforms,
@@ -125,7 +126,7 @@ export default function SubPage() {
     return () => { controller.abort(); clearInterval(interval); document.removeEventListener('visibilitychange', visible); if (timer.current) clearTimeout(timer.current); };
   }, []);
 
-  const url = initial.subUrl || '';
+  const url = subscriptionImportURL(initial.subUrl || '');
   const importUrl = sapphireImport(app, url);
   const title = data.subTitle || 'VPN';
   const download = Number(data.downloadByte || 0);

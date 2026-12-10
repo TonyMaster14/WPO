@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 import { Alert, Button, Collapse, Empty, Modal, Segmented, Spin, Tag, Typography } from 'antd';
 import { LockOutlined } from '@ant-design/icons';
 import { HttpUtil } from '@/utils';
+import { subscriptionImportURL } from '@/lib/subscription-import';
 import type { HappLinkResult } from '@/generated/types';
 import { HappLinkResultSchema } from '@/generated/zod';
 import { isPostQuantumLink } from '@/lib/xray/inbound-link';
@@ -429,7 +430,7 @@ function ClientQrModalContent({
         children: (
           <SubscriptionQrPresentation
             variant={variant}
-            standardLink={subLink}
+            standardLink={subscriptionImportURL(subLink)}
             remark={`${client?.email || ''} — ${t('subscription.title')}`}
             happLink={happLink}
             happLoading={happLoading}
@@ -446,7 +447,7 @@ function ClientQrModalContent({
       out.push({
         key: 'subJson',
         label: `${t('subscription.title')} (JSON)`,
-        children: <QrPanel value={subJsonLink} remark={`${client?.email || ''} — JSON`} />,
+        children: <QrPanel value={subscriptionImportURL(subJsonLink)} remark={`${client?.email || ''} — JSON`} />,
       });
     }
     links.forEach((link, idx) => {

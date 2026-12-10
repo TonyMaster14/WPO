@@ -57,7 +57,7 @@ describe('Sapphire personal page', () => {
     const { container } = render(<Page />);
     fireEvent.click(screen.getByRole('button', { name: /Copy link/ }));
     await waitFor(() => expect(screen.getByText('Link copied')).toBeTruthy());
-    expect(copy).toHaveBeenCalledWith(url);
+    expect(copy).toHaveBeenCalledWith(url + '?view=raw');
     const qr = screen.getByRole('button', { name: /QR code/ });
     fireEvent.click(qr);
     expect(qr.getAttribute('aria-expanded')).toBe('true');

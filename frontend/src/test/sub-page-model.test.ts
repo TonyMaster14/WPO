@@ -175,8 +175,10 @@ describe('Sapphire subscription', () => {
 
   it('imports the identical real subscription via each app and rejects invalid schemes', () => {
     const url = 'https://example.com/sub/abc';
-    expect(sapphireImport('Happ', url)).toBe('happ://add/' + url);
-    expect(sapphireImport('INCY', url)).toBe('incy://add/' + url);
+    expect(sapphireImport('Happ', url)).toBe('happ://add/' + url + '?view=raw');
+    expect(sapphireImport('INCY', url)).toBe('incy://add/' + url + '?view=raw');
+    expect(sapphireImport('Happ', url + '?html=1&flag=fixture')).toBe('happ://add/' + url + '?flag=fixture&view=raw');
+    expect(sapphireImport('INCY', url + '?view=raw')).toBe('incy://add/' + url + '?view=raw');
     expect(sapphireImport('Happ', 'javascript:alert(1)')).toBe('');
     expect(sapphireImport('INCY', '')).toBe('');
   });

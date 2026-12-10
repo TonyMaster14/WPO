@@ -1,3 +1,4 @@
+import { subscriptionImportURL } from '@/lib/subscription-import';
 const DAY_MS = 86_400_000;
 
 export type SubStatus = 'active' | 'unlimited' | 'expired' | 'depleted' | 'disabled';
@@ -146,11 +147,6 @@ export const sapphireDownloads: Record<SapphireApp, Record<SapphirePlatform, Dow
 };
 
 export function sapphireImport(app: SapphireApp, subUrl: string) {
-  try {
-    const url = new URL(subUrl);
-    if (!['https:', 'http:'].includes(url.protocol)) return '';
-    return (app === 'Happ' ? 'happ://add/' : 'incy://add/') + subUrl;
-  } catch {
-    return '';
-  }
+  const url = subscriptionImportURL(subUrl);
+  return url ? (app === 'Happ' ? 'happ://add/' : 'incy://add/') + url : '';
 }

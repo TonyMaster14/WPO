@@ -915,3 +915,64 @@ func TestSubscriptionClientQRImportReturnsNodes(t *testing.T) {
 		}
 	}
 }
+
+// Regression: applying the actual cascade profile must not replace the
+// subscription payload with Sapphire HTML, even for a generic webview UA.
+func TestCascadeRUFINSubscriptionQRImport(t *testing.T) {
+	seedSubDB(t)
+	seedSubInbound(t, "s1", "qr-entry", 4492, 1, `{"network":"tcp","security":"none"}`)
+	seedSubProtocolInbound(t, "s1", "qr-exit", 4493, 2, `{"network":"tcp","security":"none"}`, model.VMESS)
+	gin.SetMode(gin.TestMode)
+	oldDistFS := distFS
+	distFS = testDistFS
+	t.Cleanup(func() { distFS = oldDistFS })
+	profile, err := service.CascadeRUFINProfile(nil)
+	if err != nil { t.Fatal(err) }
+	for _, cascade := range []bool{false,true} {
+		t.Run(fmt.Sprintf("cascade=%t",cascade),func(t *testing.T) {
+			router := gin.New()
+			rules := ""
+			if cascade { rules = profile }
+			NewSUBController(router.Group("/"),
+				WithSUBEncryption(true), WithSUBJsonEnabled(true),
+				WithSUBProfileMode(service.SubProfileModeBuiltin),
+				WithSUBHappConfig(HappConfig{AutoDetect:true}),
+				WithSUBEnableRouting(cascade), WithSUBRoutingRules(rules), WithSUBJsonRoutingRules(rules))
+			for _, ua := range []string{"Happ/1.2.0", "INCY/1.0.0/ios", "Mozilla/5.0"} {
+				for _, path := range []string{"/sub/s1?view=raw","/json/s1?view=raw"} {
+					t.Run(ua+path,func(t *testing.T) {
+						req:=httptest.NewRequest(http.MethodGet,"https://sub.example.com"+path,nil)
+						req.Header.Set("Accept","text/html, */*")
+						req.Header.Set("User-Agent",ua)
+						resp:=httptest.NewRecorder()
+						router.ServeHTTP(resp,req)
+						if resp.Code!=http.StatusOK || strings.HasPrefix(resp.Header().Get("Content-Type"),"text/html") {
+							t.Fatalf("status=%d content-type=%q",resp.Code,resp.Header().Get("Content-Type"))
+						}
+						body:=resp.Body.String()
+						if strings.HasPrefix(path,"/sub/") {
+							decoded,e:=base64.StdEncoding.DecodeString(body)
+							if e!=nil { t.Fatal(e) }
+							body=string(decoded)
+							if !strings.Contains(body,"vless://") || !strings.Contains(body,"vmess://") {t.Fatal("missing entry or exit connection")}
+						} else if !strings.Contains(body,"vless") || !strings.Contains(body,"vmess") {
+							t.Fatal("JSON subscription is missing a connection")
+						}
+						if cascade && strings.HasPrefix(ua,"Happ") {
+							if resp.Header().Get("Routing")!=profile || resp.Header().Get("Routing-Enable")!="true" {
+								t.Fatal("active RU-FIN profile was lost")
+							}
+						}
+					})
+				}
+			}
+			page:=httptest.NewRequest(http.MethodGet,"https://sub.example.com/sub/s1?html=1",nil)
+			page.Header.Set("Accept","text/html")
+			resp:=httptest.NewRecorder()
+			router.ServeHTTP(resp,page)
+			if resp.Code!=http.StatusOK || !strings.HasPrefix(resp.Header().Get("Content-Type"),"text/html") {
+				t.Fatal("personal browser page no longer serves HTML")
+			}
+		})
+	}
+}
