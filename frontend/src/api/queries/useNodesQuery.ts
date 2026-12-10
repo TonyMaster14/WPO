@@ -26,6 +26,12 @@ export interface NodeTotals {
   depleted: number;
 }
 
+export function dismissNodeInstallation(node: Pick<NodeRecord, 'address' | 'name'>) {
+  return HttpUtil.post('/panel/api/nodes/installation', {
+    address: node.address, name: node.name, status: 'dismiss',
+  }, { headers: { 'Content-Type': 'application/json' } });
+}
+
 async function fetchNodes(): Promise<NodeRecord[]> {
   const msg = await HttpUtil.get('/panel/api/nodes/list', undefined, { silent: true });
   if (!msg?.success) throw new Error(msg?.msg || 'Failed to fetch nodes');

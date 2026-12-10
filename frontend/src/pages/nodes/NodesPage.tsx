@@ -21,7 +21,7 @@ import {
 
 import { useTheme } from '@/hooks/useTheme';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { isNodeOffline, useNodesQuery } from '@/api/queries/useNodesQuery';
+import { dismissNodeInstallation, isNodeOffline, useNodesQuery } from '@/api/queries/useNodesQuery';
 import type { NodeRecord } from '@/api/queries/useNodesQuery';
 import { useNodeMutations } from '@/api/queries/useNodeMutations';
 import AppSidebar from '@/layouts/AppSidebar';
@@ -171,9 +171,7 @@ export default function NodesPage() {
         cancelText: t('cancel'),
         onOk: async () => {
           if (node.installationPending) {
-            const msg = await HttpUtil.post('/panel/api/nodes/installation', {
-              address: node.address, name: node.name, status: 'dismiss',
-            });
+            const msg = await dismissNodeInstallation(node);
             if (!msg?.success) throw new Error(msg?.msg || 'Не удалось удалить запись');
             await installationQuery.refetch();
             messageApi.success(t('pages.nodes.toasts.deleted'));

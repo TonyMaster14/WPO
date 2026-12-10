@@ -86,10 +86,51 @@ def ensure_nginx_image():
         run("docker","image","inspect",image,capture=True)
     print("Nginx готов",flush=True)
 
+def load_published_runtime(release_image):
+    """Use the verified GitHub release archive rather than GHCR on the VPS."""
+    if run("docker","image","inspect","--format","{{.Id}}",release_image,capture=True,check=False).strip():
+        run("docker","tag",release_image,IMAGE)
+        print("Готовый образ уже загружен",flush=True)
+        return
+    tag=os.environ.get("WPO_RELEASE_TAG") or HERE.name
+    if not re.fullmatch(r"wpo-app-[a-f0-9]{40}",tag):
+        if os.environ.get("WPO_RELEASE_TAG"):
+            raise RuntimeError("Некорректная версия сборки WPO")
+        url="https://api.github.com/repos/TonyMaster14/WPO/releases/latest"
+        with urllib.request.urlopen(urllib.request.Request(url,headers={"User-Agent":"WPO"}),timeout=30) as response:
+            release=json.load(response)
+        tag=release.get("tag_name","")
+        if release.get("draft") or release.get("prerelease") or not re.fullmatch(r"wpo-app-[a-f0-9]{40}",tag):
+            raise RuntimeError("Готовый образ WPO не опубликован")
+    base="https://github.com/TonyMaster14/WPO/releases/download/"+tag+"/"
+    print("Загрузка готового образа WPO из GitHub Releases...",flush=True)
+    with tempfile.TemporaryDirectory() as work:
+        tmp=Path(work)
+        for name,limit in (("wpo-runtime-amd64.tar.gz",512*1024*1024),("wpo-runtime-amd64.tar.gz.sha256",1024)):
+            with urllib.request.urlopen(base+name,timeout=60) as response, (tmp/name).open("wb") as out:
+                total=0
+                while chunk:=response.read(1024*1024):
+                    total+=len(chunk)
+                    if total>limit: raise RuntimeError("Слишком большой пакет образа WPO")
+                    out.write(chunk)
+        expected=(tmp/"wpo-runtime-amd64.tar.gz.sha256").read_text().split()[0]
+        with (tmp/"wpo-runtime-amd64.tar.gz").open("rb") as f:
+            if hashlib.file_digest(f,"sha256").hexdigest()!=expected:
+                raise RuntimeError("Контрольная сумма образа WPO не совпадает")
+        print("Образ WPO скачан, загрузка в Docker...",flush=True)
+        run("docker","load","-i",str(tmp/"wpo-runtime-amd64.tar.gz"))
+        run("docker","image","inspect",release_image,capture=True)
+        run("docker","tag",release_image,IMAGE)
+    print("Готовый образ загружен",flush=True)
+
+
 def build_image():
     release_image=os.environ.get("WPO_RELEASE_IMAGE","").strip()
     if release_image:
-        if release_image != "ghcr.io/tonymaster14/wpo:wpo-0.4.29" and not re.fullmatch(r"[a-z0-9][a-z0-9./:_-]*@sha256:[a-f0-9]{64}",release_image):
+        if release_image == "ghcr.io/tonymaster14/wpo:wpo-0.4.29":
+            load_published_runtime(release_image)
+            return
+        if not re.fullmatch(r"[a-z0-9][a-z0-9./:_-]*@sha256:[a-f0-9]{64}",release_image):
             raise RuntimeError("Укажите готовый образ с SHA-256 digest в WPO_RELEASE_IMAGE")
         print("Загрузка готового образа панели и ноды...",flush=True)
         run("docker","pull",release_image)

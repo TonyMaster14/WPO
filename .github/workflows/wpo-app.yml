@@ -70,6 +70,10 @@ jobs:
       - name: Smoke test fresh runtime databases
         run: |
           docker pull ghcr.io/tonymaster14/wpo:wpo-0.4.29
+          docker save ghcr.io/tonymaster14/wpo:wpo-0.4.29 | gzip -1 > wpo-runtime-amd64.tar.gz
+          sha256sum wpo-runtime-amd64.tar.gz > wpo-runtime-amd64.tar.gz.sha256
+          docker image rm ghcr.io/tonymaster14/wpo:wpo-0.4.29
+          docker load -i wpo-runtime-amd64.tar.gz
           python3 deploy/wpo/tests/smoke_runtime.py out/x-ui
       - name: Release
         env:
@@ -77,4 +81,4 @@ jobs:
         run: |
           gzip -n -9 -c out/x-ui > wpo-amd64.gz
           sha256sum wpo-amd64.gz > wpo-amd64.gz.sha256
-          gh release create "wpo-app-${GITHUB_SHA}" wpo-amd64.gz wpo-amd64.gz.sha256 --target "$GITHUB_SHA" --title "WPO · ${GITHUB_SHA:0:7}" --notes "Готовая сборка WPO для Ubuntu 24.04 LTS (amd64). Установка панели и ноды или дополнительной ноды, обновление без сборки на VPS. Перед публикацией пройдены тесты установщика, интерфейса, подписок Nginx и чистых контейнеров. Команды установки и восстановления — в README.md. Реальная установка с DNS и ACME проверяется отдельно." --latest
+          gh release create "wpo-app-${GITHUB_SHA}" wpo-amd64.gz wpo-amd64.gz.sha256 wpo-runtime-amd64.tar.gz wpo-runtime-amd64.tar.gz.sha256 --target "$GITHUB_SHA" --title "WPO · ${GITHUB_SHA:0:7}" --notes "Готовая сборка WPO для Ubuntu 24.04 LTS (amd64). Установка панели и ноды или дополнительной ноды, обновление без сборки на VPS. Перед публикацией пройдены тесты установщика, интерфейса, подписок Nginx и чистых контейнеров. Команды установки и восстановления — в README.md. Реальная установка с DNS и ACME проверяется отдельно." --latest

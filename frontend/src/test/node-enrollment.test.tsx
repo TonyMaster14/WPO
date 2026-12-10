@@ -3,6 +3,7 @@ import { fireEvent, waitFor } from '@testing-library/react';
 import NodeFormModal from '@/pages/nodes/NodeFormModal';
 import { ClipboardManager, HttpUtil } from '@/utils';
 import { renderWithProviders } from './test-utils';
+import { dismissNodeInstallation } from '@/api/queries/useNodesQuery';
 
 vi.mock('@/api/queries/useOutboundTags', () => ({
   useOutboundTagGroups: () => ({ data: { outbounds: [], balancers: [] } }),
@@ -20,6 +21,17 @@ const props = {
 };
 
 describe('WPO compact node enrollment', () => {
+  it('dismisses interrupted installations with the JSON body required by the API', async () => {
+    const post = vi.spyOn(HttpUtil, 'post').mockResolvedValue({ success: true } as never);
+    try {
+      await dismissNodeInstallation({ name: 'Moscow', address: 'node.example.com' });
+      expect(post).toHaveBeenCalledWith('/panel/api/nodes/installation',
+        { address: 'node.example.com', name: 'Moscow', status: 'dismiss' },
+        { headers: { 'Content-Type': 'application/json' } });
+    } finally {
+      post.mockRestore();
+    }
+  });
   it('creates and copies a key once, then copies the same key without a second modal', async () => {
     const post = vi.spyOn(HttpUtil, 'post').mockResolvedValue({ success: true, obj: { token: 'test-enrollment' } } as never);
     const copy = vi.spyOn(ClipboardManager, 'copyText').mockResolvedValue(true);

@@ -292,6 +292,40 @@ class UninstallTests(unittest.TestCase):
             self.assertEqual(m.collect_email(),"mail@gmail.com")
         self.assertEqual(prompt.call_count,3)
 
+    def test_default_runtime_uses_release_archive_without_registry_pull(self):
+        import io, hashlib
+        from unittest.mock import patch
+        tag="wpo-app-"+"a"*40
+        image="ghcr.io/tonymaster14/wpo:wpo-0.4.29"
+        package=b"runtime archive"
+        checksum=(hashlib.sha256(package).hexdigest()+"  wpo-runtime-amd64.tar.gz\n").encode()
+        with patch.dict(m.os.environ,{"WPO_RELEASE_IMAGE":image,"WPO_RELEASE_TAG":tag}), \
+             patch.object(m,"run",return_value="") as run, \
+             patch.object(m.urllib.request,"urlopen",side_effect=[io.BytesIO(package),io.BytesIO(checksum)]) as fetch:
+            m.build_image()
+        self.assertEqual([c.args[:2] for c in run.call_args_list],[("docker","image"),("docker","load"),("docker","image"),("docker","tag")])
+        self.assertEqual(fetch.call_args_list[0].args[0],"https://github.com/TonyMaster14/WPO/releases/download/"+tag+"/wpo-runtime-amd64.tar.gz")
+        self.assertEqual(run.call_args.args,("docker","tag",image,m.IMAGE))
+
+    def test_default_runtime_rejects_bad_checksum_before_loading(self):
+        import io
+        from unittest.mock import patch
+        image="ghcr.io/tonymaster14/wpo:wpo-0.4.29"
+        with patch.dict(m.os.environ,{"WPO_RELEASE_IMAGE":image,"WPO_RELEASE_TAG":"wpo-app-"+"a"*40}), \
+             patch.object(m,"run",return_value="") as run, \
+             patch.object(m.urllib.request,"urlopen",side_effect=[io.BytesIO(b"archive"),io.BytesIO(b"0"*64)]) :
+            with self.assertRaisesRegex(RuntimeError,"Контрольная сумма образа WPO"):
+                m.build_image()
+        run.assert_called_once()
+
+    def test_default_runtime_reuses_existing_local_image(self):
+        from unittest.mock import patch
+        image="ghcr.io/tonymaster14/wpo:wpo-0.4.29"
+        with patch.dict(m.os.environ,{"WPO_RELEASE_IMAGE":image}), patch.object(m,"run",return_value="sha256:local") as run, patch.object(m.urllib.request,"urlopen") as fetch:
+            m.build_image()
+        fetch.assert_not_called()
+        self.assertEqual(run.call_args.args,("docker","tag",image,m.IMAGE))
+
     def test_native_build_has_explicit_arch(self):
         from unittest.mock import patch
         with patch.object(m.platform,"machine",return_value="x86_64"), patch.object(m,"run") as run:
