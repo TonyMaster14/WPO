@@ -1996,6 +1996,11 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 	if err != nil {
 		return inbound, false, err
 	}
+	// Shared WPO ports are changed through the network profile, not a single
+	// central replica. A node-sync request still applies the physical listener.
+	if oldInbound.NodeID != nil && !s.FromNodeSync && oldInbound.Port != inbound.Port && wpoIngressKind(oldInbound) != "" {
+		return inbound, false, common.NewError("WPO: change the port of the shared network profile")
+	}
 	// Restore the stored NodeID before any host-scoped check so a node inbound
 	// stays scoped to its own node (the payload's nodeId is unreliable, often absent).
 	inbound.NodeID = oldInbound.NodeID
@@ -2039,6 +2044,7 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 
 	needRestart := false
 	var postCommitApply func()
+	var previousWPOPort int
 
 	txErr := runSerializedTx(func(tx *gorm.DB) error {
 		// Re-read inside the writer: a traffic tick since the read above moved the
@@ -2204,7 +2210,12 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 			if perr != nil {
 				return perr
 			}
-			if !push {
+			if wpoIngressKind(&running) != "" && running.Port != inbound.Port {
+				// Port edits must rebuild the listener, not mutate a REALITY
+				// handler through the live API.
+				previousWPOPort = running.Port
+				needRestart = true
+			} else if !push {
 				needRestart = true
 			} else if servedOutsideXray(oldProtocol) || servedOutsideXray(oldInbound.Protocol) {
 				oldSnapshot := *oldInbound
@@ -2314,6 +2325,24 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 	}
 	if postCommitApply != nil {
 		postCommitApply()
+	}
+	if previousWPOPort != 0 && s.FromNodeSync {
+		core := &XrayService{}
+		if err := core.RestartXray(true); err != nil {
+			// Reject the push and put the previous port back on this node.
+			// The hub keeps the desired port pending rather than reporting
+			// a failed listener as successfully synchronized.
+			restoreErr := runSerializedTx(func(tx *gorm.DB) error {
+				result := tx.Model(&model.Inbound{}).Where("id = ? AND port = ?", inbound.Id, inbound.Port).Update("port", previousWPOPort)
+				if result.Error != nil { return result.Error }
+				if result.RowsAffected != 1 { return fmt.Errorf("inbound changed during rollback") }
+				return nil
+			})
+			if restoreErr != nil { return inbound, false, fmt.Errorf("WPO port apply failed: %v; rollback failed: %w", err, restoreErr) }
+			if restoreErr = core.RestartXray(true); restoreErr != nil { return inbound, false, fmt.Errorf("WPO port apply failed: %v; restart after rollback failed: %w", err, restoreErr) }
+			return inbound, false, fmt.Errorf("WPO port apply failed, previous port restored: %w", err)
+		}
+		needRestart = false
 	}
 	// After the rename is committed, point any routing rules / loopback outbounds
 	// in xrayTemplateConfig at the new tag (oldInbound.Tag now holds the resolved

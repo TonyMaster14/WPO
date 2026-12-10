@@ -8,7 +8,6 @@ import {
   Modal,
   Result,
   Row,
-  Select,
   Spin,
   message,
 } from 'antd';
@@ -45,6 +44,7 @@ const PromptModal = lazy(() => import('@/components/feedback/PromptModal'));
 
 import { useInbounds } from './useInbounds';
 import { InboundList } from './list';
+import { WPONetworkProfileCard, type WPONetworkProfile } from './WPONetworkProfiles';
 import '@/styles/wpo-lists.css';
 import { LazyMount } from '@/components/utility';
 const InboundFormModal = lazy(() => import('./form/InboundFormModal'));
@@ -127,12 +127,38 @@ export default function InboundsPage() {
     return map;
   }, [nodesList]);
 
-  // A node has its own physical listener pair for subscription delivery.
-  // Show a single node's pair at a time rather than multiplying the main list.
-  const [selectedNode, setSelectedNode] = useState<number>();
-  const inboundNodeIds = useMemo(() => [...new Set(dbInbounds.map(ib => ib.nodeId ?? 0))].sort((a, b) => a - b), [dbInbounds]);
-  const activeNodeId = selectedNode != null && inboundNodeIds.includes(selectedNode) ? selectedNode : inboundNodeIds[0];
-  const visibleInbounds = useMemo(() => dbInbounds.filter(ib => (ib.nodeId ?? 0) === activeNodeId), [dbInbounds, activeNodeId]);
+  const [profiles, setProfiles] = useState<WPONetworkProfile[] | null>(null);
+  const [profileError, setProfileError] = useState('');
+  const loadProfiles = useCallback(async () => {
+    try {
+      const msg = await HttpUtil.get<WPONetworkProfile[]>('/panel/api/inbounds/wpoProfiles');
+      if (!msg?.success || !Array.isArray(msg.obj)) throw new Error('Не удалось получить общие подключения WPO');
+      setProfiles(msg.obj);
+      setProfileError('');
+    } catch (e) {
+      setProfileError(e instanceof Error ? e.message : 'Не удалось получить общие подключения WPO');
+    }
+  }, []);
+  useEffect(() => {
+    void loadProfiles();
+    const timer = setInterval(() => void loadProfiles(), 5000);
+    return () => clearInterval(timer);
+  }, [loadProfiles]);
+  const saveProfile = async (kind: WPONetworkProfile['kind'], port: number) => {
+    try {
+      const msg = await HttpUtil.post<WPONetworkProfile[]>('/panel/api/inbounds/wpoProfiles/' + kind, { port });
+      if (!msg?.success || !Array.isArray(msg.obj)) throw new Error('Не удалось сохранить общий порт');
+      setProfiles(msg.obj);
+      messageApi.success('Общий порт сохранён. Ноды применяют настройки.');
+      void refresh();
+      return true;
+    } catch (e) {
+      messageApi.error(e instanceof Error ? e.message : 'Не удалось сохранить общий порт');
+      return false;
+    }
+  };
+  const replicaIds = useMemo(() => new Set((profiles || []).flatMap(p => p.replicaIds)), [profiles]);
+  const visibleInbounds = useMemo(() => dbInbounds.filter(ib => !replicaIds.has(ib.id)), [dbInbounds, replicaIds]);
 
   const hasActiveNode = useMemo(
     () => (nodesList || []).some((n) => n.enable && n.status === 'online'),
@@ -725,24 +751,25 @@ export default function InboundsPage() {
         <Layout className="content-shell">
           <Layout.Content id="content-layout" className="content-area">
             <Spin
-              spinning={!fetched || !hostsFetched}
+              spinning={!fetched || !hostsFetched || (profiles === null && !profileError)}
               delay={200}
               description={t('loading')}
               size="large"
             >
-              {!fetched || !hostsFetched ? (
+              {!fetched || !hostsFetched || (profiles === null && !profileError) ? (
                 <div className="loading-spacer" />
-              ) : fetchError || hostsError ? (
+              ) : fetchError || hostsError || profileError ? (
                 <Result
                   status="error"
                   title={t('somethingWentWrong')}
-                  subTitle={fetchError || hostsError}
+                  subTitle={fetchError || hostsError || profileError}
                   extra={
                     <Button
                       type="primary"
                       onClick={() => {
                         void refresh();
                         void refetchHosts();
+                        void loadProfiles();
                       }}
                     >
                       {t('refresh')}
@@ -766,17 +793,18 @@ export default function InboundsPage() {
                       <div className="wpo-summary-tile total">
                         <span className="wpo-summary-icon"><BarsOutlined aria-hidden /></span>
                         <span className="wpo-summary-label">{t('pages.inbounds.inboundCount')}</span>
-                        <span className="wpo-summary-count">{String(visibleInbounds.length).padStart(2, '0')}</span>
+                        <span className="wpo-summary-count">{String((profiles?.length || 0) + visibleInbounds.length).padStart(2, '0')}</span>
                       </div>
                     </div>
                   </Col>
 
+                  {(profiles || []).map(profile => (
+                    <Col span={24} key={profile.kind}>
+                      <WPONetworkProfileCard profile={profile} onSave={saveProfile} />
+                    </Col>
+                  ))}
+                  {((profiles?.length || 0) === 0 || visibleInbounds.length > 0) && (
                   <Col span={24}>
-                    {inboundNodeIds.length > 1 && (
-                      <Select aria-label="Нода" value={activeNodeId} onChange={setSelectedNode}
-                        style={{ minWidth: 180, maxWidth: '100%', marginBottom: 12 }}
-                        options={inboundNodeIds.map(id => ({ value: id, label: id === 0 ? t('pages.inbounds.localPanel') : nodesById.get(id)?.name || String(id) }))} />
-                    )}
                     <InboundList
                       dbInbounds={visibleInbounds}
                       clientCount={clientCount}
@@ -799,6 +827,7 @@ export default function InboundsPage() {
                       onBulkDelete={confirmBulkDelete}
                     />
                   </Col>
+                  )}
                 </Row>
               )}
             </Spin>

@@ -503,8 +503,13 @@ func (r *Remote) DelInbound(ctx context.Context, ib *model.Inbound) error {
 }
 
 func (r *Remote) UpdateInbound(ctx context.Context, oldIb, newIb *model.Inbound) error {
+	return r.updateInbound(ctx,oldIb,newIb,true)
+}
+
+func (r *Remote) updateInbound(ctx context.Context, oldIb,newIb *model.Inbound,allowCreate bool) error {
 	id, err := r.resolveRemoteID(ctx, oldIb.Tag)
 	if err != nil {
+		if !allowCreate { return err }
 		return r.AddInbound(ctx, newIb)
 	}
 	if err := r.requireAmneziaWGKernel(ctx, newIb); err != nil {
@@ -549,7 +554,9 @@ func (r *Remote) ReconcileInbound(ctx context.Context, ib *model.Inbound, exists
 	} else {
 		r.forgetTag(ib.Tag)
 	}
-	if err := r.UpdateInbound(ctx, ib, ib); err != nil {
+	// If the node just reported the tag, an ID lookup error must never
+	// turn an in-place configuration change into a new inbound.
+	if err := r.updateInbound(ctx, ib, ib, !existsOnNode); err != nil {
 		return false, err
 	}
 	return true, nil

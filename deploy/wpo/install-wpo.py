@@ -468,6 +468,8 @@ def verify_registration(base,token,node,node_token,node_id,expected=None, *, att
             central=standard_profiles(api(base,token,"inbounds/list"),node_id)
             remote=standard_profiles(api("https://"+node+":2053",node_token,"inbounds/list"))
             for kind in central:
+                if central[kind].get("port")!=remote[kind].get("port"):
+                    raise RuntimeError("Общий порт подключения ещё не применён")
                 a,b=profile_members(central[kind]),profile_members(remote[kind])
                 if a!=b: raise RuntimeError("Привязки пользователей ещё не синхронизированы")
                 if expected is not None and any(a.get(email)!=identity for email,identity in expected[kind].items()):

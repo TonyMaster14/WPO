@@ -878,7 +878,7 @@ func (s *InboundService) setRemoteTrafficLocked(nodeID int, snap *runtime.Traffi
 				return false, membershipErr
 			}
 		}
-		if !dirty && (missingMembers || snapshotDropsEveryHubClient(tx, c.Id, adoptedSettings)) {
+		if !dirty && (missingMembers || (protected && c.Port != snapIb.Port) || snapshotDropsEveryHubClient(tx, c.Id, adoptedSettings)) {
 			degradedInbounds[c.Id] = c.Tag
 		} else if !dirty && !(protected && justPushed) {
 			// Defer lifecycle lift until after client_traffics absorbs this tick's
@@ -1464,7 +1464,9 @@ func (s *InboundService) setRemoteTrafficLocked(nodeID int, snap *runtime.Traffi
 		if attachErr != nil {
 			return false, attachErr
 		}
-		if added {
+		portsChanged, portErr := inheritWPONetworkPorts(tx, nodeID, newInboundIDs)
+		if portErr != nil { return false, portErr }
+		if added || portsChanged {
 			if err := (&NodeService{}).MarkNodeDirtyTx(tx, nodeID); err != nil {
 				return false, err
 			}

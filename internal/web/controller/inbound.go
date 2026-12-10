@@ -78,6 +78,8 @@ func (a *InboundController) initRouter(g *gin.RouterGroup) {
 	g.GET("/list", a.getInbounds)
 	g.GET("/list/slim", a.getInboundsSlim)
 	g.GET("/options", a.getInboundOptions)
+	g.GET("/wpoProfiles", a.getWPONetworkProfiles)
+	g.POST("/wpoProfiles/:kind", a.setWPONetworkPort)
 	g.GET("/allLinks", a.getAllInboundLinks)
 	g.GET("/get/:id", a.getInbound)
 	g.GET("/:id/fallbacks", a.getFallbacks)
@@ -511,4 +513,20 @@ func (a *InboundController) setFallbacks(c *gin.Context) {
 	}
 	a.xrayService.SetToNeedRestart()
 	jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.inboundUpdateSuccess"), nil)
+}
+
+func (a *InboundController) getWPONetworkProfiles(c *gin.Context) {
+ user:=session.GetLoginUser(c)
+ profiles,err:=a.inboundService.GetWPONetworkProfiles(user.Id)
+ jsonObj(c,profiles,err)
+}
+
+func (a *InboundController) setWPONetworkPort(c *gin.Context) {
+ user:=session.GetLoginUser(c)
+ var req struct { Port int `json:"port" form:"port"` }
+ if err:=c.ShouldBind(&req);err!=nil{jsonMsg(c,"Некорректный порт",err);return}
+ if err:=a.inboundService.SetWPONetworkPort(user.Id,c.Param("kind"),req.Port);err!=nil{jsonMsg(c,"Порт не сохранён",err);return}
+ profiles,err:=a.inboundService.GetWPONetworkProfiles(user.Id)
+ jsonObj(c,profiles,err)
+ a.broadcastInboundsUpdate(user.Id)
 }

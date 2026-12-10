@@ -31,6 +31,8 @@ type BulkAttachResult struct {
 // present on a target as skipped.
 func (s *ClientService) BulkAttach(inboundSvc *InboundService, emails []string, inboundIds []int) (*BulkAttachResult, bool, error) {
 	result := &BulkAttachResult{}
+	inboundIds, expandErr := expandWPONetworkIDs(inboundIds)
+	if expandErr != nil { return result, false, expandErr }
 	if len(emails) == 0 || len(inboundIds) == 0 {
 		return result, false, nil
 	}
@@ -177,6 +179,8 @@ type BulkDetachResult struct {
 // (matches single-client detach semantics); callers should use bulkDelete for full removal.
 func (s *ClientService) BulkDetach(inboundSvc *InboundService, emails []string, inboundIds []int) (*BulkDetachResult, bool, error) {
 	result := &BulkDetachResult{}
+	inboundIds, expandErr := expandWPONetworkIDs(inboundIds)
+	if expandErr != nil { return result, false, expandErr }
 	if len(emails) == 0 || len(inboundIds) == 0 {
 		return result, false, nil
 	}
