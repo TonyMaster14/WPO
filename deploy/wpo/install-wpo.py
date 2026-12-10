@@ -499,15 +499,11 @@ def collect_panel_credentials():
             break
         print("Логин: 3–32 символа, латиница, цифры, точка, дефис или подчёркивание.",flush=True)
     while True:
-        # input() intentionally echoes the password so the operator can see every character.
         password=input("Пароль панели: ")
-        if not 12 <= len(password) <= 128 or not password.strip():
-            print("Пароль должен содержать от 12 до 128 символов.",flush=True)
-            continue
-        if password.casefold()==username.casefold():
-            print("Пароль не должен совпадать с логином.",flush=True)
-            continue
-        return username,password
+        if password.strip() and "\x00" not in password:
+            return username,password
+        print("Введите непустой пароль.",flush=True)
+
 
 def check_addresses(domains, expected_ips, resolver=socket.getaddrinfo):
     expected={ipaddress.ip_address(ip) for ip in expected_ips}

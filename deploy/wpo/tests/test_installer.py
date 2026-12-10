@@ -34,20 +34,19 @@ class InstallResultTests(unittest.TestCase):
 
 
 class PanelCredentialsInputTests(unittest.TestCase):
-    def test_collects_custom_username_and_visible_password_without_confirmation(self):
+    def test_accepts_custom_visible_password_without_confirmation(self):
         from unittest.mock import patch
-        password="StrongPanelPassword123!"
-        with patch("builtins.input",side_effect=["panel_owner",password]) as prompt:
-            self.assertEqual(m.collect_panel_credentials(),("panel_owner",password))
-        self.assertEqual(prompt.call_count,2)
+        for password in ("admin1","admin","a","StrongPanelPassword123!"):
+            with self.subTest(password=password), patch("builtins.input",side_effect=["admin",password]) as prompt:
+                self.assertEqual(m.collect_panel_credentials(),("admin",password))
+                self.assertEqual(prompt.call_count,2)
 
-    def test_retries_invalid_username_and_short_visible_password(self):
+    def test_retries_invalid_username_and_empty_password(self):
         from unittest.mock import patch
-        password="StrongPanelPassword123!"
-        with patch("builtins.input",side_effect=[
-            "bad user","panel_owner","short",password
-        ]):
-            self.assertEqual(m.collect_panel_credentials(),("panel_owner",password))
+        with patch("builtins.input",side_effect=["bad user","admin","","   ","admin1"]):
+            self.assertEqual(m.collect_panel_credentials(),("admin","admin1"))
+
+
 class InitialCredentialsTests(unittest.TestCase):
     def test_retries_failed_credential_write_and_restarts_only_after_success(self):
         from unittest.mock import patch
