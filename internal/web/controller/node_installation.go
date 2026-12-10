@@ -12,9 +12,9 @@ import (
 // Installation records are transient display-only state, never connection targets.
 type nodeInstallation struct {
  ID int `json:"id"`
- Name string `json:"name"`
- Address string `json:"address"`
- Status string `json:"status"`
+ Name string `json:"name" form:"name"`
+ Address string `json:"address" form:"address"`
+ Status string `json:"status" form:"status"`
  Updated time.Time `json:"-"`
 }
 var installations = struct {
@@ -39,7 +39,12 @@ func (a *NodeController) listInstallations(c *gin.Context) {
 
 func (a *NodeController) updateInstallation(c *gin.Context) {
  var req nodeInstallation
- if err := c.ShouldBindJSON(&req); err != nil {
+ // Older browser bundles send the dismissal as URL-encoded form data.
+ // Only dismissal is accepted in that format; installer updates remain JSON.
+ if c.ContentType() == "application/x-www-form-urlencoded" {
+  if err := c.ShouldBind(&req); err != nil { jsonObj(c, nil, err); return }
+  if req.Status != "dismiss" { jsonObj(c, nil, errors.New("invalid form installation status")); return }
+ } else if err := c.ShouldBindJSON(&req); err != nil {
   jsonObj(c, nil, err); return
  }
  req.Address = strings.ToLower(strings.TrimSpace(req.Address))
