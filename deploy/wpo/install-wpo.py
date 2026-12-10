@@ -63,9 +63,34 @@ def run(*args, capture=False, check=True):
         raise RuntimeError(f"Команда {Path(args[0]).name} завершилась с кодом {result.returncode}")
     return result.stdout
 
-def ensure_nginx_image():
+def wait_dependencies(dependencies):
+    if dependencies is not None:
+        dependencies.result()
+
+
+def local_image_present(image, dependencies=None):
+    # On a fresh VPS Docker may not exist yet. Download the archive while
+    # packages install, but do not load or tag an image until Docker is ready.
+    if dependencies is not None and not dependencies.done():
+        if not shutil.which("docker"):
+            return False
+    return bool(run("docker","image","inspect","--format","{{.Id}}",image,capture=True,check=False).strip())
+
+
+def timed_step(label, fn, *args, **kwargs):
+    started=time.monotonic()
+    try:
+        return fn(*args, **kwargs)
+    finally:
+        if _install_log is not None:
+            _install_log.write(f"[WPO timing] {label}: {time.monotonic()-started:.1f} s\n")
+            _install_log.flush()
+
+
+def ensure_nginx_image(dependencies=None):
     image="nginx:1.28-alpine"
-    if run("docker","image","inspect","--format","{{.Id}}",image,capture=True,check=False).strip():
+    if local_image_present(image, dependencies):
+        wait_dependencies(dependencies)
         return
     print("Загрузка Nginx из GitHub...",flush=True)
     base="https://github.com/TonyMaster14/WPO/releases/download/wpo-nginx-1.28-alpine/"
@@ -82,13 +107,15 @@ def ensure_nginx_image():
         with (tmp/"nginx-amd64.tar.gz").open("rb") as f:
             if hashlib.file_digest(f,"sha256").hexdigest()!=expected:
                 raise RuntimeError("Контрольная сумма Nginx не совпадает")
+        wait_dependencies(dependencies)
         run("docker","load","-i",str(tmp/"nginx-amd64.tar.gz"))
         run("docker","image","inspect",image,capture=True)
     print("Nginx готов",flush=True)
 
-def load_published_runtime(release_image):
+def load_published_runtime(release_image, dependencies=None):
     """Use the verified GitHub release archive rather than GHCR on the VPS."""
-    if run("docker","image","inspect","--format","{{.Id}}",release_image,capture=True,check=False).strip():
+    if local_image_present(release_image, dependencies):
+        wait_dependencies(dependencies)
         run("docker","tag",release_image,IMAGE)
         print("Готовый образ уже загружен",flush=True)
         return
@@ -117,6 +144,7 @@ def load_published_runtime(release_image):
         with (tmp/"wpo-runtime-amd64.tar.gz").open("rb") as f:
             if hashlib.file_digest(f,"sha256").hexdigest()!=expected:
                 raise RuntimeError("Контрольная сумма образа WPO не совпадает")
+        wait_dependencies(dependencies)
         print("Образ WPO скачан, загрузка в Docker...",flush=True)
         run("docker","load","-i",str(tmp/"wpo-runtime-amd64.tar.gz"))
         run("docker","image","inspect",release_image,capture=True)
@@ -124,12 +152,13 @@ def load_published_runtime(release_image):
     print("Готовый образ загружен",flush=True)
 
 
-def build_image():
+def build_image(dependencies=None):
     release_image=os.environ.get("WPO_RELEASE_IMAGE","").strip()
     if release_image:
         if release_image == "ghcr.io/tonymaster14/wpo:wpo-0.4.29":
-            load_published_runtime(release_image)
+            load_published_runtime(release_image, dependencies)
             return
+        wait_dependencies(dependencies)
         if not re.fullmatch(r"[a-z0-9][a-z0-9./:_-]*@sha256:[a-f0-9]{64}",release_image):
             raise RuntimeError("Укажите готовый образ с SHA-256 digest в WPO_RELEASE_IMAGE")
         print("Загрузка готового образа панели и ноды...",flush=True)
@@ -137,6 +166,7 @@ def build_image():
         run("docker","tag",release_image,IMAGE)
         print("Готовый образ загружен",flush=True)
         return
+    wait_dependencies(dependencies)
     machine=platform.machine().lower()
     arch={"x86_64":"amd64","aarch64":"arm64","armv7l":"arm","armv6l":"arm","i686":"386"}.get(machine)
     if not arch: raise RuntimeError("Неподдерживаемая архитектура: "+machine)
@@ -682,7 +712,7 @@ class ACMEIPv6Server(ThreadingHTTPServer):
         super().server_bind()
 
 
-def prepare_components(domains,email, *, ipv6=False, site_job=None):
+def prepare_components(domains,email, *, ipv6=False, site_job=None, dependency_job=None):
     """Overlap independent downloads, site preparation and ACME challenges.
     Certbot itself runs serially because its account/config directory is shared."""
     handler=partial(ACMEHandler,directory=str(ROOT/"acme"))
@@ -696,13 +726,16 @@ def prepare_components(domains,email, *, ipv6=False, site_job=None):
                 worker=Thread(target=listener.serve_forever,daemon=True)
                 worker.start()
                 workers.append((listener,worker))
-            with ThreadPoolExecutor(max_workers=4) as pool:
-                nginx=pool.submit(ensure_nginx_image)
-                runtime=pool.submit(build_image)
-                app=pool.submit(require_app)
-                site=pool.submit(site_job) if site_job else None
+            with ThreadPoolExecutor(max_workers=5 if dependency_job else 4) as pool:
+                dependencies=pool.submit(timed_step,"dependencies",dependency_job) if dependency_job else None
+                image_args=(dependencies,) if dependencies is not None else ()
+                nginx=pool.submit(timed_step,"nginx archive and load",ensure_nginx_image,*image_args)
+                runtime=pool.submit(timed_step,"WPO archive and load",build_image,*image_args)
+                app=pool.submit(timed_step,"application download",require_app)
+                site=pool.submit(timed_step,"site preparation",site_job) if site_job else None
+                wait_dependencies(dependencies)
                 for i,domain in enumerate(domains,1):
-                    issue_certificate(domain,email,i,len(domains))
+                    timed_step("ACME certificate",issue_certificate,domain,email,i,len(domains))
                 nginx.result()
                 runtime.result()
                 binary=app.result()
@@ -759,7 +792,7 @@ def report_node_installation(args, status):
 def install(args):
     with install_logging():
         try:
-            install_impl(args)
+            timed_step("complete installation",install_impl,args)
         except (Exception, KeyboardInterrupt):
             report_node_installation(args,"installationFailed")
             print("Журнал установки: "+str(INSTALL_LOG),flush=True)
@@ -822,6 +855,17 @@ def show_panel_install_result(panel, username, password):
     print("\n"+"═"*width,flush=True)
 
 
+def prepare_install_dependencies():
+    print("Подготовка зависимостей для установки и сертификатов...",flush=True)
+    required=("docker.io","docker-compose-v2","certbot","ca-certificates","python3","openssl")
+    present=installed_packages()
+    missing=[p for p in required if not package_present(p,present)]
+    if missing:
+        timed_step("apt update",run,"apt-get","update")
+        timed_step("apt install",run,"apt-get","install","-y","--no-install-recommends",*missing)
+    timed_step("Docker service",run,"systemctl","enable","--now","docker")
+
+
 def install_impl(args):
     panel,node,sub,domains=collect_domains(args)
     panel_username,panel_password=collect_panel_credentials() if panel else (None,None)
@@ -849,7 +893,8 @@ def install_impl(args):
     binary=None
     if resume_acme:
         print("Продолжение установки с выпуска сертификатов.",flush=True)
-        binary=prepare_components(domains,email,ipv6=ipv6,site_job=partial(prepare_install_sites,node,sub,args.archive,language))
+        binary=prepare_components(domains,email,ipv6=ipv6,site_job=partial(prepare_install_sites,node,sub,args.archive,language),
+                                  dependency_job=prepare_install_dependencies if not panel else None)
     elif resume:
         print("Продолжение установки после ошибки сборки.",flush=True)
         for i,d in enumerate(domains,1):
@@ -857,14 +902,11 @@ def install_impl(args):
             print(f"[{i}/{len(domains)}] Сертификат установлен: {d}",flush=True)
         print(f"Все сертификаты установлены: {len(domains)}/{len(domains)}.",flush=True)
     else:
-        print("Подготовка зависимостей для установки и сертификатов...",flush=True)
         record_ownership()
-        required=("docker.io","docker-compose-v2","certbot","ca-certificates","python3","openssl")
-        present=installed_packages()
-        if not all(package_present(p,present) for p in required):
-            run("apt-get","update")
-            run("apt-get","install","-y","--no-install-recommends",*required)
-        run("systemctl","enable","--now","docker")
+        # Panel installation keeps its existing order. A node can overlap
+        # dependency installation with the independent release downloads.
+        if panel:
+            prepare_install_dependencies()
         ROOT.mkdir(mode=0o700)
         stage("Подготовка сайтов")
         (ROOT/"acme").mkdir()
@@ -874,7 +916,8 @@ def install_impl(args):
         # HTTP-only ACME listener. The same webroot is retained for renewals.
         write(ROOT/"nginx.conf",nginx_config(panel,node,sub,False))
         write(ROOT/"compose.json",json.dumps(compose_config(panel,node,sub,False),indent=2))
-        binary=prepare_components(domains,email,ipv6=ipv6,site_job=partial(prepare_install_sites,node,sub,args.archive,language))
+        binary=prepare_components(domains,email,ipv6=ipv6,site_job=partial(prepare_install_sites,node,sub,args.archive,language),
+                                  dependency_job=prepare_install_dependencies if not panel else None)
         print(f"Все сертификаты установлены: {len(domains)}/{len(domains)}.",flush=True)
     if resume: sites.ensure_node_site(node,ROOT/"sites",args.archive,language=language)
     stage("Установка панели и ноды" if panel else "Установка ноды")
@@ -900,7 +943,7 @@ def install_impl(args):
         write(ROOT/"credentials",f"https://{panel}\n{panel_username}\n{panel_password}\n",0o600)
     write(ROOT/"node-local-credentials",f"admin\n{node_password}\n",0o600)
     compose("up","-d","--pull","never","node")
-    configure_initial_credentials("node", "admin", node_password, 12053, low_memory)
+    timed_step("node credentials",configure_initial_credentials,"node", "admin", node_password, 12053, low_memory)
     if panel:
         if low_memory:
             compose("stop","node")
@@ -945,8 +988,8 @@ def install_impl(args):
     registered=register(remote,remote_token,node,node_token,label,replacement=replacement)
     node_id=registered.get("id") if isinstance(registered,dict) else None
     if not node_id: raise RuntimeError("Не подтверждён ID зарегистрированной ноды")
-    verify_registration(remote,remote_token,node,node_token,node_id,expected)
-    verify_node_site(node)
+    timed_step("node registration and sync",verify_registration,remote,remote_token,node,node_token,node_id,expected)
+    timed_step("node site verification",verify_node_site,node)
     if panel:
         verify_panel_assets({"panel":panel,"sub":sub})
     print("HTTPS, сайты, логотип и интерфейс проверены.",flush=True)

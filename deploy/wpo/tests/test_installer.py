@@ -639,6 +639,33 @@ class SapphireSubscriptionProxyTests(unittest.TestCase):
 
 
 class FinalInstallerTests(unittest.TestCase):
+    def test_fresh_node_downloads_overlap_dependency_install(self):
+        from unittest.mock import patch
+        from threading import Event
+        downloads=Event()
+        finished=Event()
+        binary=Path("/tmp/wpo-app")
+        def dependencies():
+            self.assertTrue(downloads.wait(3),"WPO download was blocked by dependency installation")
+            finished.set()
+        def runtime(ready):
+            downloads.set()
+            ready.result(timeout=3)
+        def cert(*args):
+            self.assertTrue(finished.is_set(),"ACME started before dependencies were installed")
+        with patch.object(m,"ThreadingHTTPServer"), patch.object(m,"Thread"), \
+             patch.object(m,"ensure_nginx_image"), patch.object(m,"build_image",side_effect=runtime), \
+             patch.object(m,"require_app",return_value=binary), patch.object(m,"issue_certificate",side_effect=cert):
+            self.assertEqual(m.prepare_components(["node.example.com"],"admin@example.com",dependency_job=dependencies),binary)
+
+    def test_missing_docker_does_not_block_archive_download(self):
+        from unittest.mock import Mock, patch
+        ready=Mock()
+        ready.done.return_value=False
+        with patch.object(m.shutil,"which",return_value=None), patch.object(m,"run") as run:
+            self.assertFalse(m.local_image_present("nginx:1.28-alpine",ready))
+            run.assert_not_called()
+
     def test_panel_parallel_preparation_issues_all_certificates_and_waits_for_sites(self):
         from unittest.mock import patch, call
         binary=Path("/tmp/wpo-app")
