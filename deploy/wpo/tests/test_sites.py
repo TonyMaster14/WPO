@@ -138,13 +138,18 @@ class LocalizedTemplateTests(unittest.TestCase):
             if "api.github.com" in url:
                 return io.BytesIO(json.dumps(tree if "/distillium/sni-templates/" in url else {"tree":[]}).encode())
             return io.BytesIO(next(data for p,data in html.items() if url.endswith("/"+p)))
+        import contextlib
+        import io
         with tempfile.TemporaryDirectory() as d, patch.object(sites.urllib.request,"urlopen",side_effect=fetch):
             root=Path(d)
-            sites.ensure_node_site("ru.example.com",root,language="ru")
-            sites.ensure_node_site("en.example.com",root,language="en")
+            output=io.StringIO()
+            with contextlib.redirect_stdout(output):
+                sites.ensure_node_site("ru.example.com",root,language="ru")
+                sites.ensure_node_site("en.example.com",root,language="en")
             self.assertEqual((root/"ru.example.com/index.html").read_bytes(),html["games-site/index.html"])
             self.assertEqual((root/"en.example.com/index.html").read_bytes(),html["converter/index.html"])
             self.assertFalse(any("unreviewed/" in url for url in urls))
+            self.assertEqual(output.getvalue(),"")
 
 class ExpandedCollectionTests(unittest.TestCase):
     def test_legacy_html_language(self):
