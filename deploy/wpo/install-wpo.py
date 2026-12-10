@@ -235,14 +235,14 @@ def wait_initial_port(port):
             time.sleep(2)
     raise RuntimeError("Служба не запустилась")
 
-def configure_initial_credentials(name, password, port, low_memory=False):
+def configure_initial_credentials(name, username, password, port, low_memory=False):
     # Only used on fresh installations. Never reset credentials during updates.
     for attempt in range(3):
         wait_initial_port(port)
         try:
             env = ("-e", "GOMEMLIMIT=128MiB", "-e", "GOGC=50") if low_memory else ()
             out = compose("exec", "-T", *env, name, "/app/x-ui", "setting",
-                          "-username", "admin", "-password", password,
+                          "-username", username, "-password", password,
                           "-port", "2053", "-webBasePath", "/", capture=True)
             if "Username and password updated successfully" not in out.splitlines():
                 raise RuntimeError("Запись учётных данных не подтверждена")
@@ -257,7 +257,7 @@ def configure_initial_credentials(name, password, port, low_memory=False):
             print("Повторная настройка учётных данных...", flush=True)
             time.sleep(5)
 
-def verify_panel_login(panel, password):
+def verify_panel_login(panel, username, password):
     # Exercise the same CSRF-protected HTTPS login as the browser.
     # No redirect following: never forward credentials to a different endpoint.
     class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -279,7 +279,7 @@ def verify_panel_login(panel, password):
     if csrf.get("success") is not True or not isinstance(csrf.get("obj"), str) or not csrf["obj"]:
         raise RuntimeError("Не получен CSRF-токен панели")
     request = urllib.request.Request(base + "/login",
-        data=json.dumps({"username":"admin","password":password,"twoFactorCode":""}).encode(),
+        data=json.dumps({"username":username,"password":password,"twoFactorCode":""}).encode(),
         headers={"Content-Type":"application/json","X-CSRF-Token":csrf["obj"]})
     try:
         with opener.open(request, timeout=20) as response:
@@ -490,6 +490,28 @@ def collect_domains(args):
     if len(set(domains))!=len(domains): raise RuntimeError("Домены должны различаться")
     return panel,node,sub,domains
 
+
+def collect_panel_credentials():
+    """Ask for custom panel credentials after the installation domains."""
+    while True:
+        username=input("Логин панели: ").strip()
+        if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{2,31}", username):
+            break
+        print("Логин: 3–32 символа, латиница, цифры, точка, дефис или подчёркивание.",flush=True)
+    while True:
+        password=getpass.getpass("Пароль панели: ")
+        if not 12 <= len(password) <= 128 or not password.strip():
+            print("Пароль должен содержать от 12 до 128 символов.",flush=True)
+            continue
+        if password.casefold()==username.casefold():
+            print("Пароль не должен совпадать с логином.",flush=True)
+            continue
+        confirmation=getpass.getpass("Повторите пароль панели: ")
+        if password!=confirmation:
+            print("Пароли не совпадают. Повторите ввод.",flush=True)
+            continue
+        return username,password
+
 def check_addresses(domains, expected_ips, resolver=socket.getaddrinfo):
     expected={ipaddress.ip_address(ip) for ip in expected_ips}
     for d in domains:
@@ -665,7 +687,7 @@ def prepare_node_components(node,email):
 def prepare_install_sites(node,sub,archive,language):
     sites.ensure_node_site(node,ROOT/"sites",archive,language=language)
     if sub: write_subscription_landing(sub)
-    print("Шаблоны сайтов установлены",flush=True)
+    print("Сайты подготовлены",flush=True)
 
 
 def verify_certificate(domain):
@@ -747,8 +769,8 @@ def initial_happ_settings():
     return {"subHappAutoDetect": True, "subEnableRouting": True, "subProfileMode": "builtin",
             "subRoutingRules": link, "subJsonRoutingRules": link}
 
-def show_panel_install_result(panel, password):
-    """Show credentials on a fresh interactive screen, not in the install log."""
+def show_panel_install_result(panel, username, password):
+    """Show the custom panel credentials on a fresh interactive screen."""
     if sys.stdout.isatty() and os.environ.get("TERM", "") not in ("", "dumb"):
         # Clear the visible screen only; preserve terminal scrollback.
         print("\033[2J\033[H", end="", flush=True)
@@ -759,7 +781,7 @@ def show_panel_install_result(panel, password):
     print("УСТАНОВКА ЗАВЕРШЕНА ✓".center(width))
     print("\n"+"─"*width+"\n")
     print(f"  Панель:  https://{panel}")
-    print("  Логин:   admin")
+    print(f"  Логин:   {username}")
     print(f"  Пароль:  {password}")
     print("\n"+"─"*width+"\n")
     print("Управление: sudo wpo".center(width))
@@ -768,6 +790,7 @@ def show_panel_install_result(panel, password):
 
 def install_impl(args):
     panel,node,sub,domains=collect_domains(args)
+    panel_username,panel_password=collect_panel_credentials() if panel else (None,None)
     label=node_label(args.name or input("Название ноды ["+node+"]: ").strip() or node,
         "")
     language=collect_site_language(getattr(args,"site_language",None), node_name=label, node_domain=node)
@@ -818,7 +841,7 @@ def install_impl(args):
             run("apt-get","install","-y","--no-install-recommends",*required)
         run("systemctl","enable","--now","docker")
         ROOT.mkdir(mode=0o700)
-        stage("Установка шаблона сайта")
+        stage("Подготовка сайтов")
         (ROOT/"acme").mkdir()
         (ROOT/"node").mkdir()
         if panel: (ROOT/"panel").mkdir()
@@ -847,17 +870,17 @@ def install_impl(args):
     stage("Настройка учётных данных")
     # Start and configure one service at a time; reduce first-start memory peaks.
     low_memory = low_memory_install()
-    password=secrets.token_urlsafe(24)
-    if panel: write(ROOT/"credentials",f"https://{panel}\nadmin\n{password}\n",0o600)
     node_password=secrets.token_urlsafe(32)
+    if panel:
+        write(ROOT/"credentials",f"https://{panel}\n{panel_username}\n{panel_password}\n",0o600)
     write(ROOT/"node-local-credentials",f"admin\n{node_password}\n",0o600)
     compose("up","-d","--pull","never","node")
-    configure_initial_credentials("node", node_password, 12053, low_memory)
+    configure_initial_credentials("node", "admin", node_password, 12053, low_memory)
     if panel:
         if low_memory:
             compose("stop","node")
         compose("up","-d","--pull","never","panel")
-        configure_initial_credentials("panel", password, 12054, low_memory)
+        configure_initial_credentials("panel", panel_username, panel_password, 12054, low_memory)
         if low_memory:
             compose("start","node")
             wait_initial_port(12053)
@@ -919,12 +942,12 @@ def install_impl(args):
     if panel:
         setup_full_backup()
         stage("Проверка авторизации")
-        verify_panel_login(panel, password)
+        verify_panel_login(panel, panel_username, panel_password)
         print("Вход в панель проверен.", flush=True)
     write(ROOT/"install-stage","complete\n",0o600)
     if panel:
-        write(ROOT/"credentials",f"https://{panel}\nadmin\n{password}\n",0o600)
-        show_panel_install_result(panel,password)
+        write(ROOT/"credentials",f"https://{panel}\n{panel_username}\n{panel_password}\n",0o600)
+        show_panel_install_result(panel,panel_username,panel_password)
     else:
         report_node_installation(args,"complete")
         print("\n"+"═"*54+"\n  Web Panel Online\n  НОДА УСТАНОВЛЕНА\n"+"═"*54,flush=True)
