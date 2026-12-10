@@ -155,7 +155,6 @@ def ensure_node_site(domain, output, archive=None, language=None, *, replace=Fal
             (staging/domain/".wpo-template.json").write_text(json.dumps({
                 "source":"fallback","language":language,"template":"WPO"
             }))
-            print("Коллекция недоступна: использован встроенный шаблон нужного языка",flush=True)
         if target.exists():
             target.rename(staging/"previous")
         try:
@@ -196,7 +195,6 @@ def localized_remote_choices(collections, language):
                         raise ValueError("Некорректный размер файла")
                     files[path] = size
         except (OSError, ValueError, KeyError) as error:
-            print("Коллекция "+collection["name"]+" недоступна: "+str(error),flush=True)
             continue
         single = collection.get("layout") == "single-html"
         for path, size in files.items():
@@ -313,11 +311,9 @@ def prepare_localized_remote(domains, output, work, collections, language):
                 }))
                 used.add(key)
                 staged.append((domain,target))
-                print("Шаблон: "+collection["name"]+"/"+name+" ("+language+")",flush=True)
                 break
             except (OSError,ValueError,KeyError,StopIteration) as error:
                 shutil.rmtree(target,ignore_errors=True)
-                print("Пропущен шаблон "+name+": "+str(error),flush=True)
         else:
             raise ValueError("Не найден рабочий шаблон нужного языка")
     for domain,target in staged:
@@ -512,7 +508,7 @@ def main():
         prepare(args.domains, args.root, args.archive, language=args.language)
     except Exception as e:
         p.exit(1, "Установка шаблона сайта: ошибка: " + str(e) + "\n")
-    print("Шаблон сайта установлен")
+    print("Сайт подготовлен")
 
 if __name__ == "__main__":
     main()
