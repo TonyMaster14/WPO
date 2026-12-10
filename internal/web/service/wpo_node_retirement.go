@@ -12,9 +12,9 @@ import (
 )
 
 // The enrollment checks also identify the installer-managed direct nodes.
-// Retirement is explicitly offline at the administration layer, not a ping.
-func isRetiredWPONode(n *model.Node) bool {
- if n==nil||n.Id<=0||n.Enable||n.AllowPrivateAddress{return false}
+// Explicit deletion retires standard WPO replicas even when the node is enabled.
+func isRetirableWPONode(n *model.Node) bool {
+ if n==nil||n.Id<=0||n.AllowPrivateAddress{return false}
  candidate:=*n
  candidate.Enable=true
  return wpoAutoAttachNode(&candidate)
@@ -32,10 +32,10 @@ func clearRetiredWPOCascade(tx *gorm.DB,id int) error {
  return tx.Delete(&row).Error
 }
 
-// Retire central replicas only. Do not send destructive calls to an offline
+// Retire central replicas only. Do not send destructive calls to a
 // VPS or erase user identities, quotas, devices, or surviving host groups.
 func retireWPOInbounds(tx *gorm.DB,n *model.Node,rows []model.Inbound) error {
- if !isRetiredWPONode(n){return fmt.Errorf("сначала отключите ноду")}
+ if !isRetirableWPONode(n){return fmt.Errorf("нода не является стандартной WPO нодой")}
  var peers int64
  if err:=tx.Model(&model.Node{}).Where("guid = ? AND id <> ?",n.Guid,n.Id).Count(&peers).Error;err!=nil{return err}
  if peers!=0{return fmt.Errorf("GUID ноды не уникален; автоматическое удаление недоступно")}

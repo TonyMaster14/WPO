@@ -105,6 +105,10 @@ func (a *NodeController) list(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "pages.nodes.toasts.list"), err)
 		return
 	}
+	// Registered direct nodes take precedence over stale installation reports.
+	for _, n := range nodes {
+		if n != nil && n.Id > 0 && !n.Transitive { clearNodeInstallation(n.Address) }
+	}
 	jsonObj(c, nodes, nil)
 }
 
@@ -242,6 +246,7 @@ func (a *NodeController) add(c *gin.Context) {
 			return
 		}
 	}
+	clearNodeInstallation(view.Address)
 	jsonMsgObj(c, I18nWeb(c, "pages.nodes.toasts.add"), view, nil)
 }
 
@@ -288,10 +293,13 @@ func (a *NodeController) del(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "get"), err)
 		return
 	}
+	if id <= 0 { jsonMsg(c, I18nWeb(c, "get"), fmt.Errorf("invalid node ID")); return }
+	node, _ := a.nodeService.GetById(id)
 	if err := a.nodeService.Delete(id); err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.nodes.toasts.delete"), err)
 		return
 	}
+	if node != nil { clearNodeInstallation(node.Address) }
 	jsonMsg(c, I18nWeb(c, "pages.nodes.toasts.delete"), nil)
 }
 
@@ -489,6 +497,7 @@ func (a *NodeController) replaceWPO(c *gin.Context) {
  if err := c.ShouldBindJSON(&req); err != nil { jsonMsg(c,"Invalid replacement",err); return }
  view, err := a.nodeService.ReplaceWPO(c.Request.Context(),id,req)
  if err != nil { jsonMsg(c,"Node replacement not completed",err); return }
+ clearNodeInstallation(req.Address)
  jsonObj(c,view,nil)
 }
 

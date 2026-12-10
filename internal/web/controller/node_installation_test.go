@@ -36,3 +36,35 @@ func TestInstallationDismissAcceptsLegacyForm(t *testing.T) {
  if exists { t.Fatal("pending installation was not removed") }
  post("application/json", `{"address":"dismiss-regression.example.test","name":"Moscow","status":"dismiss"}`, true)
 }
+
+func TestInstallationLifecycleCleanup(t *testing.T) {
+ a := &NodeController{}
+ router := gin.New()
+ router.POST("/installation", a.updateInstallation)
+ const addr = "lifecycle-cleanup.example.test"
+ t.Cleanup(func(){clearNodeInstallation(addr)})
+ post := func(status string) {
+  t.Helper()
+  req := httptest.NewRequest(http.MethodPost, "/installation", strings.NewReader(`{"address":"`+addr+`","name":"Moscow","status":"`+status+`"}`))
+  req.Header.Set("Content-Type","application/json")
+  w := httptest.NewRecorder()
+  router.ServeHTTP(w,req)
+  var resp struct { Success bool `json:"success"` }
+  if err:=json.Unmarshal(w.Body.Bytes(),&resp);err!=nil||!resp.Success{t.Fatalf("%s: %s",status,w.Body.String())}
+ }
+ check := func(want bool) {
+  t.Helper()
+  installations.Lock()
+  _,ok:=installations.rows[addr]
+  installations.Unlock()
+  if ok!=want{t.Fatalf("installation exists=%v want %v",ok,want)}
+ }
+ post("installing");check(true)
+ post("registering");check(true)
+ post("complete");check(false)
+ post("installing");post("installationFailed");check(true)
+ post("dismiss");check(false)
+ post("registering");post("installationFailed");post("complete");check(false)
+ post("installing");clearNodeInstallation(" LIFECYCLE-CLEANUP.EXAMPLE.TEST ");check(false)
+ post("registering");check(false)
+}

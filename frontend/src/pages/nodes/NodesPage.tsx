@@ -65,13 +65,10 @@ export default function NodesPage() {
   const installing = installationQuery.data;
   const displayNodes = useMemo(() => {
     const pending = installing ?? [];
-    const addresses = new Set(nodes.map(n => n.address?.toLowerCase()));
+    const addresses = new Set(nodes.filter(n => !n.transitive).map(n => n.address?.trim().toLowerCase()));
     return [
-      ...nodes.map(n => {
-        const stage = pending.find(p => p.address === n.address?.toLowerCase());
-        return stage ? { ...n, status: stage.status, installationPending: true } : n;
-      }),
-      ...pending.filter(p => !addresses.has(p.address)).map(p => ({
+      ...nodes,
+      ...pending.filter(p => !addresses.has(p.address?.trim().toLowerCase())).map(p => ({
         ...p, scheme: 'https', port: 2053, enable: false, installationPending: true,
       })),
     ];
@@ -163,9 +160,7 @@ export default function NodesPage() {
         title: t('pages.nodes.deleteConfirmTitle', { name: node.name }),
         content: node.installationPending
           ? 'Удалить запись об установке? Если установщик ещё работает, сначала остановите его на VPS.'
-          : node.enable === false
-            ? 'Удалить ноду из панели вместе с её подключениями и привязками? Пользователи, другие ноды и сам VPS не будут удалены.'
-            : t('pages.nodes.deleteConfirmContent'),
+          : 'Удалить ноду из панели вместе с её подключениями и привязками? Пользователи, другие ноды и сам VPS не будут удалены.',
         okText: t('delete'),
         okType: 'danger',
         cancelText: t('cancel'),
@@ -178,11 +173,13 @@ export default function NodesPage() {
             return;
           }
           const msg = await remove(node.id);
-          if (msg?.success) messageApi.success(t('pages.nodes.toasts.deleted'));
+          if (!msg?.success) throw new Error(msg?.msg || 'Не удалось удалить ноду');
+          await Promise.all([refetch(), installationQuery.refetch()]);
+          messageApi.success(t('pages.nodes.toasts.deleted'));
         },
       });
     },
-    [modal, t, remove, messageApi, installationQuery.refetch],
+    [modal, t, remove, messageApi, refetch, installationQuery.refetch],
   );
 
   const onProbe = useCallback(

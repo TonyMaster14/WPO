@@ -849,17 +849,17 @@ func (s *NodeService) Delete(id int) error {
 		if err := tx.Where("node_id = ?", id).Find(&attached).Error; err != nil {
 			return err
 		}
-		// Retain the old DB-002 guard for enabled and custom nodes. Only an
-		// explicitly disabled, standard WPO node can retire its local replicas.
+		// Retain the DB-002 guard for custom nodes. Explicit deletion of a
+		// standard WPO node retires its local replicas transactionally.
 		if len(attached) > 0 {
-			if !isRetiredWPONode(&n) {
+			if !isRetirableWPONode(&n) {
 				return common.NewError(fmt.Sprintf("cannot delete node: %d inbound(s) still attached to it; detach or delete them first", len(attached)))
 			}
 			if err := retireWPOInbounds(tx, &n, attached); err != nil {
 				return err
 			}
 		}
-		if isRetiredWPONode(&n) {
+		if isRetirableWPONode(&n) {
 			if err := clearRetiredWPOCascade(tx, id); err != nil {
 				return err
 			}

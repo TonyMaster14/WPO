@@ -23,6 +23,12 @@ var installations = struct {
  rows map[string]nodeInstallation
 }{rows: make(map[string]nodeInstallation)}
 
+func clearNodeInstallation(address string) {
+ installations.Lock()
+ defer installations.Unlock()
+ delete(installations.rows, strings.ToLower(strings.TrimSpace(address)))
+}
+
 func (a *NodeController) listInstallations(c *gin.Context) {
  installations.Lock()
  defer installations.Unlock()
@@ -49,7 +55,7 @@ func (a *NodeController) updateInstallation(c *gin.Context) {
  }
  req.Address = strings.ToLower(strings.TrimSpace(req.Address))
  req.Name = strings.TrimSpace(req.Name)
- if len(req.Address) == 0 || len(req.Address) > 253 || len(req.Name) == 0 || len(req.Name) > 400 ||
+ if len(req.Address) == 0 || len(req.Address) > 253 || (req.Status != "dismiss" && req.Status != "complete" && len(req.Name) == 0) || len(req.Name) > 400 ||
   strings.ContainsAny(req.Address, "/:?#@ \\"){
   jsonObj(c, nil, errors.New("invalid node installation")); return
  }

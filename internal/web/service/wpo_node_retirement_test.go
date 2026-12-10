@@ -39,7 +39,7 @@ func TestWPOProfileHostRetirement(t *testing.T) {
  balancer:=model.SubBalancer{Remark:"both",Strategy:"leastLoad",Enabled:true,InboundIds:[]int{src.Id,dst.Id},MemberWeights:map[int]float64{dst.Id:1}}
  if err:=db.Create(&balancer).Error;err!=nil{t.Fatal(err)}
  ns:=&NodeService{}
- if err:=ns.SetEnable(gone.Id,false);err!=nil{t.Fatal(err)}
+ // An enabled standard node can be explicitly deleted without a separate disable request.
  route:=CascadeRequest{EntryID:gone.Id,ExitID:keep.Id,Block:false}
  storeRoute:=func(){t.Helper();raw,err:=json.Marshal(route);if err!=nil{t.Fatal(err)};if err=(&SettingService{}).saveSetting(savedCascadeKey,string(raw));err!=nil{t.Fatal(err)}}
  storeRoute()
