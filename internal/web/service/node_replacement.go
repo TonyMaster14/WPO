@@ -11,7 +11,6 @@ import (
  "github.com/mhsanaei/3x-ui/v3/internal/database"
  "github.com/mhsanaei/3x-ui/v3/internal/database/model"
  "github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
- "github.com/mhsanaei/3x-ui/v3/internal/web/cascade"
  "gorm.io/gorm"
 )
 
@@ -75,7 +74,7 @@ func wpoPair(rows []*model.Inbound)(map[model.Protocol]*model.Inbound,error){
  if len(rows)!=2{return nil,fmt.Errorf("replacement supports exactly two standard WPO inbounds")}
  out:=map[model.Protocol]*model.Inbound{}
  for _,ib:=range rows{
-  if ib==nil||ib.Port!=443||!ib.Enable||(ib.Protocol!=model.VLESS&&ib.Protocol!=model.Hysteria)||out[ib.Protocol]!=nil{return nil,fmt.Errorf("replacement requires one VLESS and one Hysteria inbound on port 443")}
+  if ib==nil||!wpoPortSupported(ib.Port)||!ib.Enable||(ib.Protocol!=model.VLESS&&ib.Protocol!=model.Hysteria)||out[ib.Protocol]!=nil{return nil,fmt.Errorf("replacement requires one VLESS and one Hysteria inbound on supported WPO ports")}
   out[ib.Protocol]=ib
  }
  return out,nil
@@ -122,16 +121,7 @@ func (s *NodeService) ReplaceWPO(ctx context.Context,id int,req WPOReplacementRe
  masterGuid,err:=(&SettingService{}).GetPanelGuid();if err!=nil{return nil,err}
  if masterGuid==probe.Guid{return nil,fmt.Errorf("cannot register panel itself as a node")}
  candidate.Guid=probe.Guid
- stored,err:=s.SavedCascade();if err!=nil{return nil,err}
- route,err:=replacementRoute(stored,req.Cascade,req.Direct,id);if err!=nil{return nil,err}
- var peerAddress string
- if route!=nil{
-  if _,err=CascadeRUFINProfile(route.Domains);err!=nil{return nil,err}
-  peerID:=route.EntryID;if peerID==id{peerID=route.ExitID}
-  peer,err:=s.GetById(peerID);if err!=nil{return nil,err}
-  if !peer.Enable||peer.Scheme!="https"||peer.TlsVerifyMode!="verify"||peer.OutboundTag!=""||strings.EqualFold(peer.Address,candidate.Address){return nil,fmt.Errorf("cascade peer is not ready")}
-  peerAddress=peer.Address
- }
+ if req.Cascade!=nil{return nil,fmt.Errorf("cascade is no longer supported")}
  rt:=runtime.NewRemote(&candidate,nil)
  snap,err:=rt.FetchTrafficSnapshot(ctx);if err!=nil{return nil,err}
  target,err:=wpoPair(snap.Inbounds);if err!=nil{return nil,err}
@@ -156,14 +146,6 @@ func (s *NodeService) ReplaceWPO(ctx context.Context,id int,req WPOReplacementRe
   // rather than leaving a restored ingress outside the cascade guard.
   if strings.TrimPrefix(built.Tag,nodeTagPrefix(&id))!=target[protocol].Tag{return nil,fmt.Errorf("inbound tags differ; replacement cannot preserve routing safely")}
   prepared=append(prepared,built)
- }
- // A fresh ingress must never accept restored clients before its route is
- // protected. Keep foreign traffic blocked until the saved cascade applies.
- if route!=nil&&route.EntryID==id{
-  secret,err:=cascade.NewSecret();if err!=nil{return nil,err}
-  guard:=cascade.Spec{ID:cascadeIdentity(route.EntryID,route.ExitID),Host:strings.ToLower(peerAddress),Secret:secret,
-   Tags:[]string{target[model.VLESS].Tag,target[model.Hysteria].Tag},Domains:route.Domains,Block:true}
-  if _,err=rt.ConfigureCascade(ctx,"entry",guard);err!=nil{return nil,fmt.Errorf("new ingress guard: %w",err)}
  }
  // The old record remains unchanged if either push fails. The new server
  // may need to be reinstalled before retry; never erase an active server.
@@ -198,18 +180,5 @@ func (s *NodeService) ReplaceWPO(ctx context.Context,id int,req WPOReplacementRe
  if mgr:=runtime.GetManager();mgr!=nil{mgr.InvalidateNode(id)}
  view,err:=s.GetViewById(id);if err!=nil{return nil,err}
  result:=&WPOReplacementResult{NodeView:view}
- if route!=nil{
-  // Persist desired route even when a peer is not yet reachable; keep the
-  // entry guard in place so the operator can safely retry Apply cascade.
-  raw,e:=json.Marshal(route)
-  if e==nil{e=(&SettingService{}).saveSetting(savedCascadeKey,string(raw))}
-  if e==nil{e=s.configureCascade(ctx,*route)}
-  if e==nil&&!route.Block{
-   profile,pErr:=CascadeRUFINProfile(route.Domains)
-   if pErr==nil{pErr=(&SettingService{}).ApplyCascadeRUFIN(profile)}
-   e=pErr
-  }
-  if e!=nil{result.CascadePending=true;result.CascadeError="Cascade not confirmed; apply again in the panel"}else{result.CascadeApplied=true}
- }
  return result,nil
 }

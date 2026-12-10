@@ -103,6 +103,11 @@ class InstallerTests(unittest.TestCase):
         n=c["services"]["node"]
         self.assertIn("443:443/udp",n["ports"])
         self.assertNotIn("443:443/tcp",n["ports"])
+        for port in (9443,8081,8181,9090,10000):
+            for proto in ("tcp","udp"):
+                self.assertIn(f"{port}:{port}/{proto}",n["ports"])
+        self.assertNotIn("9999:9999/tcp",n["ports"])
+        self.assertNotIn("9999:9999/udp",n["ports"])
         self.assertIn("443:443/tcp",c["services"]["nginx"]["ports"])
         self.assertNotEqual(n["volumes"][0],c["services"]["panel"]["volumes"][0])
     def test_node_only(self):
@@ -262,19 +267,13 @@ class UninstallTests(unittest.TestCase):
         self.assertEqual(api.call_args.args[3]["expectedAddress"],"old.example.com")
         self.assertEqual(api.call_args.args[3]["address"],"new.example.com")
 
-    def test_replacement_uses_saved_route_or_explicit_legacy_choice(self):
+    def test_replacement_is_always_direct(self):
         from unittest.mock import patch
         replacement={"id":2,"name":"Moscow","address":"old.example.com"}
-        with patch.object(m,"api",return_value={"entryId":2,"exitId":1}), patch("builtins.input") as prompt:
-            self.assertEqual(m.choose_replacement_route("https://panel.example.com","token",replacement),{})
-            prompt.assert_not_called()
-        rows=[{"id":1,"name":"Finland","enable":True}]
-        with patch.object(m,"api",side_effect=[None,rows]), patch("builtins.input",return_value="1"):
-            route=m.choose_replacement_route("https://panel.example.com","token",replacement)
-        self.assertEqual(route["cascade"]["entryId"],2)
-        self.assertEqual(route["cascade"]["exitId"],1)
-        with patch.object(m,"api",side_effect=[None,rows]), patch("builtins.input",return_value="0"):
+        with patch.object(m,"api") as api, patch("builtins.input") as prompt:
             self.assertEqual(m.choose_replacement_route("https://panel.example.com","token",replacement),{"direct":True})
+            api.assert_not_called()
+            prompt.assert_not_called()
 
     def test_certificate_missing_is_not_success(self):
         from unittest.mock import patch

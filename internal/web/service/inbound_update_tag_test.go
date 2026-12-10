@@ -216,3 +216,19 @@ func TestNormalizeInboundShareAddressStrictDropsMtprotoCustomAddress(t *testing.
 		t.Fatalf("share fields = (%q, %q), want (listen, empty)", inbound.ShareAddrStrategy, inbound.ShareAddr)
 	}
 }
+
+func TestWPOStandardPortChangeKeepsIdentity(t *testing.T) {
+ setupConflictDB(t)
+ db:=database.GetDB()
+ ib:=model.Inbound{Tag:"in-443-tcp",Remark:"VLESS Reality",Port:443,Enable:true,Protocol:model.VLESS,Listen:"0.0.0.0",Settings:`{"clients":[],"decryption":"none"}`,StreamSettings:`{"network":"tcp","security":"reality"}`}
+ if err:=db.Create(&ib).Error;err!=nil{t.Fatal(err)}
+ update:=ib
+ update.Port=9443
+ got,_,err:=(&InboundService{}).UpdateInbound(&update)
+ if err!=nil{t.Fatal(err)}
+ var saved model.Inbound
+ if err=db.First(&saved,ib.Id).Error;err!=nil{t.Fatal(err)}
+ if saved.Tag!=ib.Tag||saved.Port!=9443||got.Id!=ib.Id||got.Tag!=ib.Tag{t.Fatalf("identity changed: %+v",saved)}
+ var count int64
+ if err=db.Model(&model.Inbound{}).Count(&count).Error;err!=nil||count!=1{t.Fatal(count,err)}
+}

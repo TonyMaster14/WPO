@@ -8,6 +8,7 @@ import {
   Modal,
   Result,
   Row,
+  Select,
   Spin,
   message,
 } from 'antd';
@@ -125,6 +126,13 @@ export default function InboundsPage() {
     for (const n of nodesList || []) map.set(n.id, n);
     return map;
   }, [nodesList]);
+
+  // A node has its own physical listener pair for subscription delivery.
+  // Show a single node's pair at a time rather than multiplying the main list.
+  const [selectedNode, setSelectedNode] = useState<number>();
+  const inboundNodeIds = useMemo(() => [...new Set(dbInbounds.map(ib => ib.nodeId ?? 0))].sort((a, b) => a - b), [dbInbounds]);
+  const activeNodeId = selectedNode != null && inboundNodeIds.includes(selectedNode) ? selectedNode : inboundNodeIds[0];
+  const visibleInbounds = useMemo(() => dbInbounds.filter(ib => (ib.nodeId ?? 0) === activeNodeId), [dbInbounds, activeNodeId]);
 
   const hasActiveNode = useMemo(
     () => (nodesList || []).some((n) => n.enable && n.status === 'online'),
@@ -758,14 +766,19 @@ export default function InboundsPage() {
                       <div className="wpo-summary-tile total">
                         <span className="wpo-summary-icon"><BarsOutlined aria-hidden /></span>
                         <span className="wpo-summary-label">{t('pages.inbounds.inboundCount')}</span>
-                        <span className="wpo-summary-count">{String(dbInbounds.length).padStart(2, '0')}</span>
+                        <span className="wpo-summary-count">{String(visibleInbounds.length).padStart(2, '0')}</span>
                       </div>
                     </div>
                   </Col>
 
                   <Col span={24}>
+                    {inboundNodeIds.length > 1 && (
+                      <Select aria-label="Нода" value={activeNodeId} onChange={setSelectedNode}
+                        style={{ minWidth: 180, maxWidth: '100%', marginBottom: 12 }}
+                        options={inboundNodeIds.map(id => ({ value: id, label: id === 0 ? t('pages.inbounds.localPanel') : nodesById.get(id)?.name || String(id) }))} />
+                    )}
                     <InboundList
-                      dbInbounds={dbInbounds}
+                      dbInbounds={visibleInbounds}
                       clientCount={clientCount}
                       onlineClients={onlineClients}
                       lastOnlineMap={lastOnlineMap}

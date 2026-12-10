@@ -12,6 +12,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/cascade"
 )
 
 // XraySettingService provides business logic for Xray configuration management.
@@ -32,6 +33,9 @@ func (s *XraySettingService) SaveXraySetting(newXraySettings string) error {
 	// back here. Strip it before validation/storage, otherwise we save
 	// garbage the next read can't recover from without this same call.
 	newXraySettings = UnwrapXrayTemplateConfig(newXraySettings)
+	cleaned, _, err := cascade.RemoveManaged(newXraySettings)
+	if err != nil { return err }
+	newXraySettings = cleaned
 	if err := s.CheckXrayConfig(newXraySettings); err != nil {
 		return err
 	}

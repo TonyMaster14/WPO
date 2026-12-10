@@ -38,6 +38,9 @@ sites = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sites)
 ROOT = Path("/opt/wpo")
 IMAGE = "wpo:0.4.29"
+WPO_INBOUND_PORTS = (443, 9443, 8081, 8181, 9090, 10000)
+WPO_EXTRA_PORTS = [f"{port}:{port}/{proto}" for port in WPO_INBOUND_PORTS if port != 443 for proto in ("tcp", "udp")]
+LEGACY_RELAY_PORTS = {"9999:9999/tcp", "9999:9999/udp"}
 COMPOSE = ["docker", "compose", "--project-name", "wpo", "-f", str(ROOT / "compose.json")]
 
 INSTALL_LOG = Path("/var/log/wpo-install.log")
@@ -270,7 +273,7 @@ def compose_config(panel, node, sub, tls=True):
             return {"image":IMAGE, "restart":"unless-stopped", "environment":{
                 "XUI_ENABLE_FAIL2BAN":"false","XUI_INIT_WEB_BASE_PATH":"/","XUI_PORT":"2053"},
                 "ports":ports, "volumes":[str(ROOT/name)+":/etc/x-ui","/etc/letsencrypt:/etc/letsencrypt:ro"]}
-        services["node"] = runtime("node", ["127.0.0.1:12053:2053","443:443/udp","999:999/tcp","9999:9999/tcp","9999:9999/udp"])
+        services["node"] = runtime("node", ["127.0.0.1:12053:2053","443:443/udp","999:999/tcp"] + WPO_EXTRA_PORTS)
         if panel:
             services["panel"] = runtime("panel", ["127.0.0.1:12054:2053"])
             services["panel"]["volumes"].append(str(ROOT/"backup-control")+":/run/wpo-backup:ro")
@@ -399,7 +402,7 @@ def standard_profiles(rows, node_id=None):
         if not isinstance(row,dict) or row.get("nodeId") not in (None,0) and node_id is None:
             continue
         if node_id is not None and row.get("nodeId")!=node_id: continue
-        if not row.get("enable") or row.get("port")!=443: continue
+        if not row.get("enable") or row.get("port") not in WPO_INBOUND_PORTS: continue
         proto=row.get("protocol")
         if proto not in ("vless","hysteria"): continue
         stream=api_object(row.get("streamSettings"))
@@ -414,7 +417,7 @@ def standard_profiles(rows, node_id=None):
                    and stream.get("hysteriaSettings",{}).get("version")==2)
         if not valid or proto in found: raise RuntimeError("Неоднозначное стандартное подключение: "+proto)
         found[proto]=row
-    if set(found)!={"vless","hysteria"}: raise RuntimeError("Не подтверждены оба стандартных подключения на 443")
+    if set(found)!={"vless","hysteria"}: raise RuntimeError("Не подтверждены оба стандартных подключения WPO")
     return found
 
 
@@ -504,28 +507,7 @@ def choose_replacement(base, token):
         print("Выберите номер из списка.",flush=True)
 
 def choose_replacement_route(base, token, replacement):
-    # The normal path uses a route saved by the panel. Older backups require a
-    # one-time explicit selection instead of assuming the server's role.
-    saved=api(base,token,"nodes/cascade/saved")
-    if saved is not None: return {}
-    rows=api(base,token,"nodes/list")
-    if not isinstance(rows,list): raise RuntimeError("Не удалось получить список нод")
-    peers=[n for n in rows if isinstance(n,dict) and isinstance(n.get("id"),int) and n["id"]>0
-           and n["id"]!=replacement["id"] and not n.get("transitive") and n.get("enable")]
-    options=[(None,"Прямое подключение без каскада")]
-    for n in peers:
-        options.append(({"entryId":replacement["id"],"exitId":n["id"],"domains":[],"block":False},
-                        "Входная нода → "+n["name"]))
-        options.append(({"entryId":n["id"],"exitId":replacement["id"],"domains":[],"block":False},
-                        n["name"]+" → выходная нода"))
-    print("Старый бэкап не содержит сохранённого маршрута. Укажите роль ноды:",flush=True)
-    for i,(_,label) in enumerate(options): print(f"{i}. {label}",flush=True)
-    while True:
-        choice=input("Выберите маршрут: ").strip()
-        if choice.isdecimal() and len(choice)<10 and 0<=int(choice)<len(options):
-            route=options[int(choice)][0]
-            return {"cascade":route} if route else {"direct":True}
-        print("Выберите номер из списка.",flush=True)
+    return {"direct": True}
 
 def node_label(name, country):
     name=name.strip()
@@ -601,7 +583,7 @@ def preflight(domains, expected_ips, resume=False):
     check_addresses(domains, expected_ips)
     # Check host ports across available IP families before any package changes.
     for port,kind in [(80,socket.SOCK_STREAM),(443,socket.SOCK_STREAM),(443,socket.SOCK_DGRAM),
-                      (2053,socket.SOCK_STREAM),(999,socket.SOCK_STREAM),(9999,socket.SOCK_STREAM),(9999,socket.SOCK_DGRAM),(12053,socket.SOCK_STREAM),(12054,socket.SOCK_STREAM)]:
+                      (2053,socket.SOCK_STREAM),(999,socket.SOCK_STREAM),(12053,socket.SOCK_STREAM),(12054,socket.SOCK_STREAM)] + [(port,kind) for port in WPO_INBOUND_PORTS if port != 443 for kind in (socket.SOCK_STREAM,socket.SOCK_DGRAM)]:
         for family,addr in [(socket.AF_INET,"0.0.0.0"),(socket.AF_INET6,"::")]:
             try: sock=socket.socket(family,kind)
             except OSError:
@@ -995,9 +977,6 @@ def install_impl(args):
     print("HTTPS, сайты, логотип и интерфейс проверены.",flush=True)
     if replacement is not None:
         print("Старая запись ноды и привязки сохранены.",flush=True)
-        if registered.get("cascadeApplied"): print("Сохранённый каскад применён.",flush=True)
-        if registered.get("cascadePending"):
-            print("ВНИМАНИЕ: каскад не подтверждён. Повторите применение в панели. Входная нода не должна обходить защиту.",flush=True)
 
     # Persist renewal hook and settings only after API registration succeeds.
     write(Path("/etc/letsencrypt/renewal-hooks/deploy/wpo.sh"),
@@ -1389,8 +1368,9 @@ def update_app():
                 raise RuntimeError("Версия действующей службы не совпадает: "+name+" ("+actual+" / "+expected+")")
             print(("Версия панели: " if name=="panel" else "Версия ноды: ")+actual,flush=True)
     ports = cfg["services"]["node"]["ports"]
-    bridge_ports = ["9999:9999/tcp", "9999:9999/udp"]
-    ports_changed = any(p not in ports for p in bridge_ports)
+    next_ports = [p for p in ports if p not in LEGACY_RELAY_PORTS]
+    next_ports.extend(p for p in WPO_EXTRA_PORTS if p not in next_ports)
+    ports_changed = next_ports != ports
     if all(mount in cfg["services"][name]["volumes"] for name in names) and not ports_changed:
         try:
             verify_versions()
@@ -1399,7 +1379,7 @@ def update_app():
         except Exception:
             print("Проверка версии не пройдена. Повторный запуск служб.",flush=True)
     backup()
-    ports.extend(p for p in bridge_ports if p not in ports)
+    cfg["services"]["node"]["ports"] = next_ports
     for name in names:
         volumes=cfg["services"][name]["volumes"]
         cfg["services"][name]["volumes"]=[v for v in volumes if ":/app/x-ui" not in v]+[mount]

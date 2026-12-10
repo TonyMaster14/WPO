@@ -27,6 +27,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/util/maskcompat"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/random"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/cascade"
 
 	"github.com/mattn/go-sqlite3"
 	"gorm.io/driver/postgres"
@@ -149,6 +150,7 @@ func initModels() error {
 			return err
 		}
 	}
+	if err := removeLegacyWPOCascade(); err != nil { return err }
 	if err := dropLegacyInboundPortUnique(); err != nil {
 		return err
 	}
@@ -3584,4 +3586,18 @@ func ValidateSQLiteDB(dbPath string) error {
 		return errors.New("sqlite integrity check failed: " + res)
 	}
 	return nil
+}
+
+func removeLegacyWPOCascade() error {
+ return db.Transaction(func(tx *gorm.DB) error {
+  var row model.Setting
+  err:=tx.Where("key = ?", "xrayTemplateConfig").First(&row).Error
+  if err!=nil&&!IsNotFound(err){return err}
+  if err==nil {
+   raw,changed,err:=cascade.RemoveManaged(row.Value)
+   if err!=nil{return err}
+   if changed {if err:=tx.Model(&row).Update("value",raw).Error;err!=nil{return err}}
+  }
+  return tx.Where("key = ?", "wpoCascadeRequest").Delete(&model.Setting{}).Error
+ })
 }

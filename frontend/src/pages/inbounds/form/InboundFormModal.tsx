@@ -789,6 +789,14 @@ export default function InboundFormModal({
       >
         <InputNumber min={isUdsListen ? 0 : 1} max={65535} />
       </FormField>
+      {((protocol === Protocols.VLESS && security === 'reality') || protocol === Protocols.HYSTERIA) && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 16 }}>
+          {[443, 9443, 8081, 8181, 9090, 10000].map(port => (
+            <Button key={port} size="small" type={wPort === port ? 'primary' : 'default'}
+              onClick={() => methods.setValue('port', port, { shouldDirty: true, shouldValidate: true })}>{port}</Button>
+          ))}
+        </div>
+      )}
 
       <Form.Item
         htmlFor={`${uid}-totalFlow`}

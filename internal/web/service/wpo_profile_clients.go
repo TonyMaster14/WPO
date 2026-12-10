@@ -18,8 +18,14 @@ func wpoAutoAttachNode(n *model.Node) bool {
   n.InboundSyncMode == "all"
 }
 
-func wpoProfile(ib *model.Inbound) string {
- if ib == nil || !ib.Enable || ib.Port != 443 || ib.NodeID == nil { return "" }
+func wpoPortSupported(port int) bool {
+ switch port { case 443, 9443, 8081, 8181, 9090, 10000: return true }
+ return false
+}
+
+// The installer tags identify the connection, not its current listening port.
+func wpoIngressKind(ib *model.Inbound) string {
+ if ib == nil { return "" }
  tag := strings.TrimPrefix(ib.Tag, nodeTagPrefix(ib.NodeID))
  var stream struct {
   Network string
@@ -28,14 +34,19 @@ func wpoProfile(ib *model.Inbound) string {
  }
  if json.Unmarshal([]byte(ib.StreamSettings), &stream) != nil { return "" }
  switch {
- case ib.Protocol == model.VLESS && ib.Remark == "VLESS Reality" && tag == "in-443-tcp" &&
+ case ib.Protocol == model.VLESS && tag == "in-443-tcp" &&
   stream.Network == "tcp" && stream.Security == "reality":
   return "vless"
- case ib.Protocol == model.Hysteria && ib.Remark == "Hysteria 2" && tag == "in-443-udp" &&
+ case ib.Protocol == model.Hysteria && tag == "in-443-udp" &&
   stream.Network == "hysteria" && stream.Security == "tls" && stream.HysteriaSettings.Version == 2:
   return "hysteria"
  }
  return ""
+}
+
+func wpoProfile(ib *model.Inbound) string {
+ if ib == nil || !ib.Enable || ib.NodeID == nil { return "" }
+ return wpoIngressKind(ib)
 }
 
 // Copy membership from matching profiles, not credentials from a remote node.
@@ -45,7 +56,7 @@ func wpoProfile(ib *model.Inbound) string {
 func extendWPOProfileClients(tx *gorm.DB, node *model.Node, newlyAdopted map[int]struct{}) (bool,error) {
  if !wpoAutoAttachNode(node) || len(newlyAdopted)==0 { return false,nil }
  var profiles []model.Inbound
- if err:=tx.Where("node_id IS NOT NULL AND enable = ? AND port = ?",true,443).Order("id ASC").Find(&profiles).Error;err!=nil{return false,err}
+ if err:=tx.Where("node_id IS NOT NULL AND enable = ?",true).Order("id ASC").Find(&profiles).Error;err!=nil{return false,err}
  var sources []model.Node
  if err:=tx.Where("enable = ? AND scheme = ? AND port = ? AND tls_verify_mode = ? AND inbound_sync_mode = ?",true,"https",2053,"verify","all").Find(&sources).Error;err!=nil{return false,err}
  trusted:=map[int]string{}

@@ -2183,7 +2183,13 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 				return err
 			}
 		}
-		if oldTagWasAuto && inbound.Tag == tag {
+		if wpoIngressKind(&running) != "" {
+			// Stable identity across port edits and downstream reconciliation.
+			if inbound.Port != running.Port && !wpoPortSupported(inbound.Port) {
+				return common.NewError("WPO: choose port 443, 9443, 8081, 8181, 9090 or 10000")
+			}
+			inbound.Tag = running.Tag
+		} else if oldTagWasAuto && inbound.Tag == tag {
 			inbound.Tag = ""
 		}
 		resolvedTag, err := s.resolveInboundTag(inbound, inbound.Id)

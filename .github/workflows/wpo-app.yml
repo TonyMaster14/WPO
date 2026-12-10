@@ -29,8 +29,60 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Node display IP tests
-        run: go test ./internal/web/controller -run '^TestResolveNodeDisplayIPLiteral$'
+      - name: Node display and installation tests
+        run: go test ./internal/web/controller -run '^(TestResolveNodeDisplayIPLiteral|TestInstallation.*)
+      - name: Subscription device limit and privacy tests
+        run: go test ./internal/sub -run '^TestSubscription(Hwid|DeviceList)'
+      - name: Host binding and node adoption tests
+        run: go test ./internal/web/service -run 'Test.*(Host|CascadeRUFIN|WPOReplacement|NodeDelete_BlocksWhenInboundsAttached|WPOStandardPortChange)'
+      - name: Happ expiry and personal subscription page tests
+        run: go test ./internal/sub -run '^(TestHappDisplayUserinfo|TestSubscriptionProfileModesFromSavedSettings|TestSubscriptionClientQRImportReturnsNodes|TestCascadeRUFINSubscriptionQRImport|TestFormatEndpointsRawViewBypassesBrowserPage)$'
+      - name: Cascade tests
+        run: go test ./internal/web/cascade
+      - name: Cascade automatic subscription settings tests
+        run: go test ./internal/web/service -run '^TestCascadeRUFIN'
+      - name: RU-FIN JSON subscription tests
+        run: go test ./internal/sub -run 'Test(SubJson_RUFINServiceSpecificRouting|SubJson_BakedRouting|ParseJsonRoutingSpec)'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: RU-FIN frontend tests
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test -- src/test/happ-presets.test.ts src/test/happ-settings-presets.test.tsx src/test/app-sidebar.test.tsx src/test/premium-settings-content.test.tsx src/test/happ-settings-tun-mode.test.tsx src/test/incy-settings-content.test.tsx src/test/observatory-settings-tab.test.tsx src/test/i18n-dead-keys.test.ts src/test/dashboard-public-ip.test.tsx src/test/premium-dashboard.test.tsx src/test/container-history.test.tsx src/test/hosts-reorder.test.tsx src/test/grouped-inbound-options.test.ts src/test/host-inbound-picker.test.tsx src/test/compact-cascade.test.tsx src/test/node-enrollment.test.tsx src/test/node-list-a11y.test.tsx src/test/node-list-rowkey.test.tsx src/test/node-list-rerender.test.tsx src/test/node-metrics-availability.test.tsx src/test/clients-summary.test.tsx src/test/clients-row-cells-memo.test.tsx src/test/inbounds-ws-identity.test.tsx src/test/sub-page-model.test.ts src/test/sapphire-subscription.test.tsx src/test/client-qr-modal.test.tsx
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/docker/Dockerfile
+          target: wpo-app
+          platforms: linux/amd64
+          outputs: type=local,dest=out
+          cache-from: type=gha,scope=wpo-app
+          cache-to: type=gha,scope=wpo-app,mode=max
+      - name: Smoke test subscription response headers
+        run: |
+          docker pull nginx:1.28-alpine
+          python3 deploy/wpo/tests/smoke_subscription_proxy.py
+      - name: Smoke test fresh runtime databases
+        run: |
+          docker pull ghcr.io/tonymaster14/wpo:wpo-0.4.29
+          docker save ghcr.io/tonymaster14/wpo:wpo-0.4.29 | gzip -1 > wpo-runtime-amd64.tar.gz
+          sha256sum wpo-runtime-amd64.tar.gz > wpo-runtime-amd64.tar.gz.sha256
+          docker image rm ghcr.io/tonymaster14/wpo:wpo-0.4.29
+          docker load -i wpo-runtime-amd64.tar.gz
+          python3 deploy/wpo/tests/smoke_runtime.py out/x-ui
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gzip -n -9 -c out/x-ui > wpo-amd64.gz
+          sha256sum wpo-amd64.gz > wpo-amd64.gz.sha256
+          gh release create "wpo-app-${GITHUB_SHA}" wpo-amd64.gz wpo-amd64.gz.sha256 wpo-runtime-amd64.tar.gz wpo-runtime-amd64.tar.gz.sha256 --target "$GITHUB_SHA" --title "WPO · ${GITHUB_SHA:0:7}" --notes "Готовая сборка WPO для Ubuntu 24.04 LTS (amd64). Установка панели и ноды или дополнительной ноды, обновление без сборки на VPS. Перед публикацией пройдены тесты установщика, интерфейса, подписок Nginx и чистых контейнеров. Команды установки и восстановления — в README.md. Реальная установка с DNS и ACME проверяется отдельно." --latest
+
       - name: Subscription device limit and privacy tests
         run: go test ./internal/sub -run '^TestSubscription(Hwid|DeviceList)'
       - name: Host binding and node adoption tests

@@ -1,7 +1,6 @@
 package controller
 
 import (
-	"github.com/mhsanaei/3x-ui/v3/internal/web/cascade"
 	"context"
 	"errors"
 	"fmt"
@@ -15,7 +14,6 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/middleware"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/service/panel"
 
 	"github.com/gin-gonic/gin"
 )
@@ -36,9 +34,6 @@ func (a *NodeController) initRouter(g *gin.RouterGroup) {
 	g.GET("/addresses", a.addresses)
 	g.GET("/installation", a.listInstallations)
 	g.POST("/installation", a.updateInstallation)
-	g.GET("/cascade/saved", a.savedCascade)
-	g.POST("/cascade", a.configureCascade)
-	g.POST("/cascade/:role", a.configureCascadeNode)
 	g.GET("/get/:id", a.get)
 	g.GET("/webCert/:id", a.webCert)
 
@@ -454,42 +449,6 @@ func (a *NodeController) history(c *gin.Context) {
 	jsonObj(c, a.nodeService.AggregateNodeMetric(id, metric, bucket, 60), nil)
 }
 
-func (a *NodeController) configureCascade(c *gin.Context) {
- var req service.CascadeRequest
- if err:=c.ShouldBindJSON(&req);err!=nil{jsonMsg(c,"Invalid cascade request",err);return}
-
- // Validate the subscription payload before changing either node.
- var profile string
- if !req.Block {
-  var err error
-  profile,err=service.CascadeRUFINProfile(req.Domains)
-  if err!=nil{jsonMsg(c,"Cascade not applied",err);return}
- }
- if err:=a.nodeService.ConfigureCascade(c.Request.Context(),req);err!=nil{jsonMsg(c,"Cascade not applied",err);return}
- if !req.Block {
-  if err:=(&service.SettingService{}).ApplyCascadeRUFIN(profile);err!=nil{
-   jsonMsg(c,"Каскад на нодах применён, но настройки RU-FIN не сохранены. Повторите применение.",err)
-   return
-  }
-  // Existing subscription controllers snapshot these settings at startup.
-  // Schedule the same restart as the settings page, after returning the response.
-  if err:=(&panel.PanelService{}).RestartPanel(3*time.Second);err!=nil{
-   jsonMsg(c,"Каскад и RU-FIN сохранены, но перезапуск панели не выполнен.",err)
-   return
-  }
- }
- jsonObj(c,gin.H{"applied":true,"routingEnabled":!req.Block,"restartScheduled":!req.Block},nil)
-}
-
-func (a *NodeController) configureCascadeNode(c *gin.Context) {
- var spec cascade.Spec
- if err:=c.ShouldBindJSON(&spec);err!=nil{jsonMsg(c,"Invalid cascade request",err);return}
- secret,err:=service.ConfigureCascadeNode(c.Param("role"),spec)
- if err!=nil{jsonMsg(c,"Cascade not applied",err);return}
- if c.Param("role")!="relay"{secret=""}
- jsonObj(c,gin.H{"secret":secret},nil)
-}
-
 func (a *NodeController) replaceWPO(c *gin.Context) {
  id, err := strconv.Atoi(c.Param("id"))
  if err != nil || id <= 0 { jsonMsg(c,"Invalid node ID",fmt.Errorf("invalid node ID")); return }
@@ -501,7 +460,3 @@ func (a *NodeController) replaceWPO(c *gin.Context) {
  jsonObj(c,view,nil)
 }
 
-func (a *NodeController) savedCascade(c *gin.Context) {
- req,err:=a.nodeService.SavedCascade()
- jsonObj(c,req,err)
-}
