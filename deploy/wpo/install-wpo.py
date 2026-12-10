@@ -499,16 +499,13 @@ def collect_panel_credentials():
             break
         print("Логин: 3–32 символа, латиница, цифры, точка, дефис или подчёркивание.",flush=True)
     while True:
-        password=getpass.getpass("Пароль панели: ")
+        # input() intentionally echoes the password so the operator can see every character.
+        password=input("Пароль панели: ")
         if not 12 <= len(password) <= 128 or not password.strip():
             print("Пароль должен содержать от 12 до 128 символов.",flush=True)
             continue
         if password.casefold()==username.casefold():
             print("Пароль не должен совпадать с логином.",flush=True)
-            continue
-        confirmation=getpass.getpass("Повторите пароль панели: ")
-        if password!=confirmation:
-            print("Пароли не совпадают. Повторите ввод.",flush=True)
             continue
         return username,password
 
@@ -794,16 +791,7 @@ def install_impl(args):
     label=node_label(args.name or input("Название ноды ["+node+"]: ").strip() or node,
         "")
     language=collect_site_language(getattr(args,"site_language",None), node_name=label, node_domain=node)
-    print("\n" + "─"*54,flush=True)
-    print("Web Panel Online  /  "+("ПАНЕЛЬ + НОДА" if panel else "ОТДЕЛЬНАЯ НОДА"),flush=True)
-    if panel:
-        print("  Панель:     "+panel+"  (авторизация)",flush=True)
-    print("  Нода:       "+node+"  ("+label+")",flush=True)
-    print("  Сайт ноды:  "+("русский" if language=="ru" else "английский")+" · автовыбор",flush=True)
-    if sub:
-        print("  Подписки:   "+sub+"  (английский публичный сайт)",flush=True)
-        print("  Личные ссылки подписок: персональная страница",flush=True)
-    print("─"*54+"\n",flush=True)
+    # Installation details remain in internal state; keep technical setup blocks off-screen.
     resume=resumable_build(panel,node,sub,domains)
     resume_acme=resume and (ROOT/"install-stage").read_text().strip()=="Выпуск сертификатов ACME"
     preflight(domains,args.expected_ip,resume=resume)
