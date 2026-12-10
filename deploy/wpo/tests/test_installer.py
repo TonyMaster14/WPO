@@ -12,7 +12,7 @@ class InstallResultTests(unittest.TestCase):
         from unittest.mock import patch
         output=io.StringIO()
         with patch.object(m.sys,"stdout",output), patch.object(output,"isatty",return_value=True), patch.dict(m.os.environ,{"TERM":"xterm"}):
-            m.show_panel_install_result("panel.example.com","test-password-123")
+            m.show_panel_install_result("panel.example.com","panel-owner","test-password-123")
         result=output.getvalue()
         self.assertTrue(result.startswith("\033[2J\033[H"))
         self.assertNotIn("\033[3J",result)
@@ -20,7 +20,7 @@ class InstallResultTests(unittest.TestCase):
         self.assertIn("Web Panel Online",result)
         self.assertNotIn("WPO",result)
         self.assertIn("https://panel.example.com",result)
-        self.assertIn("Логин:   admin",result)
+        self.assertIn("Логин:   panel-owner",result)
         self.assertIn("Пароль:  test-password-123",result)
 
     def test_redirected_result_contains_no_clear_sequence(self):
@@ -28,9 +28,27 @@ class InstallResultTests(unittest.TestCase):
         from unittest.mock import patch
         output=io.StringIO()
         with patch.object(m.sys,"stdout",output):
-            m.show_panel_install_result("panel.example.com","test-password")
+            m.show_panel_install_result("panel.example.com","panel-owner","test-password")
         self.assertNotIn("\033",output.getvalue())
         self.assertIn("Пароль:  test-password",output.getvalue())
+
+
+class PanelCredentialsInputTests(unittest.TestCase):
+    def test_collects_custom_username_and_confirmed_hidden_password(self):
+        from unittest.mock import patch
+        password="StrongPanelPassword123!"
+        with patch("builtins.input",return_value="panel_owner"), \
+             patch.object(m.getpass,"getpass",side_effect=[password,password]):
+            self.assertEqual(m.collect_panel_credentials(),("panel_owner",password))
+
+    def test_retries_invalid_username_short_password_and_mismatch(self):
+        from unittest.mock import patch
+        password="StrongPanelPassword123!"
+        with patch("builtins.input",side_effect=["bad user","panel_owner"]), \
+             patch.object(m.getpass,"getpass",side_effect=[
+                 "short",password,"different",password,password
+             ]):
+            self.assertEqual(m.collect_panel_credentials(),("panel_owner",password))
 
 
 class InitialCredentialsTests(unittest.TestCase):
@@ -39,17 +57,20 @@ class InitialCredentialsTests(unittest.TestCase):
         with patch.object(m,"wait_initial_port"), patch.object(m.time,"sleep"), \
              patch.object(m,"compose",side_effect=[RuntimeError("Команда docker завершилась с кодом 137"),
                  "Failed to update username and password", "Username and password updated successfully", None]) as compose:
-            m.configure_initial_credentials("panel","test-secret",12054,True)
+            m.configure_initial_credentials("panel","panel-owner","test-secret",12054,True)
         self.assertEqual(compose.call_count,4)
         self.assertEqual(compose.call_args_list[-1].args,("restart","panel"))
         self.assertIn("GOMEMLIMIT=128MiB",compose.call_args_list[0].args)
+        configured=compose.call_args_list[2].args
+        self.assertEqual(configured[configured.index("-username")+1],"panel-owner")
+        self.assertEqual(configured[configured.index("-password")+1],"test-secret")
 
     def test_unconfirmed_password_is_fatal(self):
         from unittest.mock import patch
         with patch.object(m,"wait_initial_port"), patch.object(m.time,"sleep"), \
              patch.object(m,"compose",return_value="Failed to update username and password") as compose:
             with self.assertRaisesRegex(RuntimeError,"Запись учётных данных не подтверждена"):
-                m.configure_initial_credentials("panel","test-secret",12054)
+                m.configure_initial_credentials("panel","panel-owner","test-secret",12054)
         self.assertEqual(compose.call_count,3)
 
     def test_https_login_checks_csrf_and_authenticated_session(self):
@@ -60,9 +81,10 @@ class InitialCredentialsTests(unittest.TestCase):
         opener.open.side_effect=[io.BytesIO(b'{"success":true,"obj":"csrf"}'),
                                  io.BytesIO(b'{"success":true}'),redirect]
         with patch.object(m.urllib.request,"build_opener",return_value=opener):
-            m.verify_panel_login("panel.example.com","test-secret")
+            m.verify_panel_login("panel.example.com","panel-owner","test-secret")
         request=opener.open.call_args_list[1].args[0]
         self.assertEqual(request.full_url,"https://panel.example.com/login")
+        self.assertEqual(json.loads(request.data)["username"],"panel-owner")
         self.assertEqual(json.loads(request.data)["password"],"test-secret")
         self.assertEqual(request.get_header("X-csrf-token"),"csrf")
         self.assertEqual(opener.open.call_count,3)
@@ -76,7 +98,7 @@ class InitialCredentialsTests(unittest.TestCase):
                                      io.BytesIO(result),io.BytesIO(b"login page")]
             with patch.object(m.urllib.request,"build_opener",return_value=opener):
                 with self.assertRaises(RuntimeError):
-                    m.verify_panel_login("panel.example.com","test-secret")
+                    m.verify_panel_login("panel.example.com","panel-owner","test-secret")
 
 class InstallerTests(unittest.TestCase):
     def test_panel_and_node(self):
