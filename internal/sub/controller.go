@@ -402,7 +402,13 @@ func (a *SUBController) configuredSubscriptionPathOwner(candidate string) string
 // shown in the page summary).
 func (a *SUBController) maybeServeSubPage(c *gin.Context) bool {
 	accept := c.GetHeader("Accept")
-	wantsHTML := strings.Contains(strings.ToLower(accept), "text/html") || c.Query("html") == "1" || strings.EqualFold(c.Query("view"), "html")
+	explicitHTML := c.Query("html") == "1" || strings.EqualFold(c.Query("view"), "html")
+	userAgent := c.GetHeader("User-Agent")
+	// A subscription client may advertise HTML support in Accept. Never
+	// substitute a web page for its subscription unless explicitly requested.
+	wantsHTML := explicitHTML || (!strings.EqualFold(c.Query("view"), "raw") &&
+		!IsHappClient(userAgent) && !IsIncyClient(userAgent) &&
+		strings.Contains(strings.ToLower(accept), "text/html"))
 	if !wantsHTML {
 		return false
 	}

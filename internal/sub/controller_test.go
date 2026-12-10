@@ -885,3 +885,33 @@ func TestSubscriptionRouteGroupsAreNotCacheable(t *testing.T) {
 		})
 	}
 }
+
+func TestSubscriptionClientQRImportReturnsNodes(t *testing.T) {
+	seedSubDB(t)
+	seedSubInbound(t, "s1", "qr", 4492, 1, `{"network":"tcp","security":"none"}`)
+	gin.SetMode(gin.TestMode)
+	oldDistFS := distFS
+	distFS = testDistFS
+	t.Cleanup(func() { distFS = oldDistFS })
+	router := gin.New()
+	NewSUBController(router.Group("/"), WithSUBEncryption(false), WithSUBJsonEnabled(true))
+	for _, ua := range []string{"Happ/1.2.0", "INCY/1.0.0/ios", "Mozilla/5.0"} {
+		for _, path := range []string{"/sub/s1", "/sub/s1?view=raw", "/sub/s1?html=1", "/json/s1?view=raw"} {
+			t.Run(ua+path, func(t *testing.T) {
+				req := httptest.NewRequest(http.MethodGet, "http://sub.example.com"+path, nil)
+				req.Header.Set("Accept", "text/html, */*")
+				req.Header.Set("User-Agent", ua)
+				resp := httptest.NewRecorder()
+				router.ServeHTTP(resp, req)
+				html := strings.HasPrefix(resp.Header().Get("Content-Type"), "text/html")
+				wantHTML := strings.Contains(path,"html=1") || (ua=="Mozilla/5.0" && path=="/sub/s1")
+				if resp.Code != http.StatusOK || html != wantHTML {
+					t.Fatalf("status=%d HTML=%v want HTML=%v",resp.Code,html,wantHTML)
+				}
+				if !wantHTML && !strings.Contains(resp.Body.String(),"vless") {
+					t.Fatal("subscription response contains no VLESS node")
+				}
+			})
+		}
+	}
+}
