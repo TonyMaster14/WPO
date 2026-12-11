@@ -24,3 +24,5 @@ The WPO React sidebar and original dashboard metric cards are now connected to t
 ## Engine regression triage
 
 The original upstream suite remains unchanged in its own CI job. A second job supplies missing imported modules and helpers to extracted test functions, and updates the CDN test's mocked response header to match the pinned implementation. No failures are suppressed. SSH password type and length are now checked before attempting a connection; explicit host-key confirmation remains mandatory. The old inline SSH setup tests expect a different interface and must not be made to pass by removing fingerprint validation. Real VPS and Happ client validation remain release blockers.
+
+Sapphire now offers an explicit standard and JSON import URL for eligible accounts, retains automatic selection, hides unsupported automatic import on manual-only accounts, and refreshes the actual device list. The native engine forms inherit WPO card and input colors without changing authenticated handlers. External feeds deliberately do not advertise a partial JSON export. Browser and adapter tests are required before promotion.

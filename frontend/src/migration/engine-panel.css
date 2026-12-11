@@ -9,3 +9,27 @@ html[data-theme=ultra-dark] body.dark.panel-v3{--v3-head:#09090d;--surface:#1010
 .wpo-native-controls{margin-top:16px}
 .wpo-native-controls>summary{cursor:pointer;padding:12px;border:1px solid var(--line);border-radius:8px}
 @media(max-width:768px){body.wpo-nav-mounted .workspace>main{padding:64px 12px 12px}#wpo-engine-sidebar{width:0}}
+
+/* Native engine tabs share the WPO palette and card treatment without replacing
+   validated form fields, routes or CSRF tokens. */
+body.dark.panel-v3.wpo-nav-mounted {
+  --v3-primary:#408bfa;--v3-head:#111d32;--surface:#17243b;--raised:#1a2945;
+  --line:#304a72;--input:#111d32;--text:#e4edff;--muted:#a9bad4;--accent:#408bfa;
+  --tint:#193965;
+}
+body.dark.panel-v3.wpo-nav-mounted .workspace>main :is(.card,.block,.node-card,.local-node-card){
+  border-color:var(--line);border-radius:10px;
+  background:linear-gradient(180deg,var(--raised),var(--surface));
+}
+body.panel-v3.wpo-nav-mounted .workspace>main :is(.btn,input,select,textarea,dialog){
+  border-radius:8px;
+}
+body.panel-v3.wpo-nav-mounted .workspace>main :is(input,select,textarea):focus-visible{
+  outline:2px solid var(--accent);outline-offset:1px;
+}
+body.panel-v3.wpo-nav-mounted .workspace>main :is(table,.table-wrap,.table-scroll){
+  max-width:100%;
+}
+html[data-theme=ultra-dark] body.dark.panel-v3.wpo-nav-mounted{
+  --surface:#101013;--raised:#1a1a1e;--line:#303037;--input:#09090d;--tint:#192438;
+}

@@ -37,6 +37,27 @@ class SapphireAdapter(unittest.TestCase):
         self.assertNotIn("</script><script>alert(1)</script>",body)
         self.assertIn("/wpp-sub/_sapphire/assets/",body)
 
+    def test_manual_only_account_does_not_advertise_import(self):
+        data=sapphire.snapshot(self.sub,self.profiles,self.traffic,self.url)
+        self.assertEqual(data["subUrl"],"")
+        self.assertNotIn("subJsonUrl",data)
+        self.assertIn("manualConfigsUrl",data)
+
+    def test_local_import_exposes_separate_json_and_link_formats(self):
+        self.sub["connections"]=[{"protocol":"vless"},{"protocol":"hysteria"}]
+        data=sapphire.snapshot(self.sub,self.profiles,self.traffic,self.url)
+        self.assertEqual(data["subUrl"],self.url)
+        self.assertEqual(data["subJsonUrl"],self.url+"?format=json")
+        self.assertEqual(data["subLinksUrl"],self.url+"?format=links")
+        self.assertNotIn("manualConfigsUrl",data)
+
+    def test_external_feed_never_advertises_incomplete_json(self):
+        self.sub["connections"]=[{"protocol":"vless"}]
+        with patch.object(sapphire.external,"configured",return_value=True):
+            data=sapphire.snapshot(self.sub,self.profiles,self.traffic,self.url)
+        self.assertNotIn("subJsonUrl",data)
+        self.assertEqual(data["subLinksUrl"],self.url+"?format=links")
+
     def test_asset_isolation(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)

@@ -66,6 +66,21 @@ describe('Sapphire personal page', () => {
     expect(qr.getAttribute('aria-expanded')).toBe('false');
     copy.mockRestore();
   });
+  it('copies explicit JSON and standard subscription URLs, preserving the raw view', async () => {
+    const fixture=window.__SUB_PAGE_DATA__!;
+    fixture.subJsonUrl=url+'?format=json';
+    fixture.subLinksUrl=url+'?format=links';
+    const copy=vi.spyOn(ClipboardManager,'copyText').mockResolvedValue(true);
+    try {
+      render(<Page/>);
+      fireEvent.click(screen.getByRole('button',{name:'JSON'}));
+      fireEvent.click(screen.getByRole('button',{name:/Copy link/}));
+      await waitFor(()=>expect(copy).toHaveBeenLastCalledWith(url+'?format=json&view=raw'));
+      fireEvent.click(screen.getByRole('button',{name:'Standard'}));
+      fireEvent.click(screen.getByRole('button',{name:/Copy link/}));
+      await waitFor(()=>expect(copy).toHaveBeenLastCalledWith(url+'?format=links&view=raw'));
+    } finally {copy.mockRestore();delete fixture.subJsonUrl;delete fixture.subLinksUrl;}
+  });
   it('never reports successful copying when the clipboard fails', async () => {
     const copy = vi.spyOn(ClipboardManager, 'copyText').mockResolvedValue(false);
     render(<Page />);

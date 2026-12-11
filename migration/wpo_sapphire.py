@@ -4,6 +4,8 @@ from pathlib import Path
 import re
 from urllib.parse import urlsplit, urlunsplit, urlencode
 import wpp_access
+import wpp_external_subscriptions as external
+from wpp_subscriptions import IMPORT_PROTOCOLS
 
 ROOT = Path(__file__).resolve().parent / "wpo-sapphire"
 ASSET_PREFIX = "/wpp-sub/_sapphire/assets/"
@@ -25,9 +27,22 @@ def snapshot(subscription, profiles, traffic_state, public_url):
             "deviceSummary":{"limit":limit,"registered":len(devices) if limit else 0,
             "devices":[{"model":str(d.get("name") or "Устройство"),"os":"","app":"","appVersion":"",
                         "lastSeen":max(0,int(d.get("last_seen",0) or 0))*1000} for d in devices] if limit else []}}
-    if any(isinstance(c,dict) and c.get("protocol") not in ("vless","hysteria") for c in subscription.get("connections",[])):
-        parts=urlsplit(public_url)
-        data["manualConfigsUrl"]=urlunsplit((parts.scheme,parts.netloc,parts.path,urlencode({"view":"configs"}),""))
+    specs=[c for c in subscription.get("connections",[]) if isinstance(c,dict)]
+    can_import=any(c.get("protocol") in IMPORT_PROTOCOLS for c in specs)
+    has_external=external.configured(subscription)
+    parts=urlsplit(public_url)
+    def variant(**query):
+        return urlunsplit((parts.scheme,parts.netloc,parts.path,urlencode(query),""))
+    # External feeds may contain protocols that the Xray JSON exporter cannot
+    # express. Never advertise an explicit JSON link that silently drops them.
+    if can_import and not has_external:
+        data["subJsonUrl"]=variant(format="json")
+    if can_import or has_external:
+        data["subLinksUrl"]=variant(format="links")
+    elif specs:
+        data["subUrl"]=""
+    if any(c.get("protocol") not in IMPORT_PROTOCOLS for c in specs):
+        data["manualConfigsUrl"]=variant(view="configs")
     return data
 
 def render(subscription, profiles, traffic_state, public_url="", *unused):

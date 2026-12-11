@@ -93,6 +93,7 @@ export default function SubPage() {
   const [app, setApp] = useState<SapphireApp>('Happ');
   const [platform, setPlatform] = useState<SapphirePlatform>(() => sapphirePlatform(navigator.userAgent));
   const [qr, setQr] = useState(false);
+  const [format,setFormat]=useState<'auto'|'links'|'json'>('auto');
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle');
   const [expanded, setExpanded] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -115,7 +116,7 @@ export default function SubPage() {
         if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return;
         const next: SubPageData = await response.json();
         if (next.sId !== initial.sId || typeof next.enabled !== 'boolean') return;
-        setData(old => ({ ...old, ...next, deviceSummary: next.enabled ? old.deviceSummary : undefined }));
+        setData(old => ({ ...old, ...next, deviceSummary: next.enabled ? (next.deviceSummary ?? old.deviceSummary) : undefined }));
       } catch {
         // Keep the last confirmed snapshot on transient errors.
       } finally { pending = false; }
@@ -126,7 +127,8 @@ export default function SubPage() {
     return () => { controller.abort(); clearInterval(interval); document.removeEventListener('visibilitychange', visible); if (timer.current) clearTimeout(timer.current); };
   }, []);
 
-  const url = subscriptionImportURL(initial.subUrl || '');
+  const requestedUrl=format==='json' ? data.subJsonUrl : format==='links' ? data.subLinksUrl : data.subUrl;
+  const url = subscriptionImportURL(requestedUrl || data.subUrl || '');
   const importUrl = sapphireImport(app, url);
   const title = data.subTitle || 'VPN';
   const download = Number(data.downloadByte || 0);
@@ -167,6 +169,11 @@ export default function SubPage() {
           <Stat label={tr('Загрузка / Отдача', 'Download / Upload')} value={compactTransfer(download, upload, lang)} color="#71deed"/>
         </div>
         {url && <>
+          {(data.subLinksUrl || data.subJsonUrl) && <div className="sapphire-segment" role="group" aria-label={tr('Формат подписки','Subscription format')}>
+            <button type="button" className={format==='auto'?'is-selected':''} aria-pressed={format==='auto'} onClick={()=>{setFormat('auto');setCopyState('idle')}}>{tr('Авто','Auto')}</button>
+            {data.subLinksUrl && <button type="button" className={format==='links'?'is-selected':''} aria-pressed={format==='links'} onClick={()=>{setFormat('links');setCopyState('idle')}}>{tr('Обычная','Standard')}</button>}
+            {data.subJsonUrl && <button type="button" className={format==='json'?'is-selected':''} aria-pressed={format==='json'} onClick={()=>{setFormat('json');setCopyState('idle')}}>JSON</button>}
+          </div>}
           <div className="sapphire-actions">
             <button type="button" className={copyState === 'copied' ? 'is-selected' : ''} onClick={() => void copy()}>
               <span className="sapphire-action-icon">{copyState === 'copied' ? <CheckOutlined/> : <CopyOutlined/>}</span>
