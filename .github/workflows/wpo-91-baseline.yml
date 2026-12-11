@@ -1,4 +1,4 @@
-name: WPO 92 - Reality candidate (no release)
+name: WPO 92 - validated test candidate
 on:
   push:
     branches: [wpo-2-migration]
@@ -248,3 +248,40 @@ jobs:
           WPO_CADDY_BIN: ${{ github.workspace }}/.migration/caddy-test/caddy-forwardproxy-naive/caddy
           WPO_XRAY_BIN: ${{ github.workspace }}/.migration/xray-test/xray
         run: python3 -m unittest discover -s migration/tests -p test_reality_only.py -v
+
+  publish-wpo92-test:
+    if: github.ref == 'refs/heads/wpo-2-migration' && github.event.head_commit.message == 'WPO 92: assemble and publish approved test candidate'
+    needs: [wpo-engine-package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v1.0.0-build92
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: wpo92-INTERNAL-not-for-deployment
+          path: stage
+      - name: Verify the tested package and publish only a prerelease
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite." >&2
+            exit 1
+          fi
+          old=wpo-v1.0.0-build92-INTERNAL.tar.gz
+          (cd stage; sha256sum --strict -c "$old.sha256")
+          mkdir release
+          mv "stage/$old" release/wpo-v1.0.0-build92-test.tar.gz
+          (cd release; sha256sum wpo-v1.0.0-build92-test.tar.gz > wpo-v1.0.0-build92-test.tar.gz.sha256)
+          cp migration/bootstrap-wpo92-test.sh release/bootstrap-wpo.sh
+          bash -n release/bootstrap-wpo.sh
+          gh release create "$TAG" release/* --target "$GITHUB_SHA" --title "WPO v1.0.0 — build 92 (test)" --prerelease --latest=false --notes-file migration/wpo92-release-notes.md
+          gh release view "$TAG" --json url,isPrerelease,isDraft,assets

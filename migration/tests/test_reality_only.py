@@ -139,9 +139,22 @@ class RealityOnly(unittest.TestCase):
                         except subprocess.TimeoutExpired:proc.kill();proc.wait()
                 stack.callback(stop)
                 return proc
+            class Echo(BaseHTTPRequestHandler):
+                def do_GET(self):
+                    body=b"WPO-REALITY-ROUNDTRIP"
+                    self.send_response(200);self.send_header("Content-Length",str(len(body)));self.end_headers();self.wfile.write(body)
+                def log_message(self,*args):pass
+            echo=ThreadingHTTPServer(("127.0.0.1",0),Echo)
+            thread=threading.Thread(target=echo.serve_forever,daemon=True);thread.start()
+            def close_echo():
+                echo.shutdown();echo.server_close();thread.join(2)
+            stack.callback(close_echo)
             inbound=ip.inbound(cfg,[{"id":UUID}])
             server=root/"server.json"
-            server.write_text(json.dumps({"log":{"loglevel":"warning"},"inbounds":[inbound],"outbounds":[{"protocol":"freedom","tag":"direct"}]}))
+            # Xray 26.7.28 blocks private destinations for VLESS by default.
+            # Permit ONLY this isolated echo fixture in the test config. The
+            # production configuration retains its private-network protection.
+            server.write_text(json.dumps({"log":{"loglevel":"warning"},"inbounds":[inbound],"outbounds":[{"protocol":"freedom","tag":"direct","settings":{"finalRules":[{"action":"allow","network":"tcp","ip":["127.0.0.1/32"],"port":str(echo.server_port)}]}}]}))
             link=ip.link(cfg,UUID,"WPO")
             outbound=routing._vless_outbound(link)
             outbound["settings"]["vnext"][0].update(address="127.0.0.1",port=24443)
@@ -153,16 +166,7 @@ class RealityOnly(unittest.TestCase):
             ha=root/"ha.cfg";ha.write_text(gateway.haproxy_text(public_port=24443).replace("bind 0.0.0.0:24443","bind 127.0.0.1:24443").replace("    user haproxy\n    group haproxy\n",""))
             hp=launch("gateway",["haproxy","-db","-f",str(ha)])
             client_process=launch("client",[binary,"run","-config",str(client)])
-            class Echo(BaseHTTPRequestHandler):
-                def do_GET(self):
-                    body=b"WPO-REALITY-ROUNDTRIP"
-                    self.send_response(200);self.send_header("Content-Length",str(len(body)));self.end_headers();self.wfile.write(body)
-                def log_message(self,*args):pass
-            echo=ThreadingHTTPServer(("127.0.0.1",0),Echo)
-            thread=threading.Thread(target=echo.serve_forever,daemon=True);thread.start()
-            def close_echo():
-                echo.shutdown();echo.server_close();thread.join(2)
-            stack.callback(close_echo)
+            failures=[]
             for _ in range(5):
                 if any(p.poll() is not None for p in (server_process,hp,client_process)):break
                 try:
@@ -170,7 +174,8 @@ class RealityOnly(unittest.TestCase):
                         "--max-time","8","http://127.0.0.1:"+str(echo.server_port)+"/"],stderr=subprocess.STDOUT,timeout=10)
                     self.assertEqual(output,b"WPO-REALITY-ROUNDTRIP")
                     return
-                except (subprocess.CalledProcessError,subprocess.TimeoutExpired):time.sleep(.4)
-            self.fail("Real Reality round-trip failed:\n"+"\n".join(p.name+": "+p.read_text(errors="replace")[-2000:] for p in root.glob("*.log")))
+                except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
+                    failures.append(repr(getattr(exc,'output',None)));time.sleep(.4)
+            self.fail("Real Reality round-trip failed: "+repr(failures)+"\n"+"\n".join(p.name+": "+p.read_text(errors="replace")[-2000:] for p in root.glob("*.log")))
 
 if __name__=="__main__":unittest.main()

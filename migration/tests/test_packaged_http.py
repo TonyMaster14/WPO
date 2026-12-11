@@ -18,7 +18,8 @@ import tempfile
 import threading
 import time
 import unittest
-from urllib.parse import urlencode
+from urllib.parse import urlencode,urlparse,parse_qs
+from unittest.mock import patch
 
 ENGINE=Path(os.environ["WPO_ENGINE_ROOT"]).resolve()
 sys.path.insert(0,str(ENGINE))
@@ -139,6 +140,64 @@ class PackagedApplication(unittest.TestCase):
         self.assertIn("application/json",headers["Content-Type"])
         self.assertTrue(any(o.get("protocol")=="vless" and o.get("streamSettings",{}).get("security")=="reality" for c in json.loads(body) for o in c["outbounds"]))
         self.assertEqual(self.request(wpp_subscriptions.PREFIX+"f"*64)[0],404)
+
+    def test_combined_reality_hysteria_and_manual_profiles(self):
+        path=Path(self.scope["USERS"])
+        registry_path=Path(self.scope["CONNECTIONS_FILE"])
+        original=path.read_bytes()
+        original_registry=registry_path.read_bytes()
+        self.addCleanup(path.write_bytes,original)
+        self.addCleanup(registry_path.write_bytes,original_registry)
+        hy={**self.profile,"id":"e"*16,"protocol":"hysteria","connection_id":"hysteria-primary","secret":"22222222-2222-4222-8222-222222222222","backend_port":8443}
+        manual={**self.profile,"id":"d"*16,"protocol":"mieru","connection_id":"mieru-primary","secret":"test-only-mieru-secret","username":"fixture","backend_port":54000}
+        profiles=[self.profile,hy,manual]
+        account={**self.account,"connections":[{"id":p["connection_id"],"protocol":p["protocol"]} for p in profiles],
+            "protocols":[p["protocol"] for p in profiles],"profile_ids":[p["id"] for p in profiles],"failover_enabled":True}
+        path.write_text(json.dumps({"users":profiles,"subscriptions":[account]}))
+        def fetched(request):
+            return {"ok":True,"users":[dict(p) for p in profiles],"name":"WPO smoke","limited":False,"access_policy":{}}
+        with patch.dict(self.scope,{"ctl_subscription":fetched}):
+            code,_,body=self.request(SUB+"?format=info",{"Accept":"application/json"})
+            self.assertEqual(code,200,body)
+            info=json.loads(body)
+            self.assertEqual(info["importProtocols"],["vless","hysteria"])
+            self.assertEqual(info["manualProfiles"][0]["protocol"],"mieru")
+            self.assertNotIn(manual["secret"].encode(),body)
+            code,_,body=self.request(SUB+"?format=manual&connection=mieru-primary",{"Accept":"application/json"})
+            self.assertEqual(code,200,body)
+            self.assertTrue(json.loads(body)["link"].startswith("mierus://"))
+            self.assertTrue(json.loads(body)["nativeLink"].startswith("mieru://"))
+            self.assertEqual(self.request(SUB+"?format=manual&connection=vless-direct")[0],404)
+            for cascade in (False,True):
+                registry=wpp_connections.defaults()
+                if cascade:
+                    for row in registry:
+                        if row["protocol"] in ("vless","hysteria"):
+                            row["config"]["ssh_entry"]={"server_id":"a"*16,"host":"8.8.8.8","port":443}
+                wpp_connections.save(str(registry_path),{"connections":registry})
+                for agent in ("Happ/6.5","INCY/1.0"):
+                    code,_,body=self.request(SUB+"?format=links",{"User-Agent":agent,"Accept":"text/html"})
+                    self.assertEqual(code,200,body)
+                    links=base64.b64decode(body).decode().splitlines()
+                    self.assertEqual(len(links),2,links)
+                    v,h=map(urlparse,links)
+                    self.assertEqual(v.scheme,"vless")
+                    self.assertEqual(h.scheme,"hysteria2")
+                    self.assertEqual(v.hostname,"8.8.8.8" if cascade else "1.1.1.1")
+                    self.assertEqual(h.hostname,"8.8.8.8" if cascade else "vpn.example")
+                    self.assertEqual(v.port,443)
+                    self.assertEqual(parse_qs(v.query)["security"],["reality"])
+                    self.assertEqual(parse_qs(h.query)["sni"],["vpn.example"])
+                    code,_,body=self.request(SUB+"?format=json",{"User-Agent":agent,"Accept":"text/html"})
+                    self.assertEqual(code,200,body)
+                    configs=json.loads(body)
+                    out=[o for c in configs for o in c["outbounds"]]
+                    self.assertTrue(any(o.get("protocol")=="vless" and o.get("streamSettings",{}).get("security")=="reality" for o in out))
+                    self.assertTrue(any(o.get("protocol")=="hysteria" for o in out))
+                    self.assertNotIn(b"xhttp",body.lower())
+                code,_,body=self.request(SUB,{"User-Agent":"INCY/1.0","Accept":"text/html"})
+                self.assertEqual(code,200,body)
+                self.assertNotIn(b"<html",body.lower())
 
     def test_real_qr_decodes_to_complete_subscription_url(self):
         self.assertIsNotNone(shutil.which("qrencode"))
