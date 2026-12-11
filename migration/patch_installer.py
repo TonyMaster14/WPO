@@ -64,6 +64,8 @@ def apply(root):
         "build":91,"engine_commit":ENGINE,"status":"internal-migration","install_mode":"panel-local-node",
         "legacy_upgrade":False,"remote_update":False},indent=2)+"\n",encoding="utf-8")
     shutil.copyfile(Path(__file__).with_name("install-wpo-new.sh"),root/"install-wpo.sh")
+    # Never leave the donor installer entry point fetching an unrelated project.
+    (root/"install.sh").write_text('#!/usr/bin/env bash\nset -euo pipefail\nexec bash "$(cd -- "$(dirname -- "$0")" && pwd)/install-wpo.sh" "$@"\n',encoding="utf-8")
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)

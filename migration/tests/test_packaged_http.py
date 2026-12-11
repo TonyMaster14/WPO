@@ -58,7 +58,7 @@ class PackagedApplication(unittest.TestCase):
         cls.profile={"id":"b"*16,"subscription_id":"c"*16,"protocol":"vless","secret":UUID,
                      "backend_port":443,"name":"WPO smoke","connection_id":"vless-direct","enabled":True}
         cls.account={"id":"c"*16,"name":"WPO smoke","token":TOKEN,"enabled":True,"max_devices":0,
-                     "connections":[{"id":"vless-direct","protocol":"vless"}],"failover_enabled":False}
+                     "connections":[{"id":"vless-direct","protocol":"vless"}],"protocols":["vless"],"devices":[],"profile_ids":[cls.profile["id"]],"created_at":int(time.time()),"failover_enabled":False}
         (root/"users.json").write_text(json.dumps({"users":[cls.profile],"subscriptions":[cls.account]}))
         (root/"admin.json").write_text(json.dumps({"admin":{"user":"smoke","hash":cls.scope["hash_password"]("smoke-only-password")}}))
         (root/"primary").write_text("d"*32)

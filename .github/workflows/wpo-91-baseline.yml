@@ -155,9 +155,11 @@ jobs:
           find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
           bash install-wpo.sh --help
           bash install-wpo.sh --check
+          bash install.sh --check
           if bash install-wpo.sh --node; then exit 1; fi
           mkdir -p ../../.migration/output
           tar -czf ../../.migration/output/wpo-v1.0.0-build91-INTERNAL.tar.gz .
+          (cd ../../.migration/output && sha256sum wpo-v1.0.0-build91-INTERNAL.tar.gz > wpo-v1.0.0-build91-INTERNAL.tar.gz.sha256)
       - name: Install QR test tools on disposable runner
         run: |
           sudo apt-get update -qq
@@ -170,7 +172,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: wpo91-INTERNAL-not-for-deployment
-          path: .migration/output/wpo-v1.0.0-build91-INTERNAL.tar.gz
+          path: .migration/output/wpo-v1.0.0-build91-INTERNAL.tar.gz*
           if-no-files-found: error
   wpo-engine-regression:
     if: github.ref == 'refs/heads/wpo-2-migration'
