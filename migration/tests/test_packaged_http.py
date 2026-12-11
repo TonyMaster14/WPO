@@ -23,6 +23,7 @@ from urllib.parse import urlencode
 ENGINE=Path(os.environ["WPO_ENGINE_ROOT"]).resolve()
 sys.path.insert(0,str(ENGINE))
 import wpp_connections
+import wpp_ip_mode
 import wpp_metrics
 import wpp_subscriptions
 
@@ -65,6 +66,9 @@ class PackagedApplication(unittest.TestCase):
         (root/"xray-path").write_text("/vless-"+"e"*24)
         (root/"traffic.json").write_text("{}")
         wpp_connections.save(str(root/"connections.json"),{"connections":wpp_connections.defaults()})
+        cls.addClassCleanup(setattr,wpp_ip_mode,"REALITY",wpp_ip_mode.REALITY)
+        wpp_ip_mode.REALITY=root/"reality.json"
+        wpp_ip_mode.REALITY.write_text(json.dumps({"address":"1.1.1.1","server_name":"www.cloudflare.com","private_key":"A"*43,"public_key":"B"*43,"short_id":"c"*16}))
         cls.original_metrics=wpp_metrics.STATE
         cls.original_error=wpp_metrics.ERROR
         cls.addClassCleanup(setattr,wpp_metrics,"STATE",cls.original_metrics)
@@ -125,12 +129,15 @@ class PackagedApplication(unittest.TestCase):
         code,_,body=self.request(SUB+"?format=links&view=raw",{"User-Agent":"Happ/6.5","Accept":"text/html"})
         self.assertEqual(code,200,body)
         links=base64.b64decode(body).decode()
-        self.assertIn("vless://"+UUID+"@vpn.example",links)
+        self.assertIn("vless://"+UUID+"@1.1.1.1:443",links)
+        self.assertIn("security=reality",links)
+        self.assertIn("type=tcp",links)
+        self.assertNotIn("xhttp",links.lower())
         self.assertNotIn("<html",links)
         code,headers,body=self.request(SUB+"?format=json",{"User-Agent":"Happ/6.5","Accept":"text/html"})
         self.assertEqual(code,200,body)
         self.assertIn("application/json",headers["Content-Type"])
-        self.assertTrue(any(o.get("protocol")=="vless" for c in json.loads(body) for o in c["outbounds"]))
+        self.assertTrue(any(o.get("protocol")=="vless" and o.get("streamSettings",{}).get("security")=="reality" for c in json.loads(body) for o in c["outbounds"]))
         self.assertEqual(self.request(wpp_subscriptions.PREFIX+"f"*64)[0],404)
 
     def test_real_qr_decodes_to_complete_subscription_url(self):

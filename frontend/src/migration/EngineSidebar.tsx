@@ -137,7 +137,6 @@ export default function AppSidebar({ overlayOpen = false }: { overlayOpen?: bool
       {key:'/cascade',icon:ClusterOutlined,title:'Каскад'},
       {key:'/nodes',icon:CloudServerOutlined,title:t('menu.nodes')},
       {key:'/routing',icon:SwapOutlined,title:t('menu.routing')},
-      {key:'/cdn-doctor',icon:SearchOutlined,title:'CDN Doctor'},
       {key:'/updates',icon:ReloadOutlined,title:'Обновления'},
       {key:'/settings',icon:SettingOutlined,title:t('menu.settings')},
       {key:LOGOUT_KEY,icon:LogoutOutlined,title:t('logout')},
