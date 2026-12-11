@@ -49,3 +49,25 @@ jobs:
         run: |
           npm ci
           npm test -- src/test/app-sidebar.test.tsx src/test/dashboard-public-ip.test.tsx src/test/premium-dashboard.test.tsx src/test/sapphire-subscription.test.tsx
+  wpo-subscription-transport:
+    if: github.ref == 'refs/heads/wpo-2-migration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: POLESNIESOVETI12/web-panel-proxy
+          ref: 1a89786344ae40b2dd85fb77e08048287511b30f
+          path: .migration/upstream
+          persist-credentials: false
+      - name: Apply WPO subscription overlay and verify installer syntax
+        run: |
+          python3 migration/patch_subscription.py .migration/upstream
+          bash -n .migration/upstream/install-panel.sh
+      - name: WPO HTTP subscription regression tests
+        env:
+          WPO_ENGINE_ROOT: .migration/upstream
+        run: python3 -m unittest discover -s migration/tests -v
