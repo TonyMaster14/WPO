@@ -3,9 +3,25 @@
 import argparse,json,re
 from pathlib import Path
 LABELS=json.loads(Path(__file__).with_name("native-label-map.json").read_text(encoding="utf-8"))
+SUPPORTED=("ar-EG","en-US","fa-IR","zh-CN","zh-TW","ja-JP","ru-RU","vi-VN","es-ES","id-ID","uk-UA","tr-TR","pt-BR","sk-SK")
+def lookup(catalog,key):
+    for part in key.split("."):
+        if not isinstance(catalog,dict) or part not in catalog:return None
+        catalog=catalog[part]
+    return catalog if isinstance(catalog,str) else None
+
+def validate_label_catalog():
+    directory=Path(__file__).resolve().parents[1]/"internal/web/translation"
+    catalogs=[json.loads((directory/(locale+".json")).read_text(encoding="utf-8")) for locale in SUPPORTED]
+    for label,key in list(LABELS.items()):
+        if key.startswith("engine."):continue
+        values=[lookup(catalog,key) for catalog in catalogs]
+        if any(not value or re.search(r"[{}<>]",value) for value in values):
+            del LABELS[label]
+validate_label_catalog()
 CYRILLIC=re.compile(r"[А-Яа-яЁё]")
 TAG=re.compile(r'(?P<open><(?P<tag>h[1-4]|button|summary|label|th|option|span|a|p|b|small|strong)(?:\s[^<>]*?)?>)(?P<text>[^<>{}\n]{1,300})(?P<close></(?P=tag)>)')
-ATTR=re.compile(r'(?P<name>placeholder|aria-label|title)=(?P<quote>["\x27])(?P<text>[^<>{}\n"\x27]{1,200})(?P=quote)')
+ATTR=re.compile(r'(?<![\w-])(?P<name>placeholder|aria-label|title)=(?P<quote>["\x27])(?P<text>[^<>{}\n"\x27]{1,200})(?P=quote)')
 START=re.compile(r'<[a-zA-Z][a-zA-Z0-9:-]*(?:\s[^<>]*?)?>')
 
 def literal(text):

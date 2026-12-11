@@ -37,7 +37,7 @@ const server=createServer(async(req,res)=>{
     }
     if(url.pathname===panel+'/dashboard'||url.pathname===panel+'/users'){
       const template=await fs.readFile(path.join(root,'engine-panel.html'),'utf8');
-      const body='<div class="app"><div id="wpo-engine-sidebar"></div><div class="workspace"><header class="appbar">fallback</header><main>'+ (url.pathname.endsWith('dashboard')?'<div id="wpo-engine-dashboard"></div>':'<h2>Engine users</h2>')+'</main></div></div>';
+      const body='<div class="app"><div id="wpo-engine-sidebar"></div><div class="workspace"><header class="appbar">fallback</header><main>'+ (url.pathname.endsWith('dashboard')?'<div id="wpo-engine-dashboard"></div>':'<h2 data-wpo-msg=menu.clients>Клиенты</h2><p data-user-name>Клиенты</p><input data-wpo-placeholder=password placeholder="Пароль" value="Пароль">')+'</main></div></div>';
       return send(200,'text/html',template.replace('</body>',body+'</body>'));
     }
     if(url.pathname==='/wpp-sub/example'){
@@ -84,7 +84,7 @@ try{
   await page.screenshot({path:path.join(screenshots,'02-dashboard.png')});
   await page.goto(origin+panel+'/users');
   await page.locator('.sider-brand .brand-text').waitFor();
-  assert.equal(await page.locator('h2').innerText(),'Engine users');
+  assert.equal(await page.locator('h2').innerText(),'Клиенты');
   await page.goto(origin+'/wpp-sub/example');
   await page.locator('.sapphire-header h1').waitFor({timeout:30000});
   assert.equal(await page.locator('.sapphire-header h1').innerText(),'WPO · Finland');
@@ -114,6 +114,49 @@ try{
   await picker.getByRole('button',{name:'INCY',exact:true}).click();
   assert.equal(await page.locator('.sapphire-manual-card').count(),0);
   assert.equal(await page.locator('.sapphire-format-segment').count(),1);
+  // Real browser selection, cookie persistence, translations across every
+  // supported locale. The native fixture checks only explicitly marked text;
+  // the separate native-source audit remains a required publication gate.
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto(origin+panel+'/login');
+  await page.locator('.login-card').waitFor();
+  await page.locator('.login-toolbar button').nth(1).click();
+  await Promise.all([page.waitForNavigation(),page.getByText('English',{exact:true}).click()]);
+  await page.waitForFunction(()=>document.documentElement.lang==='en-US');
+  await page.locator('input[autocomplete=username]').waitFor();
+  const en=JSON.parse(await fs.readFile('../internal/web/translation/en-US.json','utf8'));
+  assert.equal(await page.locator('input[autocomplete=username]').getAttribute('placeholder'),en.username);
+  await page.locator('input[autocomplete=username]').fill('smoke');
+  await page.locator('input[autocomplete=current-password]').fill('smoke-only-password');
+  await page.locator('button[type=submit]').click();
+  await page.waitForURL('**/dashboard');
+  await page.waitForFunction(()=>document.documentElement.lang==='en-US');
+  const source=await fs.readFile('src/i18n/sapphireMessages.ts','utf8');
+  const messages=JSON.parse(source.slice(source.indexOf('= {')+2,source.indexOf(';\nexport function')));
+  for(const locale of Object.keys(messages)){
+    await page.goto(origin+panel+'/users');
+    const select=page.locator('.wpo-engine-language').first();
+    await select.waitFor();
+    if(await select.inputValue()!==locale){
+      await Promise.all([page.waitForNavigation(),select.selectOption(locale)]);
+    }
+    await page.waitForFunction(lang=>document.documentElement.lang===lang,locale);
+    const catalog=JSON.parse(await fs.readFile('../internal/web/translation/'+locale+'.json','utf8'));
+    await page.waitForFunction(label=>document.querySelector('h2[data-wpo-msg]')?.textContent===label,catalog.menu.clients);
+    assert.equal(await page.locator('[data-user-name]').textContent(),'Клиенты');
+    assert.equal(await page.locator('input[data-wpo-placeholder]').inputValue(),'Пароль');
+    assert.equal(await page.locator('input[data-wpo-placeholder]').getAttribute('placeholder'),catalog.password);
+    await page.goto(origin+panel+'/dashboard');
+    await page.locator('.wpo-version-pill').first().waitFor();
+    assert.equal(await page.locator('html').getAttribute('lang'),locale);
+    await page.goto(origin+'/wpp-sub/example');
+    await page.locator('.sapphire-app-guide h2').waitFor();
+    assert.equal(await page.locator('html').getAttribute('lang'),locale);
+    assert.equal(await page.locator('.sapphire-app-guide h2').innerText(),messages[locale]['Installation guide']);
+    await page.locator('.sapphire-app-picker').getByRole('button',{name:'Shadowrocket',exact:true}).click();
+    assert.equal(await page.locator('.sapphire-protocol-kind').innerText(),messages[locale]['Personal key']);
+    console.log('Language '+locale+': login persistence, shell and Sapphire browser checks OK');
+  }
   assert.deepEqual(errors,[]);
   assert.deepEqual(unexpected,[]);
   console.log('Compiled WPO sidebar, dashboard and Sapphire browser smoke passed (simulated engine response).');
