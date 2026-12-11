@@ -124,7 +124,7 @@ jobs:
           if-no-files-found: error
   wpo-engine-package:
     if: github.ref == 'refs/heads/wpo-2-migration'
-    needs: [wpo-sapphire-integration, wpo-subscription-transport]
+    needs: [wpo-sapphire-integration, wpo-subscription-transport, wpo-engine-regression, wpo-ui-baseline]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -158,6 +158,14 @@ jobs:
           if bash install-wpo.sh --node; then exit 1; fi
           mkdir -p ../../.migration/output
           tar -czf ../../.migration/output/wpo-v1.0.0-build91-INTERNAL.tar.gz .
+      - name: Install QR test tools on disposable runner
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qrencode zbar-tools
+      - name: Exercise packaged HTTP service and decode actual subscription QR
+        env:
+          WPO_ENGINE_ROOT: .migration/upstream
+        run: python3 -m unittest discover -s migration/tests -p test_packaged_http.py -v
       - name: Keep internal package separate from releases
         uses: actions/upload-artifact@v4
         with:
