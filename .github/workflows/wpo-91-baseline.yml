@@ -144,6 +144,7 @@ jobs:
       - name: Assemble new-engine package (not release)
         run: |
           python3 migration/patch_engine_security.py .migration/upstream
+          python3 migration/patch_reality.py .migration/upstream
           python3 migration/patch_subscription.py .migration/upstream
           python3 migration/patch_sapphire.py .migration/upstream
           python3 migration/patch_dashboard.py .migration/upstream
@@ -191,11 +192,13 @@ jobs:
       - name: Apply engine fix and repair stale test fixtures
         run: |
           python3 migration/patch_engine_security.py .migration/upstream
+          python3 migration/patch_reality.py .migration/upstream
           python3 migration/repair_upstream_test_fixtures.py .migration/upstream
       - name: Verify SSH credential and fingerprint boundaries
         env:
           WPO_ENGINE_ROOT: .migration/upstream
         run: |
+          python3 -m unittest discover -s migration/tests -p test_dual_vless.py -v
           python3 -m unittest discover -s migration/tests -p test_engine_security.py -v
           python3 -m unittest discover -s migration/tests -p test_editor_regression.py -v
       - name: Repeat complete engine suite using current SSH endpoint contract
