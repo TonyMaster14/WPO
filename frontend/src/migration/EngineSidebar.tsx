@@ -28,6 +28,7 @@ import {
 import { pauseAnimationsUntilLeave, useTheme } from '@/hooks/useTheme';
 
 import { AppstoreOutlined, ImportOutlined, TeamOutlined, SwapOutlined, AreaChartOutlined, SearchOutlined, ReloadOutlined } from '@ant-design/icons';
+import { LanguageManager } from '@/utils';
 import { panelPath } from '@/migration/engine';
 import '@/layouts/AppSidebar.css';
 
@@ -228,6 +229,7 @@ export default function AppSidebar({ overlayOpen = false }: { overlayOpen?: bool
           items={toMenuItems(navItems)}
           onClick={onMenuClick}
         />
+        {!railCollapsed&&<select className="wpo-engine-language" aria-label={t('pages.settings.language')} value={LanguageManager.getLanguage()} onChange={event=>LanguageManager.setLanguage(event.target.value)}>{LanguageManager.supportedLanguages.map(lang=><option key={lang.value} value={lang.value}>{lang.name}</option>)}</select>}
         <Menu
           theme={currentTheme}
           mode="inline"
@@ -287,6 +289,7 @@ export default function AppSidebar({ overlayOpen = false }: { overlayOpen?: bool
             setDrawerOpen(false);
           }}
         />
+        <select className="wpo-engine-language" aria-label={t('pages.settings.language')} value={LanguageManager.getLanguage()} onChange={event=>LanguageManager.setLanguage(event.target.value)}>{LanguageManager.supportedLanguages.map(lang=><option key={lang.value} value={lang.value}>{lang.name}</option>)}</select>
         <Menu
           theme={currentTheme}
           mode="inline"

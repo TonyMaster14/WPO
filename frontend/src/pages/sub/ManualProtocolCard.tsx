@@ -3,7 +3,7 @@ import {QRCode} from 'antd';
 import {CopyOutlined,DownloadOutlined,QrcodeOutlined,LinkOutlined,CheckOutlined} from '@ant-design/icons';
 import {ClipboardManager} from '@/utils';
 type Profile=NonNullable<SubPageData['manualProfiles']>[number];
-type Tr=(ru:string,en:string)=>string;
+type Tr=(key:string,vars?:Record<string,string>)=>string;
 type Credential={id:string;protocol:string;link:string;nativeLink?:string};
 const names:Record<string,string>={awg20:'AmneziaWG 2.0',awg31:'AmneziaWG 3.1',mieru:'Mieru',naive:'NaiveProxy',mtproto:'MTProto',web:'Telegram Web Proxy',vless:'VLESS Reality',hysteria:'Hysteria2'};
 export const protocolName=(p:string)=>names[p]||p;
@@ -61,19 +61,19 @@ export default function ManualProtocolCard({profile,endpoint,tr,active,app}:{pro
  };
  const appList=(protocolClients[profile.protocol]||[]).filter(client=>client.name===app);
  return <article className="sapphire-manual-card" data-protocol={profile.protocol}>
-  <header><span className="sapphire-protocol-dot"/><strong>{protocolName(profile.protocol)}</strong><span className="sapphire-protocol-kind">{tr('Личный ключ','Personal key')}</span></header>
+  <header><span className="sapphire-protocol-dot"/><strong>{protocolName(profile.protocol)}</strong><span className="sapphire-protocol-kind">{tr("Personal key")}</span></header>
   {profile.name&&profile.name!==protocolName(profile.protocol)&&<p className="sapphire-profile-name" dir="auto">{profile.name}</p>}
-  <p>{tr('Установка приложения','Install the app')}</p>
-  <div className="sapphire-downloads sapphire-manual-downloads">{appList.map(app=><a key={app.name} href={app.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"><DownloadOutlined/> {app.name}{app.detail&&<small> · {app.detail}</small>}</a>)}</div>
+  <p>{tr("Install the app")}</p>
+  <div className="sapphire-downloads sapphire-manual-downloads">{appList.map(app=><a key={app.name} href={app.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"><DownloadOutlined/> {app.name}{app.detail&&<small> · {app.detail==='3.1 compatible'?tr(app.detail):app.detail}</small>}</a>)}</div>
   {available?<><div className="sapphire-manual-actions">
-    <button type="button" disabled={busy} onClick={()=>void load('copy')}>{copied?<CheckOutlined/>:<CopyOutlined/>} {copied?tr('Скопировано','Copied'):tr(awg?'Копировать конфиг':'Копировать ключ',awg?'Copy config':'Copy key')}</button>
+    <button type="button" disabled={busy} onClick={()=>void load('copy')}>{copied?<CheckOutlined/>:<CopyOutlined/>} {copied?tr("Copied"):tr(awg?'Copy config':'Copy key')}</button>
     <button type="button" disabled={busy} aria-expanded={qr} onClick={()=>qr?setQR(false):void load('qr')}><QrcodeOutlined/> QR</button>
     {awg&&<button type="button" disabled={busy} onClick={()=>void load('file')}><DownloadOutlined/> .conf</button>}
     {telegram&&<button type="button" disabled={busy} onClick={()=>void load('open')}><LinkOutlined/> Telegram</button>}
    </div>
-   {profile.protocol==='naive'&&<p>{tr('Используйте ключ в настройках совместимого клиента.','Use the key in your compatible client configuration.')}</p>}
-   {error&&<p role="alert">{tr('Ключ недоступен. Обновите страницу или обратитесь к администратору.','Key unavailable. Refresh or contact your administrator.')}</p>}
-   {qr&&link&&<div className="sapphire-qr"><div className="sapphire-qr-frame"><QRCode value={link} size={192} marginSize={4} bordered={false} color="#101a30" bgColor="#ffffff" type="svg"/></div><p>{tr('QR персонального ключа','Personal key QR code')}</p></div>}
-  </>:<p>{tr('Получите персональный ключ у администратора.','Request your personal key from the administrator.')}</p>}
+   {profile.protocol==='naive'&&<p>{tr("Use the key in your compatible client configuration.")}</p>}
+   {error&&<p role="alert">{tr("Key unavailable. Refresh or contact your administrator.")}</p>}
+   {qr&&link&&<div className="sapphire-qr"><div className="sapphire-qr-frame"><QRCode value={link} size={192} marginSize={4} bordered={false} color="#101a30" bgColor="#ffffff" type="svg"/></div><p>{tr("Personal key QR code")}</p></div>}
+  </>:<p>{tr("Request your personal key from the administrator.")}</p>}
  </article>
 }

@@ -38,3 +38,5 @@ html[data-theme=ultra-dark] body.dark.panel-v3.wpo-nav-mounted{
 .index-page .wpo-version-pill {border:1px solid var(--ov-line,#385d94); border-radius:999px; padding:6px 12px; min-height:32px}
 .index-page .ov-wpo-version.wpo-version-pill {border-color:#347e53;}
 body[data-page="dashboard"] .wpo-native-controls :is(.version-manager,.update-box,#updateAvailableDialog){display:none!important}
+
+.wpo-engine-language{margin:8px 12px;padding:7px;max-width:calc(100% - 24px);width:calc(100% - 24px);border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;font:inherit}.wpo-engine-language option{background:#19243a;color:#fff}

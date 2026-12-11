@@ -15,6 +15,7 @@ import {
 } from './subPageModel';
 import type { SapphireApp, SapphirePlatform, SubStatus } from './subPageModel';
 import ManualProtocolCard,{protocolName,protocolClients} from './ManualProtocolCard';
+import { sapphireText } from '@/i18n/sapphireMessages';
 import './SubPage.css';
 
 const initial = window.__SUB_PAGE_DATA__ || {};
@@ -99,8 +100,7 @@ export default function SubPage() {
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle');
   const [expanded, setExpanded] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const ru = lang.toLowerCase().startsWith('ru');
-  const tr = (r: string, en: string) => ru ? r : en;
+  const tr = (key: string, vars?:Record<string,string>) => sapphireText(lang,key,vars);
 
   // Read only the existing subscription info endpoint; no new public device API.
   // Refresh while the page is visible, without re-registering devices.
@@ -169,45 +169,45 @@ export default function SubPage() {
       </header>
       {data.announce && <div className="sapphire-panel sapphire-announcement">{data.announce}</div>}
       <section className="sapphire-panel sapphire-traffic">
-        <Gauge used={used} quota={quota} lang={lang} label={tr('Общий трафик', 'Total traffic')}/>
+        <Gauge used={used} quota={quota} lang={lang} label={tr("Total traffic")}/>
         <div className="sapphire-stats sapphire-traffic-stats">
-          <Stat label={tr('Осталось трафика', 'Traffic remaining')} value={quota > 0 ? formatBytes(Math.max(0, quota - used), lang) : tr('∞ Безлимит', '∞ Unlimited')} color="#72c6ff"/>
+          <Stat label={tr("Traffic remaining")} value={quota > 0 ? formatBytes(Math.max(0, quota - used), lang) : tr("∞ Unlimited")} color="#72c6ff"/>
           <Stat label={t('subscription.daysLeft')} value={days === null ? '∞' : new Intl.NumberFormat(lang).format(days)} color="#6692ff"/>
           <Stat label={t('subscription.expiry')} value={expiry > 0 ? new Intl.DateTimeFormat(data.datepicker === 'jalalian' ? 'fa-IR' : lang, { year: 'numeric', month: '2-digit', day: '2-digit' }).format(expiry) : t('subscription.noExpiry')} color="#aa8dff"/>
-          <Stat label={tr('Загрузка / Отдача', 'Download / Upload')} value={compactTransfer(download, upload, lang)} color="#71deed"/>
+          <Stat label={tr("Download / Upload")} value={compactTransfer(download, upload, lang)} color="#71deed"/>
         </div>
         {url && mainApp && <>
-          {(data.subLinksUrl || data.subJsonUrl) && <div className="sapphire-segment sapphire-format-segment" role="group" aria-label={tr('Формат подписки','Subscription format')}>
-            <button type="button" className={format==='auto'?'is-selected':''} aria-pressed={format==='auto'} onClick={()=>{setFormat('auto');setCopyState('idle')}}>{tr('Авто','Auto')}</button>
-            {data.subLinksUrl && <button type="button" className={format==='links'?'is-selected':''} aria-pressed={format==='links'} onClick={()=>{setFormat('links');setCopyState('idle')}}>{tr('Обычная','Standard')}</button>}
+          {(data.subLinksUrl || data.subJsonUrl) && <div className="sapphire-segment sapphire-format-segment" role="group" aria-label={tr("Subscription format")}>
+            <button type="button" className={format==='auto'?'is-selected':''} aria-pressed={format==='auto'} onClick={()=>{setFormat('auto');setCopyState('idle')}}>{tr("Auto")}</button>
+            {data.subLinksUrl && <button type="button" className={format==='links'?'is-selected':''} aria-pressed={format==='links'} onClick={()=>{setFormat('links');setCopyState('idle')}}>{tr("Standard")}</button>}
             {data.subJsonUrl && <button type="button" className={format==='json'?'is-selected':''} aria-pressed={format==='json'} onClick={()=>{setFormat('json');setCopyState('idle')}}>JSON</button>}
           </div>}
           <div className="sapphire-actions">
             <button type="button" className={copyState === 'copied' ? 'is-selected' : ''} onClick={() => void copy()}>
               <span className="sapphire-action-icon">{copyState === 'copied' ? <CheckOutlined/> : <CopyOutlined/>}</span>
-              <span role="status">{copyState === 'copied' ? tr('Ссылка скопирована', 'Link copied') : copyState === 'error' ? tr('Ошибка копирования', 'Copy failed') : tr('Копировать ссылку', 'Copy link')}</span>
+              <span role="status">{copyState === 'copied' ? tr("Link copied") : copyState === 'error' ? tr("Copy failed") : tr("Copy link")}</span>
             </button>
             <button type="button" className={qr ? 'is-selected' : ''} aria-expanded={qr} aria-controls="sapphire-qr-panel" onClick={() => setQr(!qr)}>
-              <span className="sapphire-action-icon"><QrcodeOutlined/></span><span>{qr ? tr('Скрыть QR-код', 'Hide QR code') : tr('QR-код', 'QR code')}</span>
+              <span className="sapphire-action-icon"><QrcodeOutlined/></span><span>{qr ? tr("Hide QR code") : tr("QR code")}</span>
             </button>
           </div>
           <div className={'sapphire-reveal ' + (qr ? 'is-open' : '')} id="sapphire-qr-panel" aria-hidden={!qr}>
             <div className="sapphire-reveal-inner">
               {qr && <div className="sapphire-qr">
-                <h3>{tr('QR-код подписки', 'Subscription QR code')}</h3>
-                <p>{tr('Отсканируйте код в Happ или INCY', 'Scan the code in Happ or INCY')}</p>
+                <h3>{tr("Subscription QR code")}</h3>
+                <p>{tr("Scan the code in Happ or INCY")}</p>
                 <div className="sapphire-qr-frame"><QRCode value={url} size={192} marginSize={4} bordered={false} color="#101a30" bgColor="#ffffff" type="svg"/></div>
                 <strong dir="auto">{title}</strong>
-                <p>{tr('Персональная ссылка для подключения', 'Your personal connection link')}</p>
-                <button type="button" onClick={() => setQr(false)}>{tr('Свернуть', 'Collapse')} ⌃</button>
+                <p>{tr("Your personal connection link")}</p>
+                <button type="button" onClick={() => setQr(false)}>{tr("Collapse")} ⌃</button>
               </div>}
             </div>
           </div>
         </>}
       </section>
       {apps.length>0&&<section className="sapphire-panel sapphire-app-guide" aria-label={t('subscription.tabApps')}>
-        <h2>{tr('Инструкция по установке','Installation guide')}</h2>
-        <div className="sapphire-app-picker" role="group" aria-label={tr('Выбор приложения','Choose an app')}>
+        <h2>{tr("Installation guide")}</h2>
+        <div className="sapphire-app-picker" role="group" aria-label={tr("Choose an app")}>
           {apps.map(a=><button key={a} type="button" aria-pressed={a===selectedApp} className={a===selectedApp?'is-selected':''} onClick={()=>{setApp(a);setProfileId('');setQr(false);setCopyState('idle')}}>{a}</button>)}
         </div>
         {mainApp?<div className="sapphire-app-content">
@@ -216,44 +216,44 @@ export default function SubPage() {
           {sapphirePlatforms.map(p => { const Icon = platformIcons[p]; return <button type="button" key={p} aria-pressed={p === platform} className={p === platform ? 'is-selected' : ''} onClick={() => setPlatform(p)}><Icon aria-hidden/>{p}</button>; })}
         </div>
         <div className="sapphire-step"><div className="sapphire-glyph"><DownloadOutlined/></div><div>
-          <strong>{tr('Установка приложения', 'Install the app')}</strong>
-          <p>{tr('Скачайте и установите', 'Download and install')} {selectedApp} {tr('для', 'for')} {platform}.</p>
+          <strong>{tr("Install the app")}</strong>
+          <p>{tr('Download and install {app} for {platform}.',{app:selectedApp,platform})}</p>
           <div className="sapphire-downloads">{sapphireDownloads[selectedApp as SapphireApp][platform].map(d => <a key={d.url} href={d.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">↗ {d.label}</a>)}</div>
         </div></div>
         <div className="sapphire-step"><div className="sapphire-glyph"><LinkOutlined/></div><div>
-          <strong>{tr('Добавление подписки', 'Add subscription')}</strong>
-          <p>{tv ? tr('Используйте QR-код или перенос подписки из приложения на телефоне.', 'Use the QR code or transfer the subscription from the mobile app.') : tr('Нажмите кнопку, чтобы открыть подписку в', 'Open your subscription in') + ' ' + selectedApp + '.'}</p>
-          <button type="button" className="is-selected" disabled={!importUrl} onClick={tv ? () => {setQr(true); document.getElementById('sapphire-qr-panel')?.scrollIntoView({ block: 'center', behavior: 'smooth' });} : importSubscription}>＋ {tv ? tr('Показать QR-код', 'Show QR code') : tr('Добавить подписку', 'Add subscription')}</button>
+          <strong>{tr("Add subscription")}</strong>
+          <p>{tv ? tr("Use the QR code or transfer the subscription from the mobile app.") : tr('Open your subscription in {app}.',{app:selectedApp})}</p>
+          <button type="button" className="is-selected" disabled={!importUrl} onClick={tv ? () => {setQr(true); document.getElementById('sapphire-qr-panel')?.scrollIntoView({ block: 'center', behavior: 'smooth' });} : importSubscription}>＋ {tv ? tr("Show QR code") : tr("Add subscription")}</button>
         </div></div>
         <div className="sapphire-step"><div className="sapphire-glyph"><CheckOutlined/></div><div>
-          <strong>{tr('Подключение и использование', 'Connect and use')}</strong>
-          <p>{tr('Выберите сервер и включите VPN.', 'Choose a server and turn on the VPN.')}</p>
+          <strong>{tr("Connect and use")}</strong>
+          <p>{tr("Choose a server and turn on the VPN.")}</p>
         </div></div>
         </div>:selectedProfile?<div className="sapphire-app-content">
-          {selectedProfiles.length>1&&<label className="sapphire-connection-select">{tr('Подключение','Connection')}<select value={selectedProfile.id} onChange={e=>setProfileId(e.target.value)}>{selectedProfiles.map(p=><option key={p.id} value={p.id}>{protocolName(p.protocol)}{p.name?' · '+p.name:''}</option>)}</select></label>}
+          {selectedProfiles.length>1&&<label className="sapphire-connection-select">{tr("Connection")}<select value={selectedProfile.id} onChange={e=>setProfileId(e.target.value)}>{selectedProfiles.map(p=><option key={p.id} value={p.id}>{protocolName(p.protocol)}{p.name?' · '+p.name:''}</option>)}</select></label>}
           <ManualProtocolCard key={selectedApp+':'+selectedProfile.id} app={selectedApp} profile={selectedProfile} endpoint={data.manualProfilesUrl||''} tr={tr} active={healthy}/>
         </div>:null}
       </section>}
       <section className="sapphire-panel">
-        <h2>{tr('Подключённые устройства', 'Registered devices')}</h2>
+        <h2>{tr("Registered devices")}</h2>
         {summary ? <>
           <div className="sapphire-stats">
-            <Stat label={tr('Подключено', 'Registered')} value={String(summary.registered)} color="#72c6ff"/>
-            <Stat label={tr('Лимит устройств', 'Device limit')} value={summary.limit > 0 ? String(summary.limit) : '∞'} color="#aa8dff"/>
+            <Stat label={tr("Registered")} value={String(summary.registered)} color="#72c6ff"/>
+            <Stat label={tr("Device limit")} value={summary.limit > 0 ? String(summary.limit) : '∞'} color="#aa8dff"/>
           </div>
           {devices.slice(0, expanded ? devices.length : 3).map((device, i) => <div className="sapphire-step sapphire-device" key={i}>
             <div className="sapphire-glyph">{/mac|windows|linux/i.test(device.os || '') ? <LaptopOutlined/> : <MobileOutlined/>}</div>
             <div>
-              <strong dir="auto">{device.model || tr('Устройство', 'Device')}</strong>
+              <strong dir="auto">{device.model || tr("Device")}</strong>
               <p>{[device.os, device.app, device.appVersion].filter(Boolean).join(' · ') || '—'}</p>
-              <small>{tr('Последняя активность', 'Last subscription request')}: {relativeActivity(device.lastSeen, now, lang)}</small>
+              <small>{tr("Last subscription request")}: {relativeActivity(device.lastSeen, now, lang)}</small>
             </div>
           </div>)}
-          {!devices.length && <p className="sapphire-empty">{tr('Нет зарегистрированных устройств.', 'No registered devices yet.')}</p>}
-          {devices.length > 3 && <button className="sapphire-expand" type="button" onClick={() => setExpanded(!expanded)}>{expanded ? tr('Свернуть список', 'Collapse list') + ' ⌃' : tr('Все устройства', 'All devices') + ' (' + devices.length + ') ﹀'}</button>}
-        </> : <p className="sapphire-empty">{tr('Данные об устройствах недоступны.', 'Device details are unavailable.')}</p>}
+          {!devices.length && <p className="sapphire-empty">{tr("No registered devices yet.")}</p>}
+          {devices.length > 3 && <button className="sapphire-expand" type="button" onClick={() => setExpanded(!expanded)}>{expanded ? tr("Collapse list") + ' ⌃' : tr("All devices") + ' (' + devices.length + ') ﹀'}</button>}
+        </> : <p className="sapphire-empty">{tr("Device details are unavailable.")}</p>}
       </section>
-      {data.manualConfigsUrl && !data.manualProfiles?.length && <section className="sapphire-panel"><a href={data.manualConfigsUrl}>{tr('Отдельные конфигурации протоколов', 'Individual protocol configurations')}</a></section>}
+      {data.manualConfigsUrl && !data.manualProfiles?.length && <section className="sapphire-panel"><a href={data.manualConfigsUrl}>{tr("Individual protocol configurations")}</a></section>}
       <footer className="sapphire-footer">
         {Number(data.subUpdates) > 0 && <span><ClockCircleOutlined/> {t('subscription.updateInterval', { hours: data.subUpdates })}</span>}
         {data.subSupportUrl && /^https?:\/\//i.test(data.subSupportUrl) && <a href={data.subSupportUrl} target="_blank" rel="noopener noreferrer"><CustomerServiceOutlined/> {t('subscription.support')}</a>}

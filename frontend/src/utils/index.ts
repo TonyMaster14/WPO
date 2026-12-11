@@ -907,7 +907,7 @@ export class LanguageManager {
   static getLanguage(scope: LanguageScope = 'panel'): string {
     const cookieName = languageCookieNames[scope];
     let lang = CookieManager.getCookie(cookieName);
-    if (lang) return lang;
+    if (LanguageManager.isSupportLanguage(lang)) return lang;
 
     if (scope === 'subscription') {
       const legacyLang = CookieManager.getCookie(languageCookieNames.panel);
@@ -960,6 +960,7 @@ export class LanguageManager {
       language = 'en-US';
     }
     CookieManager.setCookie(languageCookieNames[scope], language, 365);
+    if(scope==='panel') CookieManager.setCookie(languageCookieNames.subscription, language, 365);
     window.location.reload();
   }
 
