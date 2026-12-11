@@ -38,7 +38,7 @@ try:
         page.screenshot(path=str(out/"00-login.png"))
         page.locator("input[name=user]").fill("smoke")
         page.locator("input[name=password]").fill("smoke-only-password")
-        page.locator("button[type=submit]").first.click()
+        page.locator("#loginSubmit").click(timeout=5000)
         page.wait_for_url("**/dashboard",timeout=8000)
         for i,tab in enumerate(["dashboard","connections","users","monitoring","cascade","nodes","routing","cdn-doctor","updates","settings","sapphire"],1):
             errors.clear();failed.clear()
