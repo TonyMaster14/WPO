@@ -16,3 +16,7 @@ Status: preparation only; NOT an installable build or a release.
 ## Internal package stage
 
 The new workflow assembles the pinned engine, subscription patch, original compiled Sapphire and single-mode installer in an internal tarball. It does NOT certify a working release. Existing WPO dashboard and sidebar are still not ported. Upstream tests are still a separate failing baseline. No real VPS smoke test has run. The old bootstrap on main remains unchanged. Remote upgrades are disabled in this internal package until the WPO release/update contract is implemented. Existing 3X-UI data is not automatically migrated.
+
+## Dashboard integration
+
+The WPO React sidebar and original dashboard metric cards are now connected to the Python engine. The authenticated endpoint exposes sampled server metrics only. Engine-native controls remain available in the dashboard and the other tabs still use their native forms; their final WPO visual adaptation and the complete operational tests are not finished. Browser smoke uses a simulated engine response; it does not prove a running VPS installation. The entire upstream baseline remains a release blocker.

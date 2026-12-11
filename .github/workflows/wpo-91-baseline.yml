@@ -109,6 +109,13 @@ jobs:
         run: |
           python3 -m unittest discover -s migration/tests -p test_sapphire_adapter.py -v
           python3 -m unittest discover -s migration/tests -p test_dashboard_adapter.py -v
+      - name: Browser smoke with simulated engine data and production CSP
+        working-directory: frontend
+        env:
+          WPO_ENGINE_ROOT: ../.migration/upstream
+        run: |
+          npm exec -- playwright install --with-deps chromium
+          node scripts/wpo-engine-browser-smoke.mjs
       - name: Save compiled UI for review (not a release)
         uses: actions/upload-artifact@v4
         with:

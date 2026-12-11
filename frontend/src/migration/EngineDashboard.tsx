@@ -22,6 +22,7 @@ export default function EngineDashboard(){
   const [feed,setFeed]=useState<Feed|null>(null);
   const [error,setError]=useState('');
   const [history,setHistory]=useState(initialHistory);
+  const [socketLabels,setSocketLabels]=useState<string[]>([]);
   useEffect(()=>{
     const controller=new AbortController();
     let pending=false;
@@ -35,6 +36,7 @@ export default function EngineDashboard(){
         if(!next.latest?.time||!Array.isArray(next.history))throw Error('Ожидается первый замер сервера');
         setFeed(next);setError('');
         const status=statusFromEngine(next.latest);
+        setSocketLabels(old=>[...old,new Date().toLocaleTimeString()].slice(-72));
         setHistory(old=>{
           const rows=next.history.filter(p=>typeof p.up_rate==='number'&&typeof p.down_rate==='number').slice(-72);
           return {labels:rows.map(p=>new Date(p.time*1000).toLocaleTimeString()),series:{
@@ -144,7 +146,7 @@ export default function EngineDashboard(){
                       status={status}
                       tcp={history.series.tcpCount}
                       udp={history.series.udpCount}
-                      labels={history.labels}
+                      labels={socketLabels}
                       isMobile={isMobile}
                     /> : <Card>Сетевые соединения: данные недоступны</Card>}
                   </div>
