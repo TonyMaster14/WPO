@@ -9,6 +9,7 @@ import { ThemeProvider,useTheme } from '@/hooks/useTheme';
 import { panelPath } from '@/migration/engine';
 import Sidebar from '@/migration/EngineSidebar';
 import Dashboard from '@/migration/EngineDashboard';
+import {localizeNative} from './nativeLocalization';
 import './engine-panel.css';
 
 function Root({dashboard}:{dashboard:HTMLElement|null}){
@@ -24,7 +25,8 @@ function Root({dashboard}:{dashboard:HTMLElement|null}){
   },[isDark,isUltra]);
   return <ConfigProvider theme={antdThemeConfig}><Sidebar/>{dashboard&&createPortal(<Dashboard/>,dashboard)}</ConfigProvider>;
 }
-readyI18n('panel').then(()=>{
+readyI18n('panel').then(i18n=>{
+  localizeNative(i18n);
   panelPath();
   const sidebar=document.getElementById('wpo-engine-sidebar');
   const dashboard=document.getElementById('wpo-engine-dashboard');

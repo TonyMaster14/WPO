@@ -101,6 +101,7 @@ jobs:
           python3 migration/patch_subscription.py .migration/upstream
           python3 migration/patch_sapphire.py .migration/upstream
           python3 migration/patch_dashboard.py .migration/upstream
+          python3 migration/patch_locales.py .migration/upstream --report .migration/localization-report.json
           bash -n .migration/upstream/install-panel.sh
           python3 -m py_compile .migration/upstream/wpo_sapphire.py
       - name: Test Sapphire data and asset isolation
@@ -109,6 +110,7 @@ jobs:
         run: |
           python3 -m unittest discover -s migration/tests -p test_sapphire_adapter.py -v
           python3 -m unittest discover -s migration/tests -p test_dashboard_adapter.py -v
+          python3 -m unittest discover -s migration/tests -p test_localization_markers.py -v
       - name: Browser smoke with simulated engine data and production CSP
         working-directory: frontend
         env:
@@ -116,6 +118,12 @@ jobs:
         run: |
           npm exec -- playwright install --with-deps chromium
           node scripts/wpo-engine-browser-smoke.mjs
+      - name: Save native localization inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wpo-localization-inventory
+          path: .migration/localization-report.json
       - name: Save browser screenshots of the restored WPO UI
         if: always()
         uses: actions/upload-artifact@v4
@@ -154,6 +162,7 @@ jobs:
           python3 migration/patch_subscription.py .migration/upstream
           python3 migration/patch_sapphire.py .migration/upstream
           python3 migration/patch_dashboard.py .migration/upstream
+          python3 migration/patch_locales.py .migration/upstream --report .migration/localization-report.json
           python3 migration/patch_installer.py .migration/upstream
           cd .migration/upstream
           for script in *.sh; do bash -n "$script"; done
@@ -251,7 +260,7 @@ jobs:
 
   publish-wpo92-test:
     if: github.ref == 'refs/heads/wpo-2-migration' && github.event.head_commit.message == 'WPO92 approved test release'
-    needs: [wpo-engine-package]
+    needs: [wpo-engine-package, wpo-localization-coverage]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -285,3 +294,21 @@ jobs:
           bash -n release/bootstrap-wpo.sh
           gh release create "$TAG" release/* --target "$GITHUB_SHA" --title "WPO v1.0.0 — build 92 (test)" --prerelease --latest=false --notes-file migration/wpo92-release-notes.md
           gh release view "$TAG" --json url,isPrerelease,isDraft,assets
+  wpo-localization-coverage:
+    runs-on: ubuntu-24.04
+    needs: [wpo-sapphire-integration]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: wpo-localization-inventory
+      - name: Require complete native message coverage before publication
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data=json.loads(Path("localization-report.json").read_text())
+          missing=sum(map(len,data["untranslated"].values()))
+          print("Untranslated native static labels:",missing)
+          if missing or not data["dynamic_ui_review_complete"]:
+              raise SystemExit("Native localization incomplete; do not publish")
+          PY
