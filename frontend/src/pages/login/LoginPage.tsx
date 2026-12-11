@@ -47,7 +47,7 @@ const stars = Array.from({ length: 180 }, (_, i) => {
     opacity: 0.22 + noise(i + 600) * 0.68 };
 });
 
-export default function LoginPage() {
+export default function LoginPage({ enginePath }: { enginePath?: string } = {}) {
   const { t } = useTranslation();
   const { isDark, isUltra, toggleTheme, toggleUltra, antdThemeConfig } = useTheme();
   const [messageApi, messageContextHolder] = message.useMessage();
@@ -56,7 +56,7 @@ export default function LoginPage() {
     setMessageInstance(messageApi);
   }, [messageApi]);
 
-  const [fetched, setFetched] = useState(false);
+  const [fetched, setFetched] = useState(!!enginePath);
   const [submitting, setSubmitting] = useState(false);
   const [twoFactorEnable, setTwoFactorEnable] = useState(false);
   const [headlineIndex, setHeadlineIndex] = useState(0);
@@ -75,6 +75,7 @@ export default function LoginPage() {
   }, [headlineWords.length]);
 
   useEffect(() => {
+    if (enginePath) return;
     let cancelled = false;
     (async () => {
       const msg = await HttpUtil.post('/getTwoFactorEnable');
@@ -85,17 +86,30 @@ export default function LoginPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [enginePath]);
 
   const onSubmit = useCallback(async (values: LoginForm) => {
     setSubmitting(true);
     try {
+      if (enginePath) {
+        const response = await fetch(enginePath + '/login', {
+          method: 'POST', credentials: 'same-origin', cache: 'no-store',
+          body: new URLSearchParams({ user: values.username, password: values.password }),
+        });
+        if (response.redirected && new URL(response.url).origin === location.origin && new URL(response.url).pathname === enginePath + '/dashboard') {
+          location.assign(enginePath + '/dashboard');
+        } else {
+          messageApi.error(response.status === 429 ? 'Слишком много попыток. Повторите позже.' : response.status === 401 ? 'Неверный логин или пароль' : 'Не удалось войти в панель');
+        }
+        return;
+      }
       const msg = await HttpUtil.post('/login', values);
       if (msg.success) window.location.href = basePath + 'panel/';
-    } finally {
+    } catch { messageApi.error('Ошибка соединения с панелью'); }
+    finally {
       setSubmitting(false);
     }
-  }, []);
+  }, [enginePath, messageApi]);
 
   const onLangChange = useCallback((next: string) => {
     setLang(next);
@@ -203,7 +217,7 @@ export default function LoginPage() {
               <div className="login-card">
                 <div className="brand">
                   <span className="brand-name">
-                    <img className="wpo-login-icon" src="/wpo-icon.png?v=18" alt="" aria-hidden="true" />
+                    <img className="wpo-login-icon" src={enginePath ? "/wpp-sub/_sapphire/assets/wpo-logo.svg" : "/wpo-icon.png?v=18"} alt="" aria-hidden="true" />
                     <span>WPO</span>
                   </span>
                   <span className="brand-accent" aria-hidden="true" />

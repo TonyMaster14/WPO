@@ -13,7 +13,7 @@ import { mean,peak,type OverviewHistory } from '@/pages/index/useOverviewHistory
 import { panelPath,statusFromEngine,type EngineSample } from './engine';
 import '@/pages/index/IndexPage.css';
 
-type Feed={latest:EngineSample;history:EngineSample[]};
+type Feed={latest:EngineSample;history:EngineSample[];panel_version?:string;xray_version?:string};
 const initialHistory:OverviewHistory={series:{cpu:[],mem:[],swap:[],diskUsage:[],netUp:[],netDown:[],tcpCount:[],udpCount:[]},labels:[]};
 export default function EngineDashboard(){
   const {t}=useTranslation();
@@ -57,7 +57,7 @@ export default function EngineDashboard(){
   const status=statusFromEngine(feed.latest);
   const totalDisk=status.disk.total,freeDisk=Math.max(0,totalDisk-status.disk.current);
   return <div className={`index-page ${isDark?'is-dark':''} ${isUltra?'is-ultra':''}`}><div className="ov-page">
-    <div className="ov-bar"><span className="ov-state" data-state={status.xray.state}><span className="ov-state-dot" style={{color:status.xray.color}}/>Xray · {status.xray.state}</span><span className="ov-state ov-wpo-version">Версия 1.0.0 · #91</span><div className="ov-bar-actions"><Button href={panelPath()+'/settings'}>Настройки / резервная копия</Button><Button href={panelPath()+'/monitoring'}>Мониторинг</Button><Button href={panelPath()+'/updates'}>Версии</Button></div></div>
+    <div className="ov-bar"><span className="ov-state wpo-version-pill" data-state={status.xray.state}><span className="ov-state-dot" style={{color:status.xray.color}}/><span>Xray · {status.xray.state==='running'?'Работает':status.xray.state==='stop'?'Остановлен':'Нет данных'}</span><span className="ov-state-version">{feed.xray_version ? 'v'+feed.xray_version.replace(/^v/,'') : '—'}</span></span><span className="ov-state ov-wpo-version wpo-version-pill">Версия {feed.panel_version || '—'}</span><div className="ov-bar-actions"><Button href={panelPath()+'/settings'}>Настройки / резервная копия</Button><Button href={panelPath()+'/monitoring'}>Мониторинг</Button></div></div>
     <hr className="ov-rule"/>
                   <div className="ov-vitals">
                     <VitalTile

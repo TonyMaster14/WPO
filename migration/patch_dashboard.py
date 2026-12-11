@@ -17,6 +17,7 @@ def apply(root):
     once("import wpp_metrics as server_metrics\n","import wpp_metrics as server_metrics\nimport wpo_overview\n")
     once("    return page_layout(title,body,PANEL_PATH,active,DOMAIN)\n","    return wpo_overview.decorate(page_layout(title,body,PANEL_PATH,active,DOMAIN),active)\n")
     once('        if not self.require_panel_session(path): return\n\n        if wpp_ip_mode.is_ip(DOMAIN)', '        if not self.require_panel_session(path): return\n        if path==PANEL_PATH+"/wpo-overview":\n            self.send_json(wpo_overview.overview()); return\n\n        if wpp_ip_mode.is_ip(DOMAIN)')
+    once('            self.send_html(login_ui(PANEL_PATH)); return','            self.send_html(wpo_overview.login()); return')
     file.write_text(s,encoding="utf-8")
     shutil.copyfile(Path(__file__).with_name("wpo_overview.py"),root/"wpo_overview.py")
 
