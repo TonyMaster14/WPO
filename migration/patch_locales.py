@@ -58,8 +58,13 @@ def annotate(source):
         if not literal(original):
             return m.group(0)
         if m.group("tag")=="option" and not re.search(r"\bvalue\s*=",m.group("open")):
-            missing.add(original)
-            return m.group(0)
+            if original not in ("Загружаем версии…","Сначала загрузите список","VLESS Reality · порт 443"):
+                missing.add(original)
+                return m.group(0)
+            # Preserve the implicit technical option value exactly when changing the display label.
+            if original in LABELS:
+                translated.add(original)
+                return m.group("open")[:-1]+' value="'+original+'" data-wpo-msg='+LABELS[original]+">"+m.group("text")+m.group("close")
         if original not in LABELS:
             missing.add(original)
             return m.group(0)

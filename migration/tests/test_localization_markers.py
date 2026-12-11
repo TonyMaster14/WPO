@@ -33,4 +33,12 @@ class Locales(unittest.TestCase):
         self.assertIn("const value='direct'",result)
         self.assertEqual(len(done),3)
         self.assertFalse(missing)
+    def test_explicit_option_value_stays_russian_when_label_is_localized(self):
+        for label in ("Загружаем версии…","Сначала загрузите список","VLESS Reality · порт 443"):
+            src="<option>"+label+"</option>"
+            result,done,missing=annotate(src)
+            self.assertIn('value="'+label+'"',result)
+            self.assertIn("data-wpo-msg=",result)
+            self.assertIn(label,done)
+            self.assertFalse(missing)
 if __name__=="__main__":unittest.main()
