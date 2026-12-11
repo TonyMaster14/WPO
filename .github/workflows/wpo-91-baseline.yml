@@ -1,0 +1,51 @@
+name: WPO 91 - migration baseline (no release)
+on:
+  push:
+    branches: [wpo-2-migration]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  upstream-baseline:
+    if: github.ref == 'refs/heads/wpo-2-migration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: POLESNIESOVETI12/web-panel-proxy
+          ref: 1a89786344ae40b2dd85fb77e08048287511b30f
+          path: .migration/upstream
+          persist-credentials: false
+      - name: Verify pinned engine and syntax
+        working-directory: .migration/upstream
+        run: |
+          test "$(git rev-parse HEAD)" = "1a89786344ae40b2dd85fb77e08048287511b30f"
+          test -s LICENSE
+          test -s THIRD-PARTY-NOTICES.md
+          for script in *.sh; do bash -n "$script"; done
+          python3 -m compileall -q -f *.py tests
+      - name: Upstream engine unit tests
+        working-directory: .migration/upstream
+        run: python3 -m unittest discover -s tests -v
+  wpo-ui-baseline:
+    if: github.ref == 'refs/heads/wpo-2-migration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Existing WPO dashboard, sidebar and Sapphire regression baseline
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test -- src/test/app-sidebar.test.tsx src/test/dashboard-public-ip.test.tsx src/test/premium-dashboard.test.tsx src/test/sapphire-subscription.test.tsx
