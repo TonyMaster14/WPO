@@ -3,7 +3,7 @@
 import argparse,hashlib,json,re
 from pathlib import Path
 LABELS=json.loads(Path(__file__).with_name("native-label-map.json").read_text(encoding="utf-8"))
-SUPPORTED=("ar-EG","en-US","fa-IR","zh-CN","zh-TW","ja-JP","ru-RU","vi-VN","es-ES","id-ID","uk-UA","tr-TR","pt-BR","sk-SK")
+SUPPORTED=("ru-RU","en-US")
 def lookup(catalog,key):
     for part in key.split("."):
         if not isinstance(catalog,dict) or part not in catalog:return None
@@ -16,7 +16,12 @@ def validate_label_catalog():
     cascade=json.loads((directory.parents[2]/"frontend/src/i18n/nativeCascadeMessages.json").read_text(encoding="utf-8"))
     panel=json.loads((directory.parents[2]/"frontend/src/i18n/nativePanelMessages.json").read_text(encoding="utf-8"))
     runtime=json.loads((directory.parents[2]/"frontend/src/i18n/nativeCascadeRuntimeMessages.json").read_text(encoding="utf-8"))
+    english=json.loads((directory.parents[2]/"frontend/src/i18n/nativeEnglishMessages.json").read_text(encoding="utf-8"))
     for label,key in list(LABELS.items()):
+        if key.startswith("nativeEnglish."):
+            name=key.split(".",1)[1]
+            if any(not english.get(locale,{}).get(name) for locale in SUPPORTED):del LABELS[label]
+            continue
         if key.startswith("nativeCascadeRuntime."):
             name=key.split(".",1)[1]
             if any(not runtime.get(locale,{}).get(name) for locale in SUPPORTED):
@@ -128,6 +133,7 @@ def build_native_messages(root):
     extras={
         "nativeCascade":json.loads((sources/"nativeCascadeMessages.json").read_text(encoding="utf-8")),
         "nativePanel":json.loads((sources/"nativePanelMessages.json").read_text(encoding="utf-8")),
+        "nativeEnglish":json.loads((sources/"nativeEnglishMessages.json").read_text(encoding="utf-8")),
         "nativeCascadeRuntime":json.loads((sources/"nativeCascadeRuntimeMessages.json").read_text(encoding="utf-8")),
     }
     engine=(sources/"engineMessages.ts").read_text(encoding="utf-8")
@@ -145,8 +151,7 @@ def build_native_messages(root):
 let lang;try{lang=decodeURIComponent(raw)}catch{lang=''}
 if(!Object.hasOwn(messages,lang)){
  const nav=navigator.language||'en-US';
- const aliases={ar:'ar-EG',fa:'fa-IR',ja:'ja-JP',ru:'ru-RU',vi:'vi-VN',es:'es-ES',id:'id-ID',uk:'uk-UA',tr:'tr-TR',pt:'pt-BR',sk:'sk-SK'};
- lang=Object.hasOwn(messages,nav)?nav:aliases[nav]||'en-US';
+ lang=/^ru(?:-|$)/i.test(nav)?'ru-RU':'en-US';
 }
 globalThis.wpoNativeText=(key,original)=>{
  if(typeof original!=='string'||lang==='ru-RU')return original;

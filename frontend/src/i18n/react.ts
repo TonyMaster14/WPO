@@ -7,14 +7,14 @@ import { loadAntdLocale } from './AntdRootConfig';
 import { engineMessages } from './engineMessages';
 import nativeCascadeMessages from './nativeCascadeMessages.json';
 import nativePanelMessages from './nativePanelMessages.json';
+import nativeEnglishMessages from './nativeEnglishMessages.json';
 import nativeCascadeRuntimeMessages from './nativeCascadeRuntimeMessages.json';
 import enUS from '../../../internal/web/translation/en-US.json';
 
 const FALLBACK = 'en-US';
 
 const lazyModules = import.meta.glob([
-  '../../../internal/web/translation/*.json',
-  '!../../../internal/web/translation/en-US.json',
+  '../../../internal/web/translation/ru-RU.json',
 ]);
 
 function moduleKeyFor(code: string): string {
@@ -59,6 +59,9 @@ export async function readyI18n(scope: LanguageScope = 'panel') {
   }
   for (const [locale, messages] of Object.entries(nativeCascadeRuntimeMessages)) {
     i18next.addResourceBundle(locale, 'translation', { nativeCascadeRuntime: messages }, true, true);
+  }
+  for (const [locale, messages] of Object.entries(nativeEnglishMessages)) {
+    i18next.addResourceBundle(locale, 'translation', { nativeEnglish: messages }, true, true);
   }
   // The html files ship lang="en"; screen readers pick their voice from it (s-ui#1293).
   document.documentElement.lang = i18next.language;

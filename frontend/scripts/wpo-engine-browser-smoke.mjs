@@ -133,10 +133,12 @@ try{
   await page.waitForFunction(()=>document.documentElement.lang==='en-US');
   const source=await fs.readFile('src/i18n/sapphireMessages.ts','utf8');
   const messages=JSON.parse(source.slice(source.indexOf('= {')+2,source.indexOf(';\nexport function')));
+  assert.deepEqual(Object.keys(messages).sort(),['en-US','ru-RU']);
   for(const locale of Object.keys(messages)){
     await page.goto(origin+panel+'/users');
     const select=page.locator('.wpo-engine-language').first();
     await select.waitFor();
+    assert.deepEqual(await select.locator('option').evaluateAll(nodes=>nodes.map(n=>n.value)),['ru-RU','en-US']);
     if(await select.inputValue()!==locale){
       await Promise.all([page.waitForNavigation(),select.selectOption(locale)]);
     }

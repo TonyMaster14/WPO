@@ -45,6 +45,6 @@ def decorate(markup,active):
     if markup.count('<div class="workspace">')!=1:raise ValueError("WPO shell anchor changed")
     markup=markup.replace('<div class="workspace">','<div id="wpo-engine-sidebar"></div><div class="workspace">',1)
     if active=="dashboard":
-        markup=markup.replace("<main>","<main><div id=\"wpo-engine-dashboard\"></div><details class=\"wpo-native-controls\"><summary>Управление службами и дополнительные данные</summary>",1).replace("</main>","</details></main>",1)
+        markup=markup.replace("<main>","<main><div id=\"wpo-engine-dashboard\"></div><details class=\"wpo-native-controls\"><summary data-wpo-msg=nativeEnglish.m346>Управление службами и дополнительные данные</summary>",1).replace("</main>","</details></main>",1)
     native='<script src="/wpp-sub/_sapphire/assets/wpo-native-messages.js"></script>'
     return markup.replace("</head>",native+"".join(assets)+"</head>",1)
