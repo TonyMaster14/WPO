@@ -26,6 +26,8 @@ def apply(root):
         ("node_api=SimpleNamespace(API_PREFIX='/wpp-api'),","node_api=SimpleNamespace(API_PREFIX='/wpp-api',node_connection_label=wpp_nodes.node_connection_label),\n                         wpp_ip_mode=wpp_ip_mode,")
     ])
     change("test_mieru_creation.py",[
+        ("import wpp_extra_protocols as extra\n","import wpp_extra_protocols as extra\nimport wpp_ip_mode\nimport wpp_access\n"),
+        ("shutil=shutil, wpp_extra_protocols=extra, wpp_connections=connections,","shutil=shutil, wpp_extra_protocols=extra, wpp_connections=connections, wpp_ip_mode=wpp_ip_mode, wpp_access=wpp_access,"),
         ("{\"load\", \"save\", \"add\", \"apply\"}, namespace)","{\"load\", \"save\", \"add\", \"apply\", \"direct_key_count\"}, namespace)")
     ])
     change("test_timeweb_paths.py",[
