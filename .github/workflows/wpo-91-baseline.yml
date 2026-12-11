@@ -143,6 +143,7 @@ jobs:
           path: .migration/upstream/wpo-sapphire
       - name: Assemble new-engine package (not release)
         run: |
+          python3 migration/patch_engine_security.py .migration/upstream
           python3 migration/patch_subscription.py .migration/upstream
           python3 migration/patch_sapphire.py .migration/upstream
           python3 migration/patch_dashboard.py .migration/upstream
@@ -163,3 +164,28 @@ jobs:
           name: wpo91-INTERNAL-not-for-deployment
           path: .migration/output/wpo-v1.0.0-build91-INTERNAL.tar.gz
           if-no-files-found: error
+  wpo-engine-regression:
+    if: github.ref == 'refs/heads/wpo-2-migration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: POLESNIESOVETI12/web-panel-proxy
+          ref: 1a89786344ae40b2dd85fb77e08048287511b30f
+          path: .migration/upstream
+          persist-credentials: false
+      - name: Apply engine fix and repair stale test fixtures
+        run: |
+          python3 migration/patch_engine_security.py .migration/upstream
+          python3 migration/repair_upstream_test_fixtures.py .migration/upstream
+      - name: Verify SSH credential and fingerprint boundaries
+        env:
+          WPO_ENGINE_ROOT: .migration/upstream
+        run: python3 -m unittest discover -s migration/tests -p test_engine_security.py -v
+      - name: Repeat entire engine suite without skipping failures
+        working-directory: .migration/upstream
+        run: python3 -m unittest discover -s tests -v

@@ -20,3 +20,7 @@ The new workflow assembles the pinned engine, subscription patch, original compi
 ## Dashboard integration
 
 The WPO React sidebar and original dashboard metric cards are now connected to the Python engine. The authenticated endpoint exposes sampled server metrics only. Engine-native controls remain available in the dashboard and the other tabs still use their native forms; their final WPO visual adaptation and the complete operational tests are not finished. Browser smoke uses a simulated engine response; it does not prove a running VPS installation. The entire upstream baseline remains a release blocker.
+
+## Engine regression triage
+
+The original upstream suite remains unchanged in its own CI job. A second job supplies missing imported modules and helpers to extracted test functions, and updates the CDN test's mocked response header to match the pinned implementation. No failures are suppressed. SSH password type and length are now checked before attempting a connection; explicit host-key confirmation remains mandatory. The old inline SSH setup tests expect a different interface and must not be made to pass by removing fingerprint validation. Real VPS and Happ client validation remain release blockers.
