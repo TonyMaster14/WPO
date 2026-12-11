@@ -61,7 +61,7 @@ def apply(root):
          "def check_release():\n    raise ValueError('Удалённое обновление отключено в предварительной сборке WPO.')\n    with _lock():")
     ])
     (root/"WPO-PACKAGE.json").write_text(json.dumps({"product":"WPO","version":VERSION,
-        "build":92,"engine_commit":ENGINE,"status":"reality-test-candidate","install_mode":"panel-local-node",
+        "build":93,"engine_commit":ENGINE,"status":"localization-test-candidate","install_mode":"panel-local-node",
         "legacy_upgrade":False,"remote_update":False},indent=2)+"\n",encoding="utf-8")
     shutil.copyfile(Path(__file__).with_name("install-wpo-new.sh"),root/"install-wpo.sh")
     # Never leave the donor installer entry point fetching an unrelated project.

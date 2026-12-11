@@ -1,4 +1,4 @@
-name: WPO 92 - validated test candidate
+name: WPO 93 - localization candidate
 on:
   push:
     branches: [wpo-2-migration]
@@ -48,7 +48,7 @@ jobs:
         working-directory: frontend
         run: |
           npm ci
-          npm test -- src/test/sapphire-messages.test.ts src/test/engine-messages.test.ts src/test/app-sidebar.test.tsx src/test/dashboard-public-ip.test.tsx src/test/premium-dashboard.test.tsx src/test/sapphire-subscription.test.tsx
+          npm test -- src/test/native-cascade-messages.test.ts src/test/sapphire-messages.test.ts src/test/engine-messages.test.ts src/test/app-sidebar.test.tsx src/test/dashboard-public-ip.test.tsx src/test/premium-dashboard.test.tsx src/test/sapphire-subscription.test.tsx
   wpo-subscription-transport:
     if: github.ref == 'refs/heads/wpo-2-migration'
     runs-on: ubuntu-24.04
@@ -134,7 +134,7 @@ jobs:
       - name: Save compiled UI for review (not a release)
         uses: actions/upload-artifact@v4
         with:
-          name: wpo92-sapphire-preview
+          name: wpo93-sapphire-preview
           path: .migration/upstream/wpo-sapphire/
           if-no-files-found: error
   wpo-engine-package:
@@ -154,7 +154,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: wpo92-sapphire-preview
+          name: wpo93-sapphire-preview
           path: .migration/upstream/wpo-sapphire
       - name: Assemble new-engine package (not release)
         run: |
@@ -175,8 +175,8 @@ jobs:
           bash install.sh --check
           if bash install-wpo.sh --node; then exit 1; fi
           mkdir -p ../../.migration/output
-          tar -czf ../../.migration/output/wpo-v1.0.0-build92-INTERNAL.tar.gz .
-          (cd ../../.migration/output && sha256sum wpo-v1.0.0-build92-INTERNAL.tar.gz > wpo-v1.0.0-build92-INTERNAL.tar.gz.sha256)
+          tar -czf ../../.migration/output/wpo-v1.0.0-build93-INTERNAL.tar.gz .
+          (cd ../../.migration/output && sha256sum wpo-v1.0.0-build93-INTERNAL.tar.gz > wpo-v1.0.0-build93-INTERNAL.tar.gz.sha256)
       - name: Install QR test tools on disposable runner
         run: |
           sudo apt-get update -qq
@@ -188,8 +188,8 @@ jobs:
       - name: Keep internal package separate from releases
         uses: actions/upload-artifact@v4
         with:
-          name: wpo92-INTERNAL-not-for-deployment
-          path: .migration/output/wpo-v1.0.0-build92-INTERNAL.tar.gz*
+          name: wpo93-INTERNAL-not-for-deployment
+          path: .migration/output/wpo-v1.0.0-build93-INTERNAL.tar.gz*
           if-no-files-found: error
   wpo-engine-regression:
     if: github.ref == 'refs/heads/wpo-2-migration'
@@ -259,8 +259,8 @@ jobs:
           WPO_XRAY_BIN: ${{ github.workspace }}/.migration/xray-test/xray
         run: python3 -m unittest discover -s migration/tests -p test_reality_only.py -v
 
-  publish-wpo92-test:
-    if: github.ref == 'refs/heads/wpo-2-migration' && github.event.head_commit.message == 'WPO92 approved test release'
+  publish-wpo93-test:
+    if: github.ref == 'refs/heads/wpo-2-migration' && github.event.head_commit.message == 'WPO93 approved test release'
     needs: [wpo-engine-package, wpo-localization-coverage]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -270,14 +270,14 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: v1.0.0-build92
+      TAG: v1.0.0-build93
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: wpo92-INTERNAL-not-for-deployment
+          name: wpo93-INTERNAL-not-for-deployment
           path: stage
       - name: Verify the tested package and publish only a prerelease
         run: |
@@ -286,14 +286,14 @@ jobs:
             echo "Release already exists; refusing to overwrite." >&2
             exit 1
           fi
-          old=wpo-v1.0.0-build92-INTERNAL.tar.gz
+          old=wpo-v1.0.0-build93-INTERNAL.tar.gz
           (cd stage; sha256sum --strict -c "$old.sha256")
           mkdir release
-          mv "stage/$old" release/wpo-v1.0.0-build92-test.tar.gz
-          (cd release; sha256sum wpo-v1.0.0-build92-test.tar.gz > wpo-v1.0.0-build92-test.tar.gz.sha256)
-          cp migration/bootstrap-wpo92-test.sh release/bootstrap-wpo.sh
+          mv "stage/$old" release/wpo-v1.0.0-build93-test.tar.gz
+          (cd release; sha256sum wpo-v1.0.0-build93-test.tar.gz > wpo-v1.0.0-build93-test.tar.gz.sha256)
+          cp migration/bootstrap-wpo93-test.sh release/bootstrap-wpo.sh
           bash -n release/bootstrap-wpo.sh
-          gh release create "$TAG" release/* --target "$GITHUB_SHA" --title "WPO v1.0.0 — build 92 (test)" --prerelease --latest=false --notes-file migration/wpo92-release-notes.md
+          gh release create "$TAG" release/* --target "$GITHUB_SHA" --title "WPO v1.0.0 — build 93 (test)" --prerelease --latest=false --notes-file migration/wpo93-release-notes.md
           gh release view "$TAG" --json url,isPrerelease,isDraft,assets
   wpo-localization-coverage:
     runs-on: ubuntu-24.04

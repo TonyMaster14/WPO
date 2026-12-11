@@ -13,7 +13,13 @@ def lookup(catalog,key):
 def validate_label_catalog():
     directory=Path(__file__).resolve().parents[1]/"internal/web/translation"
     catalogs=[json.loads((directory/(locale+".json")).read_text(encoding="utf-8")) for locale in SUPPORTED]
+    cascade=json.loads((directory.parents[2]/"frontend/src/i18n/nativeCascadeMessages.json").read_text(encoding="utf-8"))
     for label,key in list(LABELS.items()):
+        if key.startswith("nativeCascade."):
+            name=key.split(".",1)[1]
+            if any(not cascade.get(locale,{}).get(name) for locale in SUPPORTED):
+                del LABELS[label]
+            continue
         if key.startswith("engine."):continue
         values=[lookup(catalog,key) for catalog in catalogs]
         if any(not value or re.search(r"[{}<>]",value) for value in values):
@@ -66,7 +72,14 @@ def run(root,report,strict=False):
     for name in ("wpp_ui.py","wpp_cascade_ui.py","frontend/cascade/editor.html"):
         path=root/name
         if not path.is_file():raise ValueError("Missing native UI source "+name)
-        source,translated,missing=annotate(path.read_text(encoding="utf-8"))
+        raw=path.read_text(encoding="utf-8")
+        if name=="frontend/cascade/editor.html":
+            # Apply the same static text replacements as render() before marking.
+            # Do not mark the preview span: render() removes it by exact match.
+            raw=raw.replace("Сохранить черновик","Применить цепочку").replace("Проверить выбор","Проверить цепочку").replace("Макет интерфейса · серверы не изменяются","Настройки только для выбранного подключения")
+        source,translated,missing=annotate(raw)
+        if name=="frontend/cascade/editor.html":
+            source=source.replace("<span data-wpo-msg=nativeCascade.preview>ПРЕДПРОСМОТР</span>","<span>ПРЕДПРОСМОТР</span>")
         path.write_text(source,encoding="utf-8")
         all_missing[name]=sorted(missing)
         all_translated[name]=sorted(translated)

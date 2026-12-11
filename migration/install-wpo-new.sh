@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# WPO 92 Reality candidate: single local-node installation.
+# WPO 93 localization candidate: single local-node installation.
 set -Eeuo pipefail
 BASE="$(cd -- "$(dirname -- "$0")" && pwd)"
 die() { printf 'Ошибка: %s\n' "$*" >&2; exit 1; }
 case "${1:-}" in
     --help|-h)
-        printf '%s\n' 'WPO v1.0.0 · сборка 92 (тестовая)' 'Установка панели и встроенной ноды.' 'Нет режима отдельной ноды.' 'Параметры: --check, --help. Без параметров: установка на чистый сервер.'
+        printf '%s\n' 'WPO v1.0.0 · сборка 93 (тестовая)' 'Установка панели и встроенной ноды.' 'Нет режима отдельной ноды.' 'Параметры: --check, --help. Без параметров: установка на чистый сервер.'
         exit 0 ;;
     --check|'') ;;
     *) die 'Неизвестный параметр. Используйте --help.' ;;
