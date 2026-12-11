@@ -15,7 +15,13 @@ def validate_label_catalog():
     catalogs=[json.loads((directory/(locale+".json")).read_text(encoding="utf-8")) for locale in SUPPORTED]
     cascade=json.loads((directory.parents[2]/"frontend/src/i18n/nativeCascadeMessages.json").read_text(encoding="utf-8"))
     panel=json.loads((directory.parents[2]/"frontend/src/i18n/nativePanelMessages.json").read_text(encoding="utf-8"))
+    runtime=json.loads((directory.parents[2]/"frontend/src/i18n/nativeCascadeRuntimeMessages.json").read_text(encoding="utf-8"))
     for label,key in list(LABELS.items()):
+        if key.startswith("nativeCascadeRuntime."):
+            name=key.split(".",1)[1]
+            if any(not runtime.get(locale,{}).get(name) for locale in SUPPORTED):
+                del LABELS[label]
+            continue
         if key.startswith("nativePanel."):
             name=key.split(".",1)[1]
             if any(not panel.get(locale,{}).get(name) for locale in SUPPORTED):
@@ -32,7 +38,7 @@ def validate_label_catalog():
             del LABELS[label]
 validate_label_catalog()
 CYRILLIC=re.compile(r"[А-Яа-яЁё]")
-TAG=re.compile(r'(?P<open><(?P<tag>h[1-4]|button|summary|label|th|option|span|a|p|b|small|strong)(?:\s[^<>]*?)?>)(?P<text>[^<>{}\n]{1,300})(?P<close></(?P=tag)>)')
+TAG=re.compile(r'(?P<open><(?P<tag>h[1-4]|button|summary|label|th|option|span|a|p|b|small|strong|legend|em)(?:\s[^<>]*?)?>)(?P<text>[^<>{}\n]{1,300})(?P<close></(?P=tag)>)')
 ATTR=re.compile(r'(?<![\w-])(?P<name>placeholder|aria-label|title)=(?P<quote>["\x27])(?P<text>[^<>{}\n"\x27]{1,200})(?P=quote)')
 START=re.compile(r'<[a-zA-Z][a-zA-Z0-9:-]*(?:\s[^<>]*?)?>')
 
@@ -92,12 +98,37 @@ def annotate_dynamic(source):
         return m.group("lhs")+"(globalThis.wpoNativeText?.("+key+","+arg+")??"+arg+")"
     return DYNAMIC_TEXT.sub(replace,source),translated,missing
 
+
+# These two small, pinned JS files were inspected: their Cyrillic literal
+# strings are UI text, not protocol values, request arguments or selectors.
+# Localize complete literals in ternaries, errors, toasts and text assignments.
+# Do not apply this transform to the much larger mixed Python/JS UI module.
+CASCADE_LITERAL=re.compile(r'(?P<quote>["\x27])(?P<text>[^"\'\\\n]*[А-Яа-яЁё][^"\'\\\n]*)(?P=quote)')
+def annotate_cascade_script(source):
+    translated=set()
+    missing=set()
+    source=source.replace("active.length===1?'1 сервер':active.length+' сервера'",
+                          "active.length===1?'1 сервер':active.length===2?'2 сервера':'3 сервера'")
+    def replace(m):
+        original=m.group("text")
+        text=original.strip()
+        key=LABELS.get(text)
+        if not key:
+            missing.add(text)
+            return m.group(0)
+        translated.add(text)
+        q=m.group("quote")
+        arg=q+original+q
+        return "(globalThis.wpoNativeText?.("+q+key+q+","+arg+")??"+arg+")"
+    return CASCADE_LITERAL.sub(replace,source),translated,missing
+
 def build_native_messages(root):
     project=Path(__file__).resolve().parents[1]
     sources=project/"frontend/src/i18n"
     extras={
         "nativeCascade":json.loads((sources/"nativeCascadeMessages.json").read_text(encoding="utf-8")),
         "nativePanel":json.loads((sources/"nativePanelMessages.json").read_text(encoding="utf-8")),
+        "nativeCascadeRuntime":json.loads((sources/"nativeCascadeRuntimeMessages.json").read_text(encoding="utf-8")),
     }
     engine=(sources/"engineMessages.ts").read_text(encoding="utf-8")
     extras["engine"]=json.JSONDecoder().raw_decode(engine[engine.index("= {")+2:])[0]
@@ -149,7 +180,10 @@ def run(root,report,strict=False):
         source,translated,missing=annotate(raw)
         if name=="frontend/cascade/editor.html":
             source=source.replace("<span data-wpo-msg=nativeCascade.preview>ПРЕДПРОСМОТР</span>","<span>ПРЕДПРОСМОТР</span>")
-        source,dyn_done,dyn_missing=annotate_dynamic(source)
+        if name in ('frontend/cascade/production.js','frontend/cascade/methods.js'):
+            source,dyn_done,dyn_missing=annotate_cascade_script(source)
+        else:
+            source,dyn_done,dyn_missing=annotate_dynamic(source)
         dynamic_missing[name]=sorted(dyn_missing)
         dynamic_translated[name]=sorted(dyn_done)
         path.write_text(source,encoding="utf-8")

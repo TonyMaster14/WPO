@@ -1,7 +1,7 @@
 import sys,unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from patch_locales import annotate,annotate_dynamic
+from patch_locales import annotate,annotate_dynamic,annotate_cascade_script
 
 class Locales(unittest.TestCase):
     def test_only_source_owned_labels(self):
@@ -24,4 +24,13 @@ class Locales(unittest.TestCase):
         self.assertIn("other.textContent=user.name",text)
         self.assertIn("Неизвестная ошибка",missing)
         self.assertIn("Клиенты",done)
+    def test_cascade_ternaries_and_errors(self):
+        src="label.textContent=ok?'Цепочка применена.':'Ошибка каскада.';const value='direct';throw new Error('Не удалось проверить цепочку.');"
+        result,done,missing=annotate_cascade_script(src)
+        self.assertIn("nativeCascadeRuntime.applied",result)
+        self.assertIn("nativeCascadeRuntime.cascadeError",result)
+        self.assertIn("nativeCascadeRuntime.checkFailed",result)
+        self.assertIn("const value='direct'",result)
+        self.assertEqual(len(done),3)
+        self.assertFalse(missing)
 if __name__=="__main__":unittest.main()
