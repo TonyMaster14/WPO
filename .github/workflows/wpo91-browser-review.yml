@@ -1,0 +1,36 @@
+name: Browser review of published WPO 91
+on:
+  push:
+    branches: [wpo91-browser-review]
+permissions:
+  contents: read
+jobs:
+  browser-review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WPO_ENGINE_ROOT: .review-package/pkg
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download exact published release
+        run: |
+          mkdir -p .review-package/pkg
+          gh release download v1.0.0-build91 --pattern 'wpo-v1.0.0-build91-test.tar.gz*' --dir .review-package
+          cd .review-package
+          sha256sum --strict -c wpo-v1.0.0-build91-test.tar.gz.sha256
+          tar -xzf wpo-v1.0.0-build91-test.tar.gz -C pkg
+      - name: Install Chromium test environment
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Read-only browser review
+        run: python3 migration/browser_review.py
+      - name: Save review screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wpo91-browser-screenshots
+          path: browser-review/
