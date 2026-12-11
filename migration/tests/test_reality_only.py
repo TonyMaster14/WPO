@@ -1,4 +1,5 @@
-import os,sys,tempfile,unittest,json,subprocess,socket,ssl,time,contextlib
+import os,sys,tempfile,unittest,json,subprocess,socket,ssl,time,contextlib,threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch,Mock
 from urllib.parse import urlparse,parse_qs
@@ -120,5 +121,56 @@ class RealityOnly(unittest.TestCase):
             self.assertIn(b"127.0.0.2",response.split(b"\r\n\r\n",1)[1])
             response=request("www.cloudflare.com",cert2)
             self.assertIn(b"200 ok",response.lower())
+
+    def test_real_xray_reality_client_through_gateway(self):
+        binary=os.environ.get("WPO_XRAY_BIN")
+        self.assertTrue(binary,"Pinned Xray binary must be supplied by CI")
+        with tempfile.TemporaryDirectory() as d, contextlib.ExitStack() as stack:
+            root=Path(d)
+            cfg=ip.ensure_reality("1.1.1.1",root/"keys.json",xray=binary)
+            self.assertNotEqual(cfg["private_key"],cfg["public_key"])
+            def launch(name,args):
+                logfile=stack.enter_context(open(root/(name+".log"),"w+"))
+                proc=subprocess.Popen(args,stdout=logfile,stderr=subprocess.STDOUT)
+                def stop():
+                    if proc.poll() is None:
+                        proc.terminate()
+                        try:proc.wait(5)
+                        except subprocess.TimeoutExpired:proc.kill();proc.wait()
+                stack.callback(stop)
+                return proc
+            inbound=ip.inbound(cfg,[{"id":UUID}])
+            server=root/"server.json"
+            server.write_text(json.dumps({"log":{"loglevel":"warning"},"inbounds":[inbound],"outbounds":[{"protocol":"freedom","tag":"direct"}]}))
+            link=ip.link(cfg,UUID,"WPO")
+            outbound=routing._vless_outbound(link)
+            outbound["settings"]["vnext"][0].update(address="127.0.0.1",port=24443)
+            client=root/"client.json"
+            client.write_text(json.dumps({"log":{"loglevel":"warning"},"inbounds":[{"protocol":"socks","listen":"127.0.0.1","port":19080,"settings":{"auth":"noauth"}}],"outbounds":[outbound]}))
+            for config in (server,client):
+                subprocess.run([binary,"run","-test","-config",str(config)],check=True,timeout=20)
+            server_process=launch("server",[binary,"run","-config",str(server)])
+            ha=root/"ha.cfg";ha.write_text(gateway.haproxy_text(public_port=24443).replace("bind 0.0.0.0:24443","bind 127.0.0.1:24443").replace("    user haproxy\n    group haproxy\n",""))
+            hp=launch("gateway",["haproxy","-db","-f",str(ha)])
+            client_process=launch("client",[binary,"run","-config",str(client)])
+            class Echo(BaseHTTPRequestHandler):
+                def do_GET(self):
+                    body=b"WPO-REALITY-ROUNDTRIP"
+                    self.send_response(200);self.send_header("Content-Length",str(len(body)));self.end_headers();self.wfile.write(body)
+                def log_message(self,*args):pass
+            echo=ThreadingHTTPServer(("127.0.0.1",0),Echo)
+            thread=threading.Thread(target=echo.serve_forever,daemon=True);thread.start()
+            def close_echo():
+                echo.shutdown();echo.server_close();thread.join(2)
+            stack.callback(close_echo)
+            for _ in range(5):
+                if any(p.poll() is not None for p in (server_process,hp,client_process)):break
+                try:
+                    output=subprocess.check_output(["curl","-fsS","--noproxy","","--socks5-hostname","127.0.0.1:19080",
+                        "--max-time","8","http://127.0.0.1:"+str(echo.server_port)+"/"],stderr=subprocess.STDOUT,timeout=10)
+                    self.assertEqual(output,b"WPO-REALITY-ROUNDTRIP")
+                    return
+                except (subprocess.CalledProcessError,subprocess.TimeoutExpired):time.sleep(.4)
+            self.fail("Real Reality round-trip failed:\n"+"\n".join(p.name+": "+p.read_text(errors="replace")[-2000:] for p in root.glob("*.log")))
 
 if __name__=="__main__":unittest.main()

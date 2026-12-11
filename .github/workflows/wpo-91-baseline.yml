@@ -1,4 +1,4 @@
-name: WPO 91 - migration baseline (no release)
+name: WPO 92 - Reality candidate (no release)
 on:
   push:
     branches: [wpo-2-migration]
@@ -125,7 +125,7 @@ jobs:
       - name: Save compiled UI for review (not a release)
         uses: actions/upload-artifact@v4
         with:
-          name: wpo91-sapphire-preview
+          name: wpo92-sapphire-preview
           path: .migration/upstream/wpo-sapphire/
           if-no-files-found: error
   wpo-engine-package:
@@ -145,7 +145,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: wpo91-sapphire-preview
+          name: wpo92-sapphire-preview
           path: .migration/upstream/wpo-sapphire
       - name: Assemble new-engine package (not release)
         run: |
@@ -165,8 +165,8 @@ jobs:
           bash install.sh --check
           if bash install-wpo.sh --node; then exit 1; fi
           mkdir -p ../../.migration/output
-          tar -czf ../../.migration/output/wpo-v1.0.0-build91-INTERNAL.tar.gz .
-          (cd ../../.migration/output && sha256sum wpo-v1.0.0-build91-INTERNAL.tar.gz > wpo-v1.0.0-build91-INTERNAL.tar.gz.sha256)
+          tar -czf ../../.migration/output/wpo-v1.0.0-build92-INTERNAL.tar.gz .
+          (cd ../../.migration/output && sha256sum wpo-v1.0.0-build92-INTERNAL.tar.gz > wpo-v1.0.0-build92-INTERNAL.tar.gz.sha256)
       - name: Install QR test tools on disposable runner
         run: |
           sudo apt-get update -qq
@@ -178,8 +178,8 @@ jobs:
       - name: Keep internal package separate from releases
         uses: actions/upload-artifact@v4
         with:
-          name: wpo91-INTERNAL-not-for-deployment
-          path: .migration/output/wpo-v1.0.0-build91-INTERNAL.tar.gz*
+          name: wpo92-INTERNAL-not-for-deployment
+          path: .migration/output/wpo-v1.0.0-build92-INTERNAL.tar.gz*
           if-no-files-found: error
   wpo-engine-regression:
     if: github.ref == 'refs/heads/wpo-2-migration'
@@ -235,8 +235,16 @@ jobs:
         run: |
           mkdir -p .migration/caddy-test
           tar -xJf .migration/upstream/assets/caddy-forwardproxy-naive-v2.11.7-naive2.tar.xz -C .migration/caddy-test
+      - name: Download and verify the exact Xray core used by the installer
+        run: |
+          mkdir -p .migration/xray-test
+          curl -fsSL --retry 3 https://github.com/XTLS/Xray-core/releases/download/v26.7.28/Xray-linux-64.zip -o .migration/xray-test/xray.zip
+          echo "8195d909f1109b8f3d99eefe401a3c451d7bf4af71f24d3815420f77e5dd2a40  .migration/xray-test/xray.zip" | sha256sum --strict -c -
+          unzip -q .migration/xray-test/xray.zip xray -d .migration/xray-test
+          chmod 0755 .migration/xray-test/xray
       - name: Verify Reality defaults, 443 links, relay conversion and TLS gateway
         env:
           WPO_ENGINE_ROOT: .migration/upstream
           WPO_CADDY_BIN: ${{ github.workspace }}/.migration/caddy-test/caddy-forwardproxy-naive/caddy
+          WPO_XRAY_BIN: ${{ github.workspace }}/.migration/xray-test/xray
         run: python3 -m unittest discover -s migration/tests -p test_reality_only.py -v
