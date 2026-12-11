@@ -44,7 +44,7 @@ def is_reality(connection):'''),
         ('    if wpp_ip_mode.is_reality(item) and not (wpp_ip_mode.ip_mode() or wpp_ip_mode.REALITY.exists()):\n        raise ConnectionError("REALITY доступен в режиме по IP и сохраняется после добавления домена.")',
          '    if wpp_ip_mode.is_reality(item) and not wpp_ip_mode.REALITY.is_file():\n        raise ConnectionError("Ключи Reality не созданы. Проверьте установку WPO.")'),
     ])
-    section("wpp_connections.py",'    if protocol == "vless":\n        route = str(config.get("route", "direct"))','    elif protocol == "hysteria":', '''    if protocol == "vless":
+    section("wpp_connections.py",'    if protocol == "vless":\n        route = str(config.get("route", "direct"))','    else:\n        result["config"] = {"port": _integer', '''    if protocol == "vless":
         if config.get("route","reality")!="reality":
             raise ConnectionError("В этой версии WPO поддерживается только VLESS Reality. Старые подключения требуют переноса на новую конфигурацию.")
         if clean_plan(config.get("cascade"))["mode"]!="direct":

@@ -10,6 +10,7 @@ const panel='/panel-wpotest';
 const assetTypes={'.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json','.png':'image/png','.webp':'image/webp','.woff2':'font/woff2'};
 const sample={time:Math.floor(Date.now()/1000),cpu:42,cores:4,ram_total:8589934592,ram_used:2147483648,swap_total:1073741824,swap_used:0,disk_total:50000000000,disk_used:10000000000,uptime:3600,up:4096,down:8192,up_rate:100,down_rate:200,tcp_count:5,udp_count:3,services:{xray:{state:'active',start_us:1000000},panel:{state:'active',memory:1000000,tasks:2}}};
 let overviewRequests=0,unexpected=[];
+const screenshots=path.resolve('wpo-ui-review');await fs.mkdir(screenshots,{recursive:true});
 const server=createServer(async(req,res)=>{
   try{
     const url=new URL(req.url,'http://127.0.0.1');
@@ -21,7 +22,18 @@ const server=createServer(async(req,res)=>{
     }
     if(url.pathname===panel+'/wpo-overview'){
       overviewRequests++;
-      return send(200,'application/json',JSON.stringify({latest:sample,history:[sample]}));
+      return send(200,'application/json',JSON.stringify({latest:sample,history:[sample],panel_version:'1.0.0',xray_version:'26.7.28'}));
+    }
+    if(url.pathname===panel+'/login'){
+      if(req.method==='POST'){
+        let data='';for await(const chunk of req)data+=chunk;
+        const body=new URLSearchParams(data);
+        if(body.get('user')==='smoke'&&body.get('password')==='smoke-only-password'){
+          res.writeHead(303,{'Location':panel+'/dashboard'});res.end();return;
+        }
+        return send(401,'text/plain','Wrong password');
+      }
+      return send(200,'text/html',await fs.readFile(path.join(root,'engine-login.html'),'utf8'));
     }
     if(url.pathname===panel+'/dashboard'||url.pathname===panel+'/users'){
       const template=await fs.readFile(path.join(root,'engine-panel.html'),'utf8');
@@ -41,15 +53,30 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const origin='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({headless:true});
 try{
-  const page=await browser.newPage({viewport:{width:1440,height:900}});
+  const page=await browser.newPage({viewport:{width:1440,height:900},locale:'ru-RU',colorScheme:'dark'});
   const errors=[];
   page.on('pageerror',e=>errors.push(String(e)));
-  await page.goto(origin+panel+'/dashboard');
+  await page.goto(origin+panel+'/login');
+  await page.locator('.login-stars circle').first().waitFor({state:'attached'});
+  assert.equal(await page.locator('.login-stars circle').count(),180);
+  await page.locator('.login-card').waitFor();
+  await page.waitForTimeout(600);
+  await page.screenshot({path:path.join(screenshots,'01-login.png')});
+  await page.locator('input[autocomplete=username]').fill('smoke');
+  await page.locator('input[autocomplete=current-password]').fill('smoke-only-password');
+  await page.locator('button[type=submit]').click();
+  await page.waitForURL('**/dashboard',{timeout:15000});
   await page.locator('.ov-vitals .ov-tile').first().waitFor({timeout:30000});
   assert.equal(await page.locator('.ov-vitals .ov-tile').count(),4);
   assert.match(await page.locator('.ov-vitals .ov-tile').first().innerText(),/42[.,]0/);
   assert.equal(await page.locator('.sider-brand .brand-text').innerText(),'WPO');
   assert.ok(overviewRequests>=1);
+  assert.equal(await page.locator('.wpo-version-pill').count(),2);
+  assert.match(await page.locator('.wpo-version-pill').first().innerText(),/26\.7\.28/);
+  assert.match(await page.locator('.ov-wpo-version').innerText(),/1\.0\.0/);
+  assert.ok(!(await page.locator('.ov-wpo-version').innerText()).includes('#91'));
+  assert.equal(await page.locator('.ov-bar-actions a[href$="/updates"]').count(),0);
+  await page.screenshot({path:path.join(screenshots,'02-dashboard.png')});
   await page.goto(origin+panel+'/users');
   await page.locator('.sider-brand .brand-text').waitFor();
   assert.equal(await page.locator('h2').innerText(),'Engine users');
@@ -57,6 +84,7 @@ try{
   await page.locator('.sapphire-header h1').waitFor({timeout:30000});
   assert.equal(await page.locator('.sapphire-header h1').innerText(),'WPO test subscription');
   assert.equal(await page.locator('.sapphire-meter svg').count(),1);
+  await page.screenshot({path:path.join(screenshots,'03-sapphire.png')});
   assert.deepEqual(errors,[]);
   assert.deepEqual(unexpected,[]);
   console.log('Compiled WPO sidebar, dashboard and Sapphire browser smoke passed (simulated engine response).');

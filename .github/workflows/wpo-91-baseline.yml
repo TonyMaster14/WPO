@@ -116,6 +116,12 @@ jobs:
         run: |
           npm exec -- playwright install --with-deps chromium
           node scripts/wpo-engine-browser-smoke.mjs
+      - name: Save browser screenshots of the restored WPO UI
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wpo-reality-ui-screenshots
+          path: frontend/wpo-ui-review/
       - name: Save compiled UI for review (not a release)
         uses: actions/upload-artifact@v4
         with:
