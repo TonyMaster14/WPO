@@ -600,3 +600,17 @@ func TestInboundUserOps_ShadowsocksAddedUserBuildsTheInboundAccount(t *testing.T
 		})
 	}
 }
+
+func TestStandardWPOListenerChangesRequireRestart(t *testing.T) {
+ for _, tc := range []struct{ tag, protocol string }{{"in-443-tcp","vless"},{"in-443-udp","hysteria"}} {
+  oldCfg,newCfg:=makeHotConfig(),makeHotConfig()
+  for _,cfg:=range []*Config{oldCfg,newCfg}{
+   cfg.InboundConfigs[1].Tag=tc.tag
+   cfg.InboundConfigs[1].Protocol=tc.protocol
+   cfg.InboundConfigs[1].Port=443
+  }
+  if diff,ok:=ComputeHotDiff(oldCfg,newCfg);!ok||!diff.Empty(){t.Fatal("unchanged WPO listener must not restart")}
+  newCfg.InboundConfigs[1].Port=9443
+  if _,ok:=ComputeHotDiff(oldCfg,newCfg);ok{t.Fatalf("%s port change accepted as hot mutation",tc.protocol)}
+ }
+}

@@ -29,6 +29,8 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Standard WPO listener reload tests
+        run: go test ./internal/xray -run '^TestStandardWPOListenerChangesRequireRestart$'
       - name: Node display and installation tests
         run: go test ./internal/web/controller -run '^(TestResolveNodeDisplayIPLiteral|TestInstallation.*)$'
       - name: Subscription device limit and privacy tests

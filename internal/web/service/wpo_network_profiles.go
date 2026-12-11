@@ -79,24 +79,33 @@ func writeWPOProfilePort(tx *gorm.DB,userID int,kind string,port int)error{
 func (s *InboundService) SetWPONetworkPort(userID int,kind string,port int)error{
  if userID<=0||(kind!="vless"&&kind!="hysteria")||!wpoPortSupported(port){return fmt.Errorf("invalid WPO profile or port")}
  err:=runSerializedTx(func(tx *gorm.DB)error{
-  rows,err:=wpoNetworkReplicas(tx,userID);if err!=nil{return err}
-  // Reject ambiguous legacy duplicates and port conflicts before writing.
-  seen:=map[int]bool{}
-  for _,r:=range rows{
-   if r.Kind!=kind{continue}
-   if seen[r.Node.Id]{return fmt.Errorf("node %s has duplicate WPO profiles",r.Node.Name)}
-   seen[r.Node.Id]=true
-   if err:=checkWPOReplicaPort(tx,r.Inbound,port);err!=nil{return fmt.Errorf("%s: %w",r.Node.Name,err)}
-  }
-  for _,r:=range rows{
-   if r.Kind!=kind||r.Inbound.Port==port{continue}
-   if err:=setWPOReplicaPort(tx,r,port);err!=nil{return err}
-   if err:=(&NodeService{}).MarkNodeDirtyTx(tx,r.Node.Id);err!=nil{return err}
-  }
-  return writeWPOProfilePort(tx,userID,kind,port)
+  return setWPONetworkPortTx(tx,userID,kind,port,0)
  })
  if err==nil{InvalidateSubData()}
  return err
+}
+
+// Use the same transaction as the original inbound editor. The edited row
+// must belong to this shared profile, otherwise no other node may be changed.
+func setWPONetworkPortTx(tx *gorm.DB,userID int,kind string,port,editedID int)error{
+ if !wpoPortSupported(port){return fmt.Errorf("invalid WPO port")}
+ rows,err:=wpoNetworkReplicas(tx,userID);if err!=nil{return err}
+ seen:=map[int]bool{}
+ found:=editedID==0
+ for _,r:=range rows{
+  if r.Kind!=kind{continue}
+  if r.Inbound.Id==editedID{found=true}
+  if seen[r.Node.Id]{return fmt.Errorf("node %s has duplicate WPO profiles",r.Node.Name)}
+  seen[r.Node.Id]=true
+  if err:=checkWPOReplicaPort(tx,r.Inbound,port);err!=nil{return fmt.Errorf("%s: %w",r.Node.Name,err)}
+ }
+ if !found{return fmt.Errorf("inbound is not a managed WPO profile")}
+ for _,r:=range rows{
+  if r.Kind!=kind||r.Inbound.Port==port{continue}
+  if err:=setWPOReplicaPort(tx,r,port);err!=nil{return err}
+  if err:=(&NodeService{}).MarkNodeDirtyTx(tx,r.Node.Id);err!=nil{return err}
+ }
+ return writeWPOProfilePort(tx,userID,kind,port)
 }
 
 func checkWPOReplicaPort(tx *gorm.DB,ib model.Inbound,port int)error{

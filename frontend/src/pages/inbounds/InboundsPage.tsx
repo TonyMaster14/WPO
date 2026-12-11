@@ -44,7 +44,6 @@ const PromptModal = lazy(() => import('@/components/feedback/PromptModal'));
 
 import { useInbounds } from './useInbounds';
 import { InboundList } from './list';
-import { WPONetworkProfileCard, type WPONetworkProfile } from './WPONetworkProfiles';
 import '@/styles/wpo-lists.css';
 import { LazyMount } from '@/components/utility';
 const InboundFormModal = lazy(() => import('./form/InboundFormModal'));
@@ -127,38 +126,36 @@ export default function InboundsPage() {
     return map;
   }, [nodesList]);
 
-  const [profiles, setProfiles] = useState<WPONetworkProfile[] | null>(null);
-  const [profileError, setProfileError] = useState('');
-  const loadProfiles = useCallback(async () => {
-    try {
-      const msg = await HttpUtil.get<WPONetworkProfile[]>('/panel/api/inbounds/wpoProfiles');
-      if (!msg?.success || !Array.isArray(msg.obj)) throw new Error('Не удалось получить общие подключения WPO');
-      setProfiles(msg.obj);
-      setProfileError('');
-    } catch (e) {
-      setProfileError(e instanceof Error ? e.message : 'Не удалось получить общие подключения WPO');
-    }
-  }, []);
+  // Keep the existing table and editor. Shared WPO profiles have one
+  // representative row; the original inbound data remains available to
+  // subscription, detail, client and host operations.
+  const [profileReplicas, setProfileReplicas] = useState<number[][]>([]);
   useEffect(() => {
-    void loadProfiles();
-    const timer = setInterval(() => void loadProfiles(), 5000);
-    return () => clearInterval(timer);
-  }, [loadProfiles]);
-  const saveProfile = async (kind: WPONetworkProfile['kind'], port: number) => {
-    try {
-      const msg = await HttpUtil.post<WPONetworkProfile[]>('/panel/api/inbounds/wpoProfiles/' + kind, { port });
-      if (!msg?.success || !Array.isArray(msg.obj)) throw new Error('Не удалось сохранить общий порт');
-      setProfiles(msg.obj);
-      messageApi.success('Общий порт сохранён. Ноды применяют настройки.');
-      void refresh();
-      return true;
-    } catch (e) {
-      messageApi.error(e instanceof Error ? e.message : 'Не удалось сохранить общий порт');
-      return false;
+    let active = true;
+    const load = async () => {
+      try {
+        const msg = await HttpUtil.get<{ replicaIds: number[] }[]>('/panel/api/inbounds/wpoProfiles');
+        if (active && msg?.success && Array.isArray(msg.obj)) {
+          setProfileReplicas(msg.obj.map(p => p.replicaIds));
+        }
+      } catch {
+        // Fall back to the original list when profile metadata is unavailable.
+        if (active) setProfileReplicas([]);
+      }
+    };
+    void load();
+    const timer = setInterval(() => void load(), 5000);
+    return () => { active = false; clearInterval(timer); };
+  }, []);
+  const listInbounds = useMemo(() => {
+    const present = new Set(dbInbounds.map(ib => ib.id));
+    const replicas = new Set<number>();
+    for (const ids of profileReplicas) {
+      const current = ids.filter(id => present.has(id)).sort((a, b) => a - b);
+      for (const id of current.slice(1)) replicas.add(id);
     }
-  };
-  const replicaIds = useMemo(() => new Set((profiles || []).flatMap(p => p.replicaIds)), [profiles]);
-  const visibleInbounds = useMemo(() => dbInbounds.filter(ib => !replicaIds.has(ib.id)), [dbInbounds, replicaIds]);
+    return dbInbounds.filter(ib => !replicas.has(ib.id));
+  }, [dbInbounds, profileReplicas]);
 
   const hasActiveNode = useMemo(
     () => (nodesList || []).some((n) => n.enable && n.status === 'online'),
@@ -751,25 +748,24 @@ export default function InboundsPage() {
         <Layout className="content-shell">
           <Layout.Content id="content-layout" className="content-area">
             <Spin
-              spinning={!fetched || !hostsFetched || (profiles === null && !profileError)}
+              spinning={!fetched || !hostsFetched}
               delay={200}
               description={t('loading')}
               size="large"
             >
-              {!fetched || !hostsFetched || (profiles === null && !profileError) ? (
+              {!fetched || !hostsFetched ? (
                 <div className="loading-spacer" />
-              ) : fetchError || hostsError || profileError ? (
+              ) : fetchError || hostsError ? (
                 <Result
                   status="error"
                   title={t('somethingWentWrong')}
-                  subTitle={fetchError || hostsError || profileError}
+                  subTitle={fetchError || hostsError}
                   extra={
                     <Button
                       type="primary"
                       onClick={() => {
                         void refresh();
                         void refetchHosts();
-                        void loadProfiles();
                       }}
                     >
                       {t('refresh')}
@@ -793,20 +789,14 @@ export default function InboundsPage() {
                       <div className="wpo-summary-tile total">
                         <span className="wpo-summary-icon"><BarsOutlined aria-hidden /></span>
                         <span className="wpo-summary-label">{t('pages.inbounds.inboundCount')}</span>
-                        <span className="wpo-summary-count">{String((profiles?.length || 0) + visibleInbounds.length).padStart(2, '0')}</span>
+                        <span className="wpo-summary-count">{String(listInbounds.length).padStart(2, '0')}</span>
                       </div>
                     </div>
                   </Col>
 
-                  {(profiles || []).map(profile => (
-                    <Col span={24} key={profile.kind}>
-                      <WPONetworkProfileCard profile={profile} onSave={saveProfile} />
-                    </Col>
-                  ))}
-                  {((profiles?.length || 0) === 0 || visibleInbounds.length > 0) && (
                   <Col span={24}>
                     <InboundList
-                      dbInbounds={visibleInbounds}
+                      dbInbounds={listInbounds}
                       clientCount={clientCount}
                       onlineClients={onlineClients}
                       lastOnlineMap={lastOnlineMap}
@@ -827,7 +817,6 @@ export default function InboundsPage() {
                       onBulkDelete={confirmBulkDelete}
                     />
                   </Col>
-                  )}
                 </Row>
               )}
             </Spin>

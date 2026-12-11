@@ -1996,11 +1996,6 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 	if err != nil {
 		return inbound, false, err
 	}
-	// Shared WPO ports are changed through the network profile, not a single
-	// central replica. A node-sync request still applies the physical listener.
-	if oldInbound.NodeID != nil && !s.FromNodeSync && oldInbound.Port != inbound.Port && wpoIngressKind(oldInbound) != "" {
-		return inbound, false, common.NewError("WPO: change the port of the shared network profile")
-	}
 	// Restore the stored NodeID before any host-scoped check so a node inbound
 	// stays scoped to its own node (the payload's nodeId is unreliable, often absent).
 	inbound.NodeID = oldInbound.NodeID
@@ -2045,6 +2040,7 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 	needRestart := false
 	var postCommitApply func()
 	var previousWPOPort int
+	var verifyWPOApply bool
 
 	txErr := runSerializedTx(func(tx *gorm.DB) error {
 		// Re-read inside the writer: a traffic tick since the read above moved the
@@ -2071,6 +2067,11 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 		}
 		if conflict != nil {
 			return common.NewError(conflict.String())
+		}
+		if !s.FromNodeSync && running.NodeID != nil && running.Port != inbound.Port {
+			if kind := wpoIngressKind(&running); kind != "" {
+				if err := setWPONetworkPortTx(tx, running.UserId, kind, inbound.Port, running.Id); err != nil { return err }
+			}
 		}
 		if err := s.updateClientTraffics(tx, oldInbound, inbound); err != nil {
 			return err
@@ -2210,10 +2211,12 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 			if perr != nil {
 				return perr
 			}
-			if wpoIngressKind(&running) != "" && running.Port != inbound.Port {
-				// Port edits must rebuild the listener, not mutate a REALITY
-				// handler through the live API.
-				previousWPOPort = running.Port
+			if wpoIngressKind(&running) != "" && (s.FromNodeSync || running.Port != inbound.Port) {
+				// Never remove/re-add standard WPO listeners through the live
+				// handler API. Verify the complete desired core configuration
+				// after commit, including actual membership and listen port.
+				if running.Port != inbound.Port { previousWPOPort = running.Port }
+				verifyWPOApply = true
 				needRestart = true
 			} else if !push {
 				needRestart = true
@@ -2326,9 +2329,16 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 	if postCommitApply != nil {
 		postCommitApply()
 	}
-	if previousWPOPort != 0 && s.FromNodeSync {
+	if verifyWPOApply && s.FromNodeSync {
 		core := &XrayService{}
-		if err := core.RestartXray(true); err != nil {
+		// A repeated identical sync does not restart a healthy core.
+		// ComputeHotDiff below rejects changed standard listeners so the
+		// actual config is fully rebuilt when a difference exists.
+		if err := core.RestartXray(previousWPOPort != 0); err != nil {
+			if previousWPOPort == 0 {
+				core.SetToNeedRestart()
+				return inbound, false, fmt.Errorf("WPO listener apply failed: %w", err)
+			}
 			// Reject the push and put the previous port back on this node.
 			// The hub keeps the desired port pending rather than reporting
 			// a failed listener as successfully synchronized.

@@ -45,4 +45,18 @@ func TestWPOSharedProfilePortAndNewNode(t *testing.T){
  if err:=db.Create(&custom).Error;err!=nil{t.Fatal(err)}
  if err:=svc.SetWPONetworkPort(1,"vless",8081);err==nil{t.Fatal("port conflict accepted")}
  check(v1,9443);check(v2,9443);check(v3,9443)
+ // Saving the original inbound editor is the same atomic network port
+ // operation, without changing its ID, keys, or the other protocol.
+ var edited model.Inbound
+ if err:=db.First(&edited,v1.Id).Error;err!=nil{t.Fatal(err)}
+ edited.Port=8181
+ if _,_,err:=svc.UpdateInbound(&edited);err!=nil{t.Fatal(err)}
+ for _,ib:=range []*model.Inbound{v1,v2,v3}{
+  var got model.Inbound
+  if err:=db.First(&got,ib.Id).Error;err!=nil{t.Fatal(err)}
+  if got.Port!=8181||got.Tag!=ib.Tag{t.Fatalf("port/identity: %d %s",got.Port,got.Tag)}
+ }
+ check(h1,443);check(h2,443);check(h3,443)
+ var count int64
+ if err:=db.Model(&model.Inbound{}).Count(&count).Error;err!=nil||count!=7{t.Fatal(count,err)}
 }

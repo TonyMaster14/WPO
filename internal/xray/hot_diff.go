@@ -153,6 +153,11 @@ func diffInbounds(oldCfg, newCfg *Config, diff *HotDiff) bool {
 		if oldIb.Tag == apiTag || oldIb.Tag == "api" {
 			return false
 		}
+		// The panel's standard REALITY/QUIC listeners require a complete
+		// rebuild when changed. Identical configurations were skipped above.
+		if isStandardWPOIngress(oldIb) || (exists && isStandardWPOIngress(newIb)) {
+			return false
+		}
 		if oldIb.TuicRelay && (!exists || newIb.TuicRelay) {
 			diff.TuicRelayChanges = append(diff.TuicRelayChanges, InboundReplacement{Previous: oldIb, Next: newIb})
 			continue
@@ -193,7 +198,7 @@ func diffInbounds(oldCfg, newCfg *Config, diff *HotDiff) bool {
 		if _, exists := oldByTag[newIb.Tag]; exists {
 			continue
 		}
-		if newIb.Tag == apiTag || newIb.Tag == "api" {
+		if newIb.Tag == apiTag || newIb.Tag == "api" || isStandardWPOIngress(newIb) {
 			return false
 		}
 		if newIb.TuicRelay {
@@ -680,4 +685,9 @@ func apiTagFromConfig(api json_util.RawMessage) string {
 		return parsed.Tag
 	}
 	return "api"
+}
+
+func isStandardWPOIngress(ib *InboundConfig) bool {
+ return ib != nil && ((ib.Tag == "in-443-tcp" && ib.Protocol == "vless") ||
+  (ib.Tag == "in-443-udp" && ib.Protocol == "hysteria"))
 }
