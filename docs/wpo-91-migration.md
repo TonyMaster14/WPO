@@ -12,3 +12,7 @@ Status: preparation only; NOT an installable build or a release.
 - Before a candidate: integrate the UI with the new engine and authenticated API, adapt Sapphire to new subscription data, replace bootstrap and update scripts, audit third-party assets, preserve security boundaries, test clean Ubuntu 24.04 install and each protocol with clients, verify QR import/subscription links, and verify upgrade/rollback or explicitly require fresh install. No migration of old live data is promised without tests.
 - This workflow cannot publish releases (read-only permissions); never use the old release workflow for this migration branch.
 - Publish only after owner review and actual integration/installation verification.
+
+## Internal package stage
+
+The new workflow assembles the pinned engine, subscription patch, original compiled Sapphire and single-mode installer in an internal tarball. It does NOT certify a working release. Existing WPO dashboard and sidebar are still not ported. Upstream tests are still a separate failing baseline. No real VPS smoke test has run. The old bootstrap on main remains unchanged. Remote upgrades are disabled in this internal package until the WPO release/update contract is implemented. Existing 3X-UI data is not automatically migrated.

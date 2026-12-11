@@ -111,3 +111,43 @@ jobs:
           name: wpo91-sapphire-preview
           path: .migration/upstream/wpo-sapphire/
           if-no-files-found: error
+  wpo-engine-package:
+    if: github.ref == 'refs/heads/wpo-2-migration'
+    needs: [wpo-sapphire-integration, wpo-subscription-transport]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: POLESNIESOVETI12/web-panel-proxy
+          ref: 1a89786344ae40b2dd85fb77e08048287511b30f
+          path: .migration/upstream
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: wpo91-sapphire-preview
+          path: .migration/upstream/wpo-sapphire
+      - name: Assemble new-engine package (not release)
+        run: |
+          python3 migration/patch_subscription.py .migration/upstream
+          python3 migration/patch_sapphire.py .migration/upstream
+          python3 migration/patch_installer.py .migration/upstream
+          cd .migration/upstream
+          for script in *.sh; do bash -n "$script"; done
+          python3 -m compileall -q -f *.py
+          rm -rf .git __pycache__ tests/__pycache__
+          find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
+          bash install-wpo.sh --help
+          bash install-wpo.sh --check
+          if bash install-wpo.sh --node; then exit 1; fi
+          mkdir -p ../../.migration/output
+          tar -czf ../../.migration/output/wpo-v1.0.0-build91-INTERNAL.tar.gz .
+      - name: Keep internal package separate from releases
+        uses: actions/upload-artifact@v4
+        with:
+          name: wpo91-INTERNAL-not-for-deployment
+          path: .migration/output/wpo-v1.0.0-build91-INTERNAL.tar.gz
+          if-no-files-found: error
