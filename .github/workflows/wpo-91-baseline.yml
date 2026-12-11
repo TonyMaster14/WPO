@@ -70,4 +70,44 @@ jobs:
       - name: WPO HTTP subscription regression tests
         env:
           WPO_ENGINE_ROOT: .migration/upstream
-        run: python3 -m unittest discover -s migration/tests -v
+        run: python3 -m unittest discover -s migration/tests -p test_subscription_transport.py -v
+  wpo-sapphire-integration:
+    if: github.ref == 'refs/heads/wpo-2-migration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: POLESNIESOVETI12/web-panel-proxy
+          ref: 1a89786344ae40b2dd85fb77e08048287511b30f
+          path: .migration/upstream
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Compile original Sapphire as standalone frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm exec -- vite build --config vite.sapphire.config.mjs
+      - name: Integrate Sapphire with engine and verify syntax
+        run: |
+          python3 migration/patch_subscription.py .migration/upstream
+          python3 migration/patch_sapphire.py .migration/upstream
+          bash -n .migration/upstream/install-panel.sh
+          python3 -m py_compile .migration/upstream/wpo_sapphire.py
+      - name: Test Sapphire data and asset isolation
+        env:
+          WPO_ENGINE_ROOT: .migration/upstream
+        run: python3 -m unittest discover -s migration/tests -p test_sapphire_adapter.py -v
+      - name: Save compiled UI for review (not a release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: wpo91-sapphire-preview
+          path: .migration/upstream/wpo-sapphire/
+          if-no-files-found: error

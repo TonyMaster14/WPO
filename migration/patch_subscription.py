@@ -22,8 +22,9 @@ def apply(root):
         '            subscription_agent=self.headers.get("User-Agent","").lower()\n'
         '            requested_format=parse_qs(urlparse(self.path).query).get("format",[""])[0].lower()\n'
         '            explicit_json=requested_format in ("xray","xray-json","json")\n'
+        '            requested_view=parse_qs(urlparse(self.path).query).get("view",[""])[0].lower()\n'
         '            client_request=("happ" in subscription_agent or "hiddify" in subscription_agent\n'
-        '                            or explicit_json or requested_format=="links")\n'
+        '                            or explicit_json or requested_format=="links" or requested_view=="raw")\n'
         '            if not client_request and "text/html" in self.headers.get("Accept","").lower():\n'
     )
     replace_once(

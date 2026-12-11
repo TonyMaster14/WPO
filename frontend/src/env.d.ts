@@ -12,6 +12,7 @@ interface SubPageData {
   expire?: string | number;
   lastOnline?: string | number;
   subUrl?: string;
+  manualConfigsUrl?: string;
   subJsonUrl?: string;
   subClashUrl?: string;
   subTitle?: string;

@@ -232,6 +232,7 @@ export default function SubPage() {
           {devices.length > 3 && <button className="sapphire-expand" type="button" onClick={() => setExpanded(!expanded)}>{expanded ? tr('Свернуть список', 'Collapse list') + ' ⌃' : tr('Все устройства', 'All devices') + ' (' + devices.length + ') ﹀'}</button>}
         </> : <p className="sapphire-empty">{tr('Данные об устройствах недоступны.', 'Device details are unavailable.')}</p>}
       </section>
+      {data.manualConfigsUrl && <section className="sapphire-panel"><a href={data.manualConfigsUrl}>{tr('Отдельные конфигурации протоколов', 'Individual protocol configurations')}</a></section>}
       <footer className="sapphire-footer">
         {Number(data.subUpdates) > 0 && <span><ClockCircleOutlined/> {t('subscription.updateInterval', { hours: data.subUpdates })}</span>}
         {data.subSupportUrl && /^https?:\/\//i.test(data.subSupportUrl) && <a href={data.subSupportUrl} target="_blank" rel="noopener noreferrer"><CustomerServiceOutlined/> {t('subscription.support')}</a>}

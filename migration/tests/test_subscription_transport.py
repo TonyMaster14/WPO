@@ -70,6 +70,12 @@ class SubscriptionTransport(unittest.TestCase):
         body=h.send_data.call_args.args[0]
         self.assertEqual(base64.b64decode(body).decode(),uri+"\n")
 
+    def test_sapphire_raw_link_overrides_browser_accept(self):
+        h,c,uri=self.scenario("Mozilla/5.0","text/html","?view=raw")
+        h.send_html.assert_not_called()
+        c.assert_called_once()
+        self.assertEqual(base64.b64decode(h.send_data.call_args.args[0]).decode(),uri+"\n")
+
     def test_explicit_json_overrides_browser_accept(self):
         h,c,_=self.scenario("Mozilla/5.0","text/html","?format=json")
         h.send_html.assert_not_called()
