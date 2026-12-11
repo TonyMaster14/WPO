@@ -4,6 +4,7 @@ import { initReactI18next } from 'react-i18next';
 import { LanguageManager } from '@/utils';
 import type { LanguageScope } from '@/utils';
 import { loadAntdLocale } from './AntdRootConfig';
+import { engineMessages } from './engineMessages';
 import enUS from '../../../internal/web/translation/en-US.json';
 
 const FALLBACK = 'en-US';
@@ -43,6 +44,9 @@ export async function readyI18n(scope: LanguageScope = 'panel') {
       i18next.addResourceBundle(active, 'translation', messages, true, true);
       await i18next.changeLanguage(active);
     }
+  }
+  for (const [locale, messages] of Object.entries(engineMessages)) {
+    i18next.addResourceBundle(locale, 'translation', { engine: messages }, true, true);
   }
   // The html files ship lang="en"; screen readers pick their voice from it (s-ui#1293).
   document.documentElement.lang = i18next.language;

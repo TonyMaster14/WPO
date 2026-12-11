@@ -99,17 +99,17 @@ export default function LoginPage({ enginePath }: { enginePath?: string } = {}) 
         if (response.redirected && new URL(response.url).origin === location.origin && new URL(response.url).pathname === enginePath + '/dashboard') {
           location.assign(enginePath + '/dashboard');
         } else {
-          messageApi.error(response.status === 429 ? 'Слишком много попыток. Повторите позже.' : response.status === 401 ? 'Неверный логин или пароль' : 'Не удалось войти в панель');
+          messageApi.error(t(response.status === 429 ? 'engine.tooManyAttempts' : response.status === 401 ? 'engine.invalidCredentials' : 'engine.loginFailed'));
         }
         return;
       }
       const msg = await HttpUtil.post('/login', values);
       if (msg.success) window.location.href = basePath + 'panel/';
-    } catch { messageApi.error('Ошибка соединения с панелью'); }
+    } catch { messageApi.error(t('engine.connectionFailed')); }
     finally {
       setSubmitting(false);
     }
-  }, [enginePath, messageApi]);
+  }, [enginePath, messageApi, t]);
 
   const onLangChange = useCallback((next: string) => {
     setLang(next);

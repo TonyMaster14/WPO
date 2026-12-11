@@ -31,9 +31,9 @@ export default function EngineDashboard(){
       pending=true;
       try{
         const res=await fetch(panelPath()+'/wpo-overview',{credentials:'same-origin',cache:'no-store',signal:controller.signal});
-        if(!res.ok||!res.headers.get('content-type')?.includes('application/json'))throw Error('Данные нового движка недоступны');
+        if(!res.ok||!res.headers.get('content-type')?.includes('application/json'))throw Error('engine.engineUnavailable');
         const next:Feed=await res.json();
-        if(!next.latest?.time||!Array.isArray(next.history))throw Error('Ожидается первый замер сервера');
+        if(!next.latest?.time||!Array.isArray(next.history))throw Error('engine.waitingSample');
         setFeed(next);setError('');
         const status=statusFromEngine(next.latest);
         setSocketLabels(old=>[...old,new Date().toLocaleTimeString()].slice(-72));
@@ -46,18 +46,18 @@ export default function EngineDashboard(){
             netUp:rows.map(p=>p.up_rate!),netDown:rows.map(p=>p.down_rate!),
             tcpCount:[...old.series.tcpCount,status.tcpCount].slice(-72),udpCount:[...old.series.udpCount,status.udpCount].slice(-72)}};
         });
-      }catch(e){if(!controller.signal.aborted)setError(e instanceof Error?e.message:'Ошибка получения данных');}
+      }catch(e){if(!controller.signal.aborted)setError(e instanceof Error&&e.message.startsWith('engine.')?e.message:'engine.readFailed');}
       finally{pending=false}
     };
     void poll();const timer=setInterval(poll,15000);
     return()=>{clearInterval(timer);controller.abort()};
   },[]);
-  if(error)return <Result status="warning" title={error} extra={<Button onClick={()=>location.reload()}>Обновить</Button>}/>;
+  if(error)return <Result status="warning" title={t(error)} extra={<Button onClick={()=>location.reload()}>{t('refresh')}</Button>}/>;
   if(!feed)return <Spin/>;
   const status=statusFromEngine(feed.latest);
   const totalDisk=status.disk.total,freeDisk=Math.max(0,totalDisk-status.disk.current);
   return <div className={`index-page ${isDark?'is-dark':''} ${isUltra?'is-ultra':''}`}><div className="ov-page">
-    <div className="ov-bar"><span className="ov-state wpo-version-pill" data-state={status.xray.state}><span className="ov-state-dot" style={{color:status.xray.color}}/><span>Xray · {status.xray.state==='running'?'Работает':status.xray.state==='stop'?'Остановлен':'Нет данных'}</span><span className="ov-state-version">{feed.xray_version ? 'v'+feed.xray_version.replace(/^v/,'') : '—'}</span></span><span className="ov-state ov-wpo-version wpo-version-pill">Версия {feed.panel_version || '—'}</span><div className="ov-bar-actions"><Button href={panelPath()+'/settings'}>Настройки / резервная копия</Button><Button href={panelPath()+'/monitoring'}>Мониторинг</Button></div></div>
+    <div className="ov-bar"><span className="ov-state wpo-version-pill" data-state={status.xray.state}><span className="ov-state-dot" style={{color:status.xray.color}}/><span>Xray · {t(status.xray.state==='running'?'pages.index.xrayStatusRunning':status.xray.state==='stop'?'pages.index.xrayStatusStop':status.xray.state==='error'?'pages.index.xrayStatusError':'pages.index.xrayStatusUnknown')}</span><span className="ov-state-version">{feed.xray_version ? 'v'+feed.xray_version.replace(/^v/,'') : '—'}</span></span><span className="ov-state ov-wpo-version wpo-version-pill">{t('engine.version')} {feed.panel_version || '—'}</span><div className="ov-bar-actions"><Button href={panelPath()+'/settings'}>{t('engine.settingsBackup')}</Button><Button href={panelPath()+'/monitoring'}>{t('engine.monitoring')}</Button></div></div>
     <hr className="ov-rule"/>
                   <div className="ov-vitals">
                     <VitalTile
@@ -141,14 +141,14 @@ export default function EngineDashboard(){
                       labels={history.labels}
                       isMobile={isMobile}
                     />
-                    : <Card>Скорость трафика: ожидаются данные</Card>}
+                    : <Card>{t('engine.throughputWaiting')}</Card>}
                     {status.metricAvailable("connections") ? <ConnectionsCard
                       status={status}
                       tcp={history.series.tcpCount}
                       udp={history.series.udpCount}
                       labels={socketLabels}
                       isMobile={isMobile}
-                    /> : <Card>Сетевые соединения: данные недоступны</Card>}
+                    /> : <Card>{t('engine.connectionsUnavailable')}</Card>}
                   </div>
 
                   <SystemStrip status={status} />
