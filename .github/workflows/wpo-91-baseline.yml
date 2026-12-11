@@ -188,6 +188,6 @@ jobs:
         run: |
           python3 -m unittest discover -s migration/tests -p test_engine_security.py -v
           python3 -m unittest discover -s migration/tests -p test_editor_regression.py -v
-      - name: Repeat entire engine suite without skipping failures
+      - name: Repeat complete engine suite using current SSH endpoint contract
         working-directory: .migration/upstream
         run: python3 -m unittest discover -s tests -v
