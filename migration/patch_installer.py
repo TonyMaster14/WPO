@@ -49,7 +49,7 @@ def apply(root):
         ('    install -d -m 0700 "$TEMP_DIR/source/frontend/cascade"\n',
          '    install -d -m 0700 "$TEMP_DIR/source/frontend/cascade"\n'
          '    [[ -s "$LOCAL_SOURCE/WPO-PACKAGE.json" && -s "$LOCAL_SOURCE/wpo_sapphire.py" && -s "$LOCAL_SOURCE/wpo-sapphire/subpage.html" ]] || die "WPO overlay missing"\n'
-         '    cp -a "$LOCAL_SOURCE/WPO-PACKAGE.json" "$LOCAL_SOURCE/wpo_sapphire.py" "$LOCAL_SOURCE/wpo-sapphire" "$TEMP_DIR/source/"\n'),
+         '    cp -a "$LOCAL_SOURCE/WPO-PACKAGE.json" "$LOCAL_SOURCE/wpo_overview.py" "$LOCAL_SOURCE/wpo_sapphire.py" "$LOCAL_SOURCE/wpo-sapphire" "$TEMP_DIR/source/"\n'),
         ('command -v flock >/dev/null 2>&1 || die "flock is required (package: util-linux)."',
          '[[ -n "$LOCAL_SOURCE" ]] || die "Remote WPO updates are disabled in this migration candidate. Use a verified local WPO package."\n'
          '[[ -s /etc/web-proxy-panel/wpo-package.json ]] || die "Not a WPO new-engine installation."\n'

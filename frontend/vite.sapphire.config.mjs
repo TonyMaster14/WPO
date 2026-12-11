@@ -11,6 +11,6 @@ export default defineConfig({
     target: 'es2020',
     outDir: path.resolve(import.meta.dirname, '../.migration/upstream/wpo-sapphire'),
     emptyOutDir: true,
-    rollupOptions: { input: path.resolve(import.meta.dirname, 'subpage.html') }
+    rollupOptions: { input: {subpage:path.resolve(import.meta.dirname,'subpage.html'),panel:path.resolve(import.meta.dirname,'engine-panel.html')} }
   }
 });

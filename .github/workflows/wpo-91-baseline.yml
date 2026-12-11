@@ -95,16 +95,20 @@ jobs:
         run: |
           npm ci
           npm exec -- vite build --config vite.sapphire.config.mjs
+          cp public/icons/wpo.svg ../.migration/upstream/wpo-sapphire/assets/wpo-logo.svg
       - name: Integrate Sapphire with engine and verify syntax
         run: |
           python3 migration/patch_subscription.py .migration/upstream
           python3 migration/patch_sapphire.py .migration/upstream
+          python3 migration/patch_dashboard.py .migration/upstream
           bash -n .migration/upstream/install-panel.sh
           python3 -m py_compile .migration/upstream/wpo_sapphire.py
       - name: Test Sapphire data and asset isolation
         env:
           WPO_ENGINE_ROOT: .migration/upstream
-        run: python3 -m unittest discover -s migration/tests -p test_sapphire_adapter.py -v
+        run: |
+          python3 -m unittest discover -s migration/tests -p test_sapphire_adapter.py -v
+          python3 -m unittest discover -s migration/tests -p test_dashboard_adapter.py -v
       - name: Save compiled UI for review (not a release)
         uses: actions/upload-artifact@v4
         with:
@@ -134,6 +138,7 @@ jobs:
         run: |
           python3 migration/patch_subscription.py .migration/upstream
           python3 migration/patch_sapphire.py .migration/upstream
+          python3 migration/patch_dashboard.py .migration/upstream
           python3 migration/patch_installer.py .migration/upstream
           cd .migration/upstream
           for script in *.sh; do bash -n "$script"; done
