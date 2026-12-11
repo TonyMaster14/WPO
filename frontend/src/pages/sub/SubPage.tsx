@@ -14,7 +14,7 @@ import {
   sapphirePlatform, sapphirePlatforms,
 } from './subPageModel';
 import type { SapphireApp, SapphirePlatform, SubStatus } from './subPageModel';
-import ManualProtocolCard,{protocolName} from './ManualProtocolCard';
+import ManualProtocolCard,{protocolName,protocolClients} from './ManualProtocolCard';
 import './SubPage.css';
 
 const initial = window.__SUB_PAGE_DATA__ || {};
@@ -91,7 +91,8 @@ export default function SubPage() {
   const [lang, setLang] = useState(() => LanguageManager.getLanguage('subscription'));
   const [data, setData] = useState<SubPageData>(initial);
   const [now, setNow] = useState(Date.now);
-  const [app, setApp] = useState<SapphireApp>('Happ');
+  const [app, setApp] = useState<string>('Happ');
+  const [profileId,setProfileId]=useState('');
   const [platform, setPlatform] = useState<SapphirePlatform>(() => sapphirePlatform(navigator.userAgent));
   const [qr, setQr] = useState(false);
   const [format,setFormat]=useState<'auto'|'links'|'json'>('auto');
@@ -130,7 +131,13 @@ export default function SubPage() {
 
   const requestedUrl=format==='json' ? data.subJsonUrl : format==='links' ? data.subLinksUrl : data.subUrl;
   const url = subscriptionImportURL(requestedUrl || data.subUrl || '');
-  const importUrl = sapphireImport(app, url);
+  const manualProfiles=data.manualProfiles||[];
+  const apps=Array.from(new Set([...(url?['Happ','INCY']:[]),...manualProfiles.flatMap(p=>(protocolClients[p.protocol]||[]).map(c=>c.name))]));
+  const selectedApp=apps.includes(app)?app:apps[0]||'';
+  const mainApp=selectedApp==='Happ'||selectedApp==='INCY';
+  const selectedProfiles=manualProfiles.filter(p=>(protocolClients[p.protocol]||[]).some(c=>c.name===selectedApp));
+  const selectedProfile=selectedProfiles.find(p=>p.id===profileId)||selectedProfiles[0];
+  const importUrl = mainApp?sapphireImport(selectedApp as SapphireApp, url):'';
   const title = data.subTitle || 'VPN';
   const download = Number(data.downloadByte || 0);
   const upload = Number(data.uploadByte || 0);
@@ -169,7 +176,7 @@ export default function SubPage() {
           <Stat label={t('subscription.expiry')} value={expiry > 0 ? new Intl.DateTimeFormat(data.datepicker === 'jalalian' ? 'fa-IR' : lang, { year: 'numeric', month: '2-digit', day: '2-digit' }).format(expiry) : t('subscription.noExpiry')} color="#aa8dff"/>
           <Stat label={tr('Загрузка / Отдача', 'Download / Upload')} value={compactTransfer(download, upload, lang)} color="#71deed"/>
         </div>
-        {url && <>
+        {url && mainApp && <>
           {(data.subLinksUrl || data.subJsonUrl) && <div className="sapphire-segment sapphire-format-segment" role="group" aria-label={tr('Формат подписки','Subscription format')}>
             <button type="button" className={format==='auto'?'is-selected':''} aria-pressed={format==='auto'} onClick={()=>{setFormat('auto');setCopyState('idle')}}>{tr('Авто','Auto')}</button>
             {data.subLinksUrl && <button type="button" className={format==='links'?'is-selected':''} aria-pressed={format==='links'} onClick={()=>{setFormat('links');setCopyState('idle')}}>{tr('Обычная','Standard')}</button>}
@@ -198,32 +205,35 @@ export default function SubPage() {
           </div>
         </>}
       </section>
-      {url && <section className="sapphire-panel" aria-label={t('subscription.tabApps')}>
-        <h2>{tr('Основная подписка', 'Main subscription')}</h2>
-        {data.importProtocols?.length ? <div className="sapphire-protocol-tags">{data.importProtocols.map(p=><span key={p}>{protocolName(p)}</span>)}</div> : null}
-        <p className="sapphire-app-note">{tr('Выберите приложение и добавьте все совместимые подключения одной ссылкой.', 'Choose an app and import all compatible connections with one link.')}</p>
-        <div className="sapphire-segment">
-          {(['Happ', 'INCY'] as const).map(a => <button key={a} type="button" aria-pressed={a === app} className={a === app ? 'is-selected' : ''} onClick={() => setApp(a)}>{a}</button>)}
+      {apps.length>0&&<section className="sapphire-panel sapphire-app-guide" aria-label={t('subscription.tabApps')}>
+        <h2>{tr('Инструкция по установке','Installation guide')}</h2>
+        <div className="sapphire-app-picker" role="group" aria-label={tr('Выбор приложения','Choose an app')}>
+          {apps.map(a=><button key={a} type="button" aria-pressed={a===selectedApp} className={a===selectedApp?'is-selected':''} onClick={()=>{setApp(a);setProfileId('');setQr(false);setCopyState('idle')}}>{a}</button>)}
         </div>
+        {mainApp?<div className="sapphire-app-content">
+          {data.importProtocols?.length ? <div className="sapphire-protocol-tags">{data.importProtocols.map(p=><span key={p}>{protocolName(p)}</span>)}</div> : null}
         <div className="sapphire-platforms">
           {sapphirePlatforms.map(p => { const Icon = platformIcons[p]; return <button type="button" key={p} aria-pressed={p === platform} className={p === platform ? 'is-selected' : ''} onClick={() => setPlatform(p)}><Icon aria-hidden/>{p}</button>; })}
         </div>
         <div className="sapphire-step"><div className="sapphire-glyph"><DownloadOutlined/></div><div>
           <strong>{tr('Установка приложения', 'Install the app')}</strong>
-          <p>{tr('Скачайте и установите', 'Download and install')} {app} {tr('для', 'for')} {platform}.</p>
-          <div className="sapphire-downloads">{sapphireDownloads[app][platform].map(d => <a key={d.url} href={d.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">↗ {d.label}</a>)}</div>
+          <p>{tr('Скачайте и установите', 'Download and install')} {selectedApp} {tr('для', 'for')} {platform}.</p>
+          <div className="sapphire-downloads">{sapphireDownloads[selectedApp as SapphireApp][platform].map(d => <a key={d.url} href={d.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">↗ {d.label}</a>)}</div>
         </div></div>
         <div className="sapphire-step"><div className="sapphire-glyph"><LinkOutlined/></div><div>
           <strong>{tr('Добавление подписки', 'Add subscription')}</strong>
-          <p>{tv ? tr('Используйте QR-код или перенос подписки из приложения на телефоне.', 'Use the QR code or transfer the subscription from the mobile app.') : tr('Нажмите кнопку, чтобы открыть подписку в', 'Open your subscription in') + ' ' + app + '.'}</p>
+          <p>{tv ? tr('Используйте QR-код или перенос подписки из приложения на телефоне.', 'Use the QR code or transfer the subscription from the mobile app.') : tr('Нажмите кнопку, чтобы открыть подписку в', 'Open your subscription in') + ' ' + selectedApp + '.'}</p>
           <button type="button" className="is-selected" disabled={!importUrl} onClick={tv ? () => {setQr(true); document.getElementById('sapphire-qr-panel')?.scrollIntoView({ block: 'center', behavior: 'smooth' });} : importSubscription}>＋ {tv ? tr('Показать QR-код', 'Show QR code') : tr('Добавить подписку', 'Add subscription')}</button>
         </div></div>
         <div className="sapphire-step"><div className="sapphire-glyph"><CheckOutlined/></div><div>
           <strong>{tr('Подключение и использование', 'Connect and use')}</strong>
           <p>{tr('Выберите сервер и включите VPN.', 'Choose a server and turn on the VPN.')}</p>
         </div></div>
+        </div>:selectedProfile?<div className="sapphire-app-content">
+          {selectedProfiles.length>1&&<label className="sapphire-connection-select">{tr('Подключение','Connection')}<select value={selectedProfile.id} onChange={e=>setProfileId(e.target.value)}>{selectedProfiles.map(p=><option key={p.id} value={p.id}>{protocolName(p.protocol)}{p.name?' · '+p.name:''}</option>)}</select></label>}
+          <ManualProtocolCard key={selectedApp+':'+selectedProfile.id} app={selectedApp} profile={selectedProfile} endpoint={data.manualProfilesUrl||''} tr={tr} active={healthy}/>
+        </div>:null}
       </section>}
-      {data.manualProfiles?.length ? <section className="sapphire-panel sapphire-manual-section"><h2>{tr('Другие протоколы','Other protocols')}</h2><p className="sapphire-app-note">{tr('Отдельное приложение и персональный ключ для каждого подключения.','A dedicated app and personal key for each connection.')}</p>{data.manualProfiles.map(p=><ManualProtocolCard key={p.id} profile={p} endpoint={data.manualProfilesUrl||''} tr={tr} active={healthy}/>)}</section>:null}
       <section className="sapphire-panel">
         <h2>{tr('Подключённые устройства', 'Registered devices')}</h2>
         {summary ? <>

@@ -7,7 +7,7 @@ type Tr=(ru:string,en:string)=>string;
 type Credential={id:string;protocol:string;link:string;nativeLink?:string};
 const names:Record<string,string>={awg20:'AmneziaWG 2.0',awg31:'AmneziaWG 3.1',mieru:'Mieru',naive:'NaiveProxy',mtproto:'MTProto',web:'Telegram Web Proxy',vless:'VLESS Reality',hysteria:'Hysteria2'};
 export const protocolName=(p:string)=>names[p]||p;
-const clients:Record<string,{name:string;url:string;detail:string}[]>={
+export const protocolClients:Record<string,{name:string;url:string;detail:string}[]>={
  awg20:[{name:'AmneziaWG',url:'https://amnezia.org/downloads',detail:'2.0+'}],
  awg31:[{name:'AmneziaWG',url:'https://github.com/amnezia-vpn/amnezia-client/releases',detail:'3.1 compatible'},{name:'WG Tunnel',url:'https://github.com/wgtunnel/android/releases',detail:'Android'}],
  mieru:[{name:'Shadowrocket',url:'https://apps.apple.com/app/shadowrocket/id932747118',detail:'iOS'},{name:'Mieru CLI',url:'https://github.com/enfein/mieru/releases',detail:'Windows / macOS / Linux'}],
@@ -15,16 +15,16 @@ const clients:Record<string,{name:string;url:string;detail:string}[]>={
  mtproto:[{name:'Telegram',url:'https://telegram.org/apps',detail:''}],
  web:[{name:'Telegram',url:'https://telegram.org/apps',detail:''}],
 };
-export default function ManualProtocolCard({profile,endpoint,tr,active}:{profile:Profile;endpoint:string;tr:Tr;active:boolean}){
+export default function ManualProtocolCard({profile,endpoint,tr,active,app}:{profile:Profile;endpoint:string;tr:Tr;active:boolean;app:string}){
  const [credential,setCredential]=useState<Credential|null>(null);
- const [mode,setMode]=useState<'standard'|'native'>('standard');
+ const mode=app==='Mieru CLI'?'native':'standard';
  const [qr,setQR]=useState(false);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState(false);
  const [copied,setCopied]=useState(false);
  const request=useRef<AbortController|null>(null);
  useEffect(()=>()=>request.current?.abort(),[]);
- useEffect(()=>{setCredential(null);setQR(false);setMode('standard');setCopied(false);setBusy(false);setError(false);request.current?.abort()},[profile.id,profile.deviceBound,active,endpoint]);
+ useEffect(()=>{setCredential(null);setQR(false);setCopied(false);setBusy(false);setError(false);request.current?.abort()},[profile.id,profile.deviceBound,active,endpoint,app]);
  const awg=profile.protocol==='awg20'||profile.protocol==='awg31';
  const telegram=profile.protocol==='mtproto'||profile.protocol==='web';
  const available=active&&!profile.deviceBound&&!!endpoint;
@@ -59,13 +59,12 @@ export default function ManualProtocolCard({profile,endpoint,tr,active}:{profile
    }catch{if(!controller.signal.aborted)setError(true)}
    finally{if(!controller.signal.aborted)setBusy(false)}
  };
- const appList=clients[profile.protocol]||[];
+ const appList=(protocolClients[profile.protocol]||[]).filter(client=>client.name===app);
  return <article className="sapphire-manual-card" data-protocol={profile.protocol}>
   <header><span className="sapphire-protocol-dot"/><strong>{protocolName(profile.protocol)}</strong><span className="sapphire-protocol-kind">{tr('Личный ключ','Personal key')}</span></header>
   {profile.name&&profile.name!==protocolName(profile.protocol)&&<p className="sapphire-profile-name" dir="auto">{profile.name}</p>}
-  <p>{tr('Подходящие приложения','Compatible applications')}</p>
+  <p>{tr('Установка приложения','Install the app')}</p>
   <div className="sapphire-downloads sapphire-manual-downloads">{appList.map(app=><a key={app.name} href={app.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"><DownloadOutlined/> {app.name}{app.detail&&<small> · {app.detail}</small>}</a>)}</div>
-  {profile.protocol==='mieru'&&<div className="sapphire-segment sapphire-manual-formats"><button type="button" className={mode==='standard'?'is-selected':''} onClick={()=>{setMode('standard');setQR(false)}}>Shadowrocket</button><button type="button" className={mode==='native'?'is-selected':''} onClick={()=>{setMode('native');setQR(false)}}>Mieru CLI</button></div>}
   {available?<><div className="sapphire-manual-actions">
     <button type="button" disabled={busy} onClick={()=>void load('copy')}>{copied?<CheckOutlined/>:<CopyOutlined/>} {copied?tr('Скопировано','Copied'):tr(awg?'Копировать конфиг':'Копировать ключ',awg?'Copy config':'Copy key')}</button>
     <button type="button" disabled={busy} aria-expanded={qr} onClick={()=>qr?setQR(false):void load('qr')}><QrcodeOutlined/> QR</button>

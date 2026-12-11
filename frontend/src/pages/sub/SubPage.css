@@ -679,3 +679,14 @@ a.sub-row-title:hover {
 .sapphire-manual-actions {display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .sapphire-manual-actions button {flex:1;padding:8px 7px;font-size:11px;white-space:nowrap}
 .sapphire-manual-actions button:first-child {background:#284574;color:#e9f2ff;border-color:#4872aa}
+
+/* One compact app selector, one active instruction at a time. */
+.sapphire-app-picker {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:12px}
+.sapphire-app-picker button {padding:9px 5px;font-size:12px;line-height:1.3;min-height:36px;overflow-wrap:anywhere}
+.sapphire-app-picker:has(>button:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+.sapphire-app-picker:has(>button:only-child){grid-template-columns:1fr}
+.sapphire-app-content .sapphire-protocol-tags {margin:0 0 10px}
+.sapphire-app-content .sapphire-manual-card {margin-top:0}
+.sapphire-connection-select {display:grid;gap:6px;color:#b5c8e8;margin:0 0 10px}
+.sapphire-connection-select select {width:100%;min-width:0;background:#19263d;color:#eaf1ff;border:1px solid #365077;border-radius:8px;padding:8px;font:inherit}
+@media(max-width:360px){.sapphire-app-picker {grid-template-columns:repeat(2,minmax(0,1fr))}}
