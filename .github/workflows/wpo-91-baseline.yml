@@ -250,7 +250,7 @@ jobs:
         run: python3 -m unittest discover -s migration/tests -p test_reality_only.py -v
 
   publish-wpo92-test:
-    if: github.ref == 'refs/heads/wpo-2-migration' && github.event.head_commit.message == 'WPO 92: assemble and publish approved test candidate'
+    if: github.ref == 'refs/heads/wpo-2-migration' && github.event.head_commit.message == 'WPO92 approved test release'
     needs: [wpo-engine-package]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
