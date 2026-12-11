@@ -1,0 +1,62 @@
+name: WPO93 offline localization draft
+on:
+  push:
+    branches: [wpo93-localization-draft]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  generate:
+    if: github.ref == 'refs/heads/wpo93-localization-draft'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      DO_NOT_TRACK: '1'
+      TOKENIZERS_PARALLELISM: 'false'
+      OMP_NUM_THREADS: '4'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: POLESNIESOVETI12/web-panel-proxy
+          ref: 1a89786344ae40b2dd85fb77e08048287511b30f
+          path: .migration/upstream
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Extract static source-owned labels from the pinned engine
+        run: |
+          python migration/patch_reality.py .migration/upstream
+          python migration/patch_subscription.py .migration/upstream
+          python migration/patch_sapphire.py .migration/upstream
+          python migration/patch_dashboard.py .migration/upstream
+          python migration/patch_locales.py .migration/upstream --report .migration/localization-report.json
+      - name: Install build-only translation tools
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
+          python -m pip install transformers==4.51.3 ctranslate2==4.6.0 sentencepiece==0.2.0 opencc-python-reimplemented==0.1.7
+      - name: Download the exact MIT-licensed public model and convert to CPU int8
+        run: |
+          python - <<'PY'
+          from huggingface_hub import snapshot_download
+          snapshot_download(repo_id="facebook/m2m100_418M",revision="55c2e61bbf05dfb8d7abccdc3fae6fc8512fd636",local_dir=".migration/translation-model",allow_patterns=["config.json","generation_config.json","pytorch_model.bin","sentencepiece.bpe.model","special_tokens_map.json","tokenizer_config.json","vocab.json","README.md"])
+          PY
+          ct2-transformers-converter --model .migration/translation-model --output_dir .migration/translation-ct2 --quantization int8
+      - name: Translate without any online inference API
+        env:
+          HF_HUB_OFFLINE: '1'
+          TRANSFORMERS_OFFLINE: '1'
+        run: |
+          python migration/generate_localization_draft.py --inventory .migration/localization-report.json --model .migration/translation-model --converted .migration/translation-ct2 --out .migration/localization-draft
+      - name: Keep draft for review, not deployment
+        uses: actions/upload-artifact@v4
+        with:
+          name: wpo93-offline-translation-draft
+          path: |
+            .migration/localization-draft/*.json
+            .migration/localization-report.json
+          if-no-files-found: error
