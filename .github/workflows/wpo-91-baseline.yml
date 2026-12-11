@@ -231,7 +231,12 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends haproxy
-      - name: Verify Reality defaults, 443 links, relay conversion and gateway syntax
+      - name: Extract the engine's bundled Caddy for a real loopback TLS test
+        run: |
+          mkdir -p .migration/caddy-test
+          tar -xJf .migration/upstream/assets/caddy-forwardproxy-naive-v2.11.7-naive2.tar.xz -C .migration/caddy-test
+      - name: Verify Reality defaults, 443 links, relay conversion and TLS gateway
         env:
           WPO_ENGINE_ROOT: .migration/upstream
+          WPO_CADDY_BIN: ${{ github.workspace }}/.migration/caddy-test/caddy-forwardproxy-naive/caddy
         run: python3 -m unittest discover -s migration/tests -p test_reality_only.py -v

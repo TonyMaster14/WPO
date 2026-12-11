@@ -1,4 +1,4 @@
-import os,sys,tempfile,unittest,json,subprocess
+import os,sys,tempfile,unittest,json,subprocess,socket,ssl,time,contextlib
 from pathlib import Path
 from unittest.mock import patch,Mock
 from urllib.parse import urlparse,parse_qs
@@ -69,4 +69,56 @@ class RealityOnly(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path=Path(d)/"haproxy.cfg";path.write_text(cfg)
             subprocess.run(["haproxy","-c","-f",str(path)],check=True)
+    def test_gateway_with_actual_caddy_and_tls_passthrough(self):
+        caddy=os.environ.get("WPO_CADDY_BIN")
+        self.assertTrue(caddy,"Caddy binary must be supplied by CI")
+        with tempfile.TemporaryDirectory() as d, contextlib.ExitStack() as stack:
+            root=Path(d)
+            def cert(name,stem):
+                key=root/(stem+".key");pem=root/(stem+".pem")
+                subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-days","1",
+                    "-subj","/CN="+name,"-addext","subjectAltName=DNS:"+name,"-keyout",str(key),"-out",str(pem)],
+                    check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                return pem,key
+            cert1,key1=cert("panel.example","panel")
+            cert2,key2=cert("www.cloudflare.com","reality")
+            def launch(args):
+                proc=subprocess.Popen(args,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+                def stop():
+                    if proc.poll() is None:
+                        proc.terminate()
+                        try:proc.wait(5)
+                        except subprocess.TimeoutExpired:proc.kill();proc.wait()
+                    if proc.stdout:proc.stdout.close()
+                stack.callback(stop)
+                return proc
+            config=root/"Caddyfile"
+            config.write_text(gateway.caddy_text(
+                "{\n admin off\n auto_https disable_redirects\n}\npanel.example {\n tls "+str(cert1)+" "+str(key1)+"\n respond \"{http.request.remote.host}\" 200\n}\n"))
+            adapted=subprocess.check_output([caddy,"adapt","--config",str(config),"--adapter","caddyfile"],text=True)
+            gateway.validate_adapted(json.loads(adapted))
+            subprocess.run([caddy,"validate","--config",str(config),"--adapter","caddyfile"],check=True)
+            cp=launch([caddy,"run","--config",str(config),"--adapter","caddyfile"])
+            tls=launch(["openssl","s_server","-accept","127.0.0.1:18443","-cert",str(cert2),"-key",str(key2),"-www","-tls1_3","-quiet"])
+            ha=root/"ha.cfg";ha.write_text(gateway.haproxy_text(public_port=24443).replace("bind 0.0.0.0:24443","bind 127.0.0.1:24443").replace("    user haproxy\n    group haproxy\n",""))
+            hp=launch(["haproxy","-db","-f",str(ha)])
+            def request(host,certificate,source="127.0.0.1"):
+                context=ssl.create_default_context(cafile=str(certificate))
+                with socket.create_connection(("127.0.0.1",24443),timeout=5,source_address=(source,0)) as raw:
+                    with context.wrap_socket(raw,server_hostname=host) as sock:
+                        sock.sendall(("GET / HTTP/1.1\r\nHost: "+host+"\r\nConnection: close\r\n\r\n").encode())
+                        return sock.makefile("rb").read()
+            for attempt in range(25):
+                try:
+                    response=request("panel.example",cert1,"127.0.0.2")
+                    break
+                except (OSError,ssl.SSLError):
+                    if any(p.poll() is not None for p in (cp,tls,hp)):raise
+                    time.sleep(.2)
+            else: self.fail("HTTPS gateway never became ready")
+            self.assertIn(b"200 OK",response)
+            self.assertIn(b"127.0.0.2",response.split(b"\r\n\r\n",1)[1])
+            response=request("www.cloudflare.com",cert2)
+            self.assertIn(b"200 ok",response.lower())
+
 if __name__=="__main__":unittest.main()

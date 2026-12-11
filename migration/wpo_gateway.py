@@ -60,7 +60,7 @@ def caddy_text(text):
     }}
     {MARKER} END
 """
-    return text[:point]+block+text[point:]
+    return text[:point]+block+text[point:].lstrip("\r\n")
 
 def haproxy_text(target=ip.TARGET,public_port=443,caddy_port=HTTPS_PORT,reality_port=ip.LISTEN_PORT):
     if not ip.DOMAIN_RE.fullmatch(target):
