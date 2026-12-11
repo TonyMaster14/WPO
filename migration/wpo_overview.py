@@ -46,4 +46,5 @@ def decorate(markup,active):
     markup=markup.replace('<div class="workspace">','<div id="wpo-engine-sidebar"></div><div class="workspace">',1)
     if active=="dashboard":
         markup=markup.replace("<main>","<main><div id=\"wpo-engine-dashboard\"></div><details class=\"wpo-native-controls\"><summary>Управление службами и дополнительные данные</summary>",1).replace("</main>","</details></main>",1)
-    return markup.replace("</head>","".join(assets)+"</head>",1)
+    native='<script src="/wpp-sub/_sapphire/assets/wpo-native-messages.js"></script>'
+    return markup.replace("</head>",native+"".join(assets)+"</head>",1)

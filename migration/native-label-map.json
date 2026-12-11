@@ -1037,7 +1037,7 @@
   "Тег метрик": "pages.xray.metricsTag",
   "Произошла ошибка при перезапуске Xray.": "pages.xray.restartError",
   "Произошла ошибка при остановке Xray.": "pages.xray.stopError",
-  "Основное": "pages.xray.basicTemplate",
+  "Основное": "pages.clients.tabBasics",
   "Расширенный шаблон": "pages.xray.advancedTemplate",
   "Основные настройки": "pages.xray.generalConfigs",
   "Лог": "pages.xray.logConfigs",
@@ -1467,5 +1467,6 @@
   "Обновить данные": "refresh",
   "Выключено": "disabled",
   "Подключить удалённую ноду": "pages.nodes.addNode",
-  "Перейти к подключениям": "nativeCascade.openConnections"
+  "Перейти к подключениям": "nativeCascade.openConnections",
+  "Скопировано.": "copied"
 }

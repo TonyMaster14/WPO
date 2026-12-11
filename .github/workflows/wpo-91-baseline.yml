@@ -310,6 +310,8 @@ jobs:
           data=json.loads(Path("localization-report.json").read_text())
           missing=sum(map(len,data["untranslated"].values()))
           print("Untranslated native static labels:",missing)
+          print("Untranslated direct dynamic labels:",sum(map(len,data["dynamic_untranslated"].values())))
+          print("Sources without completed dynamic review:",len(data["unreviewed_sources"]))
           if missing or not data["dynamic_ui_review_complete"]:
               raise SystemExit("Native localization incomplete; do not publish")
           PY
