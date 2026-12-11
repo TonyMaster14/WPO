@@ -70,3 +70,25 @@ class SapphireAdapter(unittest.TestCase):
                 self.assertIsNone(sapphire.asset(sapphire.ASSET_PREFIX+"../secret.js"))
                 self.assertIsNone(sapphire.asset(sapphire.ASSET_PREFIX+"escape.js"))
                 self.assertIsNone(sapphire.asset(sapphire.ASSET_PREFIX+"app.html"))
+
+    def test_manual_profiles_metadata_contains_no_secrets(self):
+        self.sub["connections"]=[{"id":"vless-direct","protocol":"vless"},{"id":"hysteria-primary","protocol":"hysteria"},{"id":"mieru-primary","protocol":"mieru","name":"Mieru EU"}]
+        data=sapphire.snapshot(self.sub,self.profiles,self.traffic,self.url)
+        self.assertEqual(data["importProtocols"],["vless","hysteria"])
+        self.assertEqual(data["manualProfiles"],[{"id":"mieru-primary","protocol":"mieru","name":"Mieru EU","deviceBound":True}])
+        self.assertNotIn("private",json.dumps(data))
+    def test_manual_key_only_belongs_to_selected_unbound_account(self):
+        sub={"id":"own","enabled":True,"connections":[{"id":"mieru-primary","protocol":"mieru"}]}
+        profiles=[{"id":"wrong","subscription_id":"other","connection_id":"mieru-primary","protocol":"mieru","secret":"other"},
+                  {"id":"right","subscription_id":"own","connection_id":"mieru-primary","protocol":"mieru","secret":"own-key"}]
+        lookup=lambda p:{"enabled":True,"protocol":p["protocol"]}
+        generate=lambda p:"mierus://"+p["secret"]
+        native=lambda p,c:"mieru://"+p["secret"]
+        data=sapphire.manual_config(sub,profiles,{},"mieru-primary",lookup,generate,native)
+        self.assertEqual(data["link"],"mierus://own-key")
+        self.assertEqual(data["nativeLink"],"mieru://own-key")
+        for changed in ({"max_devices":1},{"enabled":False},{"expires_at":1}):
+            with self.assertRaises(PermissionError):sapphire.manual_config({**sub,**changed},profiles,{},"mieru-primary",lookup,generate)
+        with self.assertRaises(LookupError):sapphire.manual_config(sub,profiles[:1],{},"mieru-primary",lookup,generate)
+        with self.assertRaises(LookupError):sapphire.manual_config(sub,profiles,{},"vless-direct",lookup,generate)
+        with self.assertRaises(LookupError):sapphire.manual_config(sub,profiles,{},"mieru-primary",lambda p:{"enabled":False,"protocol":"mieru"},generate)

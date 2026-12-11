@@ -14,6 +14,7 @@ import {
   sapphirePlatform, sapphirePlatforms,
 } from './subPageModel';
 import type { SapphireApp, SapphirePlatform, SubStatus } from './subPageModel';
+import ManualProtocolCard,{protocolName} from './ManualProtocolCard';
 import './SubPage.css';
 
 const initial = window.__SUB_PAGE_DATA__ || {};
@@ -116,7 +117,7 @@ export default function SubPage() {
         if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return;
         const next: SubPageData = await response.json();
         if (next.sId !== initial.sId || typeof next.enabled !== 'boolean') return;
-        setData(old => ({ ...old, ...next, deviceSummary: next.enabled ? (next.deviceSummary ?? old.deviceSummary) : undefined }));
+        setData(old => ({ ...old, ...next, ...(next.manualProfiles ? {manualProfiles:next.manualProfiles,manualProfilesUrl:next.manualProfilesUrl,subLinksUrl:next.subLinksUrl,subJsonUrl:next.subJsonUrl} : {}), deviceSummary: next.enabled ? (next.deviceSummary ?? old.deviceSummary) : undefined }));
       } catch {
         // Keep the last confirmed snapshot on transient errors.
       } finally { pending = false; }
@@ -169,7 +170,7 @@ export default function SubPage() {
           <Stat label={tr('Загрузка / Отдача', 'Download / Upload')} value={compactTransfer(download, upload, lang)} color="#71deed"/>
         </div>
         {url && <>
-          {(data.subLinksUrl || data.subJsonUrl) && <div className="sapphire-segment" role="group" aria-label={tr('Формат подписки','Subscription format')}>
+          {(data.subLinksUrl || data.subJsonUrl) && <div className="sapphire-segment sapphire-format-segment" role="group" aria-label={tr('Формат подписки','Subscription format')}>
             <button type="button" className={format==='auto'?'is-selected':''} aria-pressed={format==='auto'} onClick={()=>{setFormat('auto');setCopyState('idle')}}>{tr('Авто','Auto')}</button>
             {data.subLinksUrl && <button type="button" className={format==='links'?'is-selected':''} aria-pressed={format==='links'} onClick={()=>{setFormat('links');setCopyState('idle')}}>{tr('Обычная','Standard')}</button>}
             {data.subJsonUrl && <button type="button" className={format==='json'?'is-selected':''} aria-pressed={format==='json'} onClick={()=>{setFormat('json');setCopyState('idle')}}>JSON</button>}
@@ -198,7 +199,9 @@ export default function SubPage() {
         </>}
       </section>
       {url && <section className="sapphire-panel" aria-label={t('subscription.tabApps')}>
-        <h2>{tr('Инструкция по установке', 'Installation guide')}</h2>
+        <h2>{tr('Основная подписка', 'Main subscription')}</h2>
+        {data.importProtocols?.length ? <div className="sapphire-protocol-tags">{data.importProtocols.map(p=><span key={p}>{protocolName(p)}</span>)}</div> : null}
+        <p className="sapphire-app-note">{tr('Выберите приложение и добавьте все совместимые подключения одной ссылкой.', 'Choose an app and import all compatible connections with one link.')}</p>
         <div className="sapphire-segment">
           {(['Happ', 'INCY'] as const).map(a => <button key={a} type="button" aria-pressed={a === app} className={a === app ? 'is-selected' : ''} onClick={() => setApp(a)}>{a}</button>)}
         </div>
@@ -220,6 +223,7 @@ export default function SubPage() {
           <p>{tr('Выберите сервер и включите VPN.', 'Choose a server and turn on the VPN.')}</p>
         </div></div>
       </section>}
+      {data.manualProfiles?.length ? <section className="sapphire-panel sapphire-manual-section"><h2>{tr('Другие протоколы','Other protocols')}</h2><p className="sapphire-app-note">{tr('Отдельное приложение и персональный ключ для каждого подключения.','A dedicated app and personal key for each connection.')}</p>{data.manualProfiles.map(p=><ManualProtocolCard key={p.id} profile={p} endpoint={data.manualProfilesUrl||''} tr={tr} active={healthy}/>)}</section>:null}
       <section className="sapphire-panel">
         <h2>{tr('Подключённые устройства', 'Registered devices')}</h2>
         {summary ? <>
@@ -239,7 +243,7 @@ export default function SubPage() {
           {devices.length > 3 && <button className="sapphire-expand" type="button" onClick={() => setExpanded(!expanded)}>{expanded ? tr('Свернуть список', 'Collapse list') + ' ⌃' : tr('Все устройства', 'All devices') + ' (' + devices.length + ') ﹀'}</button>}
         </> : <p className="sapphire-empty">{tr('Данные об устройствах недоступны.', 'Device details are unavailable.')}</p>}
       </section>
-      {data.manualConfigsUrl && <section className="sapphire-panel"><a href={data.manualConfigsUrl}>{tr('Отдельные конфигурации протоколов', 'Individual protocol configurations')}</a></section>}
+      {data.manualConfigsUrl && !data.manualProfiles?.length && <section className="sapphire-panel"><a href={data.manualConfigsUrl}>{tr('Отдельные конфигурации протоколов', 'Individual protocol configurations')}</a></section>}
       <footer className="sapphire-footer">
         {Number(data.subUpdates) > 0 && <span><ClockCircleOutlined/> {t('subscription.updateInterval', { hours: data.subUpdates })}</span>}
         {data.subSupportUrl && /^https?:\/\//i.test(data.subSupportUrl) && <a href={data.subSupportUrl} target="_blank" rel="noopener noreferrer"><CustomerServiceOutlined/> {t('subscription.support')}</a>}

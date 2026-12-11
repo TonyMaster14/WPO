@@ -656,3 +656,26 @@ a.sub-row-title:hover {
 @media (max-width:350px) {
   .sapphire-traffic-stats .sapphire-stat span { font-size:8px; letter-spacing:0; }
 }
+
+/* Protocol-specific clients and private configuration controls */
+.sapphire-format-segment {display:grid!important;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;margin-top:12px}
+.sapphire-format-segment button {white-space:nowrap;padding-inline:5px}
+.sapphire-protocol-tags {display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 10px}
+.sapphire-protocol-tags span,.sapphire-protocol-kind {border:1px solid #3c597e;border-radius:20px;background:#1a304a;color:#a8d7fc;font-size:10px;padding:4px 9px;font-weight:650}
+.sapphire-app-note {color:#b4c5df;font-size:12px;margin:0 0 12px}
+.sapphire-manual-card {border:1px solid #365077;background:linear-gradient(145deg,#1d2c49,#19243a);padding:13px;border-radius:12px;margin-top:10px;overflow-wrap:anywhere}
+.sapphire-manual-card header {display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.sapphire-manual-card header strong {font-size:14px;color:#eaf1ff}
+.sapphire-protocol-kind {margin-inline-start:auto}
+.sapphire-protocol-dot {width:8px;height:8px;border-radius:50%;background:#79bdf6;box-shadow:0 0 8px #79bdf655;flex-shrink:0}
+.sapphire-manual-card[data-protocol="mieru"] .sapphire-protocol-dot {background:#ae9afe}
+.sapphire-manual-card[data-protocol^="awg"] .sapphire-protocol-dot {background:#54d7a4}
+.sapphire-manual-card p {margin:8px 0;color:#a9bddb;font-size:11px}
+.sapphire-manual-card .sapphire-profile-name {margin:4px 0 0;color:#dce7ff}
+.sapphire-manual-downloads {display:flex;flex-wrap:wrap;gap:6px;margin:0}
+.sapphire-manual-downloads a {padding:7px 9px;font-size:11px}
+.sapphire-manual-downloads small {font-size:10px;opacity:.8}
+.sapphire-manual-formats {margin:10px 0 0}
+.sapphire-manual-actions {display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.sapphire-manual-actions button {flex:1;padding:8px 7px;font-size:11px;white-space:nowrap}
+.sapphire-manual-actions button:first-child {background:#284574;color:#e9f2ff;border-color:#4872aa}

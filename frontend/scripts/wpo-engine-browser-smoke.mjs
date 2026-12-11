@@ -42,7 +42,12 @@ const server=createServer(async(req,res)=>{
     }
     if(url.pathname==='/wpp-sub/example'){
       const template=await fs.readFile(path.join(root,'subpage.html'),'utf8');
-      const data={sId:'test',enabled:true,subTitle:'WPO test subscription',subUrl:'https://example.invalid/wpp-sub/example',downloadByte:123,uploadByte:456,usedByte:579,totalByte:1000,deviceSummary:{limit:2,registered:1,devices:[{model:'Test phone',lastSeen:1000,app:'',appVersion:'',os:''}]}};
+      if(url.searchParams.get('format')==='manual'){
+        const cid=url.searchParams.get('connection');
+        return send(200,'application/json',JSON.stringify({id:cid,protocol:'mieru',link:'mierus://demo:example@vpn.example:12345?protocol=TCP',nativeLink:'mieru://demo-only'}));
+      }
+      const sub=origin+'/wpp-sub/example';
+      const data={sId:'test',enabled:true,subTitle:'WPO · Finland',subUrl:sub,subLinksUrl:sub+'?format=links',subJsonUrl:sub+'?format=json',downloadByte:24*1024**3,uploadByte:6*1024**3,usedByte:30*1024**3,totalByte:100*1024**3,expire:Math.floor(Date.now()/1000)+30*86400,deviceSummary:{limit:0,registered:0,devices:[]},importProtocols:['vless','hysteria'],manualProfilesUrl:sub+'?format=manual',manualProfiles:[{id:'mieru-primary',protocol:'mieru',name:'Finland',deviceBound:false},{id:'awg20-primary',protocol:'awg20',name:'Finland',deviceBound:false},{id:'naive-primary',protocol:'naive',name:'Finland',deviceBound:false},{id:'mtproto-primary',protocol:'mtproto',name:'Finland',deviceBound:false}]};
       return send(200,'text/html',template.replace('</head>','<script>window.__SUB_PAGE_DATA__='+JSON.stringify(data)+'</script></head>'));
     }
     if(url.pathname==='/favicon.ico')return send(404,'text/plain','not found');
@@ -82,9 +87,17 @@ try{
   assert.equal(await page.locator('h2').innerText(),'Engine users');
   await page.goto(origin+'/wpp-sub/example');
   await page.locator('.sapphire-header h1').waitFor({timeout:30000});
-  assert.equal(await page.locator('.sapphire-header h1').innerText(),'WPO test subscription');
+  assert.equal(await page.locator('.sapphire-header h1').innerText(),'WPO · Finland');
   assert.equal(await page.locator('.sapphire-meter svg').count(),1);
-  await page.screenshot({path:path.join(screenshots,'03-sapphire.png')});
+  await page.locator('.sapphire-manual-card').first().waitFor();
+  assert.equal(await page.locator('.sapphire-manual-card').count(),4);
+  assert.match(await page.locator('.sapphire-protocol-tags').innerText(),/VLESS Reality/);
+  assert.match(await page.locator('.sapphire-protocol-tags').innerText(),/Hysteria2/);
+  await page.screenshot({path:path.join(screenshots,'03-sapphire.png'),fullPage:true});
+  await page.locator('.sapphire-manual-section').screenshot({path:path.join(screenshots,'04-protocol-apps.png')});
+  await page.locator('[data-protocol="mieru"] button').filter({hasText:'QR'}).click();
+  await page.locator('[data-protocol="mieru"] .sapphire-qr-frame svg').waitFor();
+  await page.locator('[data-protocol="mieru"]').screenshot({path:path.join(screenshots,'05-mieru-qr.png')});
   assert.deepEqual(errors,[]);
   assert.deepEqual(unexpected,[]);
   console.log('Compiled WPO sidebar, dashboard and Sapphire browser smoke passed (simulated engine response).');

@@ -26,7 +26,7 @@ def apply(root, overlay):
          'install -d -o root -g root -m 0755 "$APP_DIR/cascade-ui"\n')
     once('from wpp_subscription_dashboard import render as subscription_dashboard\n',
          'from wpp_subscription_dashboard import render as upstream_subscription_dashboard\n'
-         'from wpo_sapphire import render as subscription_dashboard, snapshot as sapphire_snapshot, asset as sapphire_asset, ASSET_PREFIX\n')
+         'from wpo_sapphire import render as subscription_dashboard, snapshot as sapphire_snapshot, manual_config as sapphire_manual_config, asset as sapphire_asset, ASSET_PREFIX\n')
     once('        if path.startswith(SUB_PREFIX):\n',
          '        if path.startswith(ASSET_PREFIX):\n'
          '            result=sapphire_asset(path)\n'
@@ -37,6 +37,15 @@ def apply(root, overlay):
          '            self.send_header("X-Content-Type-Options","nosniff"); self.end_headers(); self.wfile.write(body); return\n'
          '        if path.startswith(SUB_PREFIX):\n')
     once('            if not client_request and "text/html" in self.headers.get("Accept","").lower():\n',
+         '            if requested_format=="manual":\n'
+         '                try:\n'
+         '                    cid=parse_qs(urlparse(self.path).query).get("connection",[""])[0]\n'
+         '                    data=sapphire_manual_config(subscription,users(),traffic(),cid,proxy_connection,\n'
+         '                        lambda p:proxy_link(p["protocol"],p["secret"],p["backend_port"],proxy_connection_name(p,p["protocol"]),p.get("username","")),\n'
+         '                        lambda p,c:extra_protocols.native_client_link(p,c,DOMAIN))\n'
+         '                    self.send_json(data); return\n'
+         '                except (PermissionError,LookupError):self.send_json({"error":"manual_unavailable"},404); return\n'
+         '                except (RuntimeError,ValueError,OSError):self.send_json({"error":"manual_unavailable"},503); return\n'
          '            if requested_format=="info":\n'
          '                self.send_json(sapphire_snapshot(subscription,users(),traffic(),subscription_public_url(DOMAIN,subscription))); return\n'
          '            if not client_request and "text/html" in self.headers.get("Accept","").lower():\n'

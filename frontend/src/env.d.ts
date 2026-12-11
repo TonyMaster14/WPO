@@ -14,6 +14,9 @@ interface SubPageData {
   subUrl?: string;
   subLinksUrl?: string;
   manualConfigsUrl?: string;
+  manualProfilesUrl?: string;
+  importProtocols?: string[];
+  manualProfiles?: {id:string;protocol:string;name:string;deviceBound:boolean}[];
   subJsonUrl?: string;
   subClashUrl?: string;
   subTitle?: string;
