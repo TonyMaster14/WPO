@@ -6,6 +6,7 @@ import type { LanguageScope } from '@/utils';
 import { loadAntdLocale } from './AntdRootConfig';
 import { engineMessages } from './engineMessages';
 import nativeCascadeMessages from './nativeCascadeMessages.json';
+import nativePanelMessages from './nativePanelMessages.json';
 import enUS from '../../../internal/web/translation/en-US.json';
 
 const FALLBACK = 'en-US';
@@ -51,6 +52,9 @@ export async function readyI18n(scope: LanguageScope = 'panel') {
   }
   for (const [locale, messages] of Object.entries(nativeCascadeMessages)) {
     i18next.addResourceBundle(locale, 'translation', { nativeCascade: messages }, true, true);
+  }
+  for (const [locale, messages] of Object.entries(nativePanelMessages)) {
+    i18next.addResourceBundle(locale, 'translation', { nativePanel: messages }, true, true);
   }
   // The html files ship lang="en"; screen readers pick their voice from it (s-ui#1293).
   document.documentElement.lang = i18next.language;

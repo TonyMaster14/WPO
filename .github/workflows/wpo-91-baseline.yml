@@ -48,7 +48,7 @@ jobs:
         working-directory: frontend
         run: |
           npm ci
-          npm test -- src/test/native-cascade-messages.test.ts src/test/sapphire-messages.test.ts src/test/engine-messages.test.ts src/test/app-sidebar.test.tsx src/test/dashboard-public-ip.test.tsx src/test/premium-dashboard.test.tsx src/test/sapphire-subscription.test.tsx
+          npm test -- src/test/native-panel-messages.test.ts src/test/native-cascade-messages.test.ts src/test/sapphire-messages.test.ts src/test/engine-messages.test.ts src/test/app-sidebar.test.tsx src/test/dashboard-public-ip.test.tsx src/test/premium-dashboard.test.tsx src/test/sapphire-subscription.test.tsx
   wpo-subscription-transport:
     if: github.ref == 'refs/heads/wpo-2-migration'
     runs-on: ubuntu-24.04

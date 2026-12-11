@@ -14,7 +14,13 @@ def validate_label_catalog():
     directory=Path(__file__).resolve().parents[1]/"internal/web/translation"
     catalogs=[json.loads((directory/(locale+".json")).read_text(encoding="utf-8")) for locale in SUPPORTED]
     cascade=json.loads((directory.parents[2]/"frontend/src/i18n/nativeCascadeMessages.json").read_text(encoding="utf-8"))
+    panel=json.loads((directory.parents[2]/"frontend/src/i18n/nativePanelMessages.json").read_text(encoding="utf-8"))
     for label,key in list(LABELS.items()):
+        if key.startswith("nativePanel."):
+            name=key.split(".",1)[1]
+            if any(not panel.get(locale,{}).get(name) for locale in SUPPORTED):
+                del LABELS[label]
+            continue
         if key.startswith("nativeCascade."):
             name=key.split(".",1)[1]
             if any(not cascade.get(locale,{}).get(name) for locale in SUPPORTED):
@@ -69,7 +75,7 @@ def run(root,report,strict=False):
     root=Path(root)
     all_missing={}
     all_translated={}
-    for name in ("wpp_ui.py","wpp_cascade_ui.py","frontend/cascade/editor.html"):
+    for name in ("wpp_ui.py","wpp_cascade_ui.py","wpp_cascade_ops_ui.py","wpp_ssh_cascade_ui.py","frontend/cascade/editor.html","frontend/cascade/methods.html","frontend/cascade/production.js","frontend/cascade/methods.js"):
         path=root/name
         if not path.is_file():raise ValueError("Missing native UI source "+name)
         raw=path.read_text(encoding="utf-8")
