@@ -763,9 +763,26 @@ func (s *SubJsonService) getConfig(subReq *SubService, inbound *model.Inbound, c
           err:=db.Where("key = ?","subWpoProfiles").First(&setting).Error
           if err!=nil&&!database.IsNotFound(err){continue}
           p,err:=wpoprofile.Find(setting.Value,profileID);if err!=nil{continue}
-          rules,err:=wpoprofile.Routing(p);if err!=nil{continue}
-          spec,err:=buildJsonRoutingSpec(rules);if err!=nil{continue}
-          applyJsonRouting(newConfigJson,spec)
+          if native,yes,err:=wpoprofile.Native(p);err!=nil{continue}else if yes{
+            newConfigJson["routing"]=native
+            newConfigJson["dns"]=map[string]any{"tag":"dns_out","queryStrategy":"UseIP","servers":[]any{map[string]any{"address":"https://1.1.1.1/dns-query","skipFallback":false}}}
+          }else{
+            rules,err:=wpoprofile.Routing(p);if err!=nil{continue}
+            spec,err:=buildJsonRoutingSpec(rules);if err!=nil{continue}
+            applyJsonRouting(newConfigJson,spec)
+          }
+          if p.Warp {
+            // A client cannot accidentally use the normal direct outbound
+            // from this protected configuration, even if it edits a rule.
+            safe:=make([]json_util.RawMessage,0,len(newOutbounds))
+            for _,ob:=range newOutbounds{
+              var fields struct{Tag string;Protocol string}
+              if json.Unmarshal(ob,&fields)!=nil{continue}
+              if fields.Protocol=="freedom"{continue}
+              safe=append(safe,ob)
+            }
+            newOutbounds=safe
+          }
         }
 
 		transport, _ := newStream["network"].(string)

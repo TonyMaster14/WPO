@@ -110,7 +110,16 @@ def main():
             actual=m.api(panelbase,pt,"setting/all",{})
             assert all(actual.get(k)==v for k,v in m.initial_happ_settings().items()),"Happ settings not persisted"
             assert actual.get("subProfileMode")=="builtin","Personal subscription page not enabled"
-            print("Fresh runtime: both 443 profiles, running Xray, separate panel DB and persisted Happ settings verified")
+            # Verify the profile library and persisted settings through restart.
+            library=m.api(panelbase,pt,"hosts/jsonProfiles")
+            assert {x["id"] for x in library}=={"ru-fin","full-warp","ru-fin-warp"},"Missing built-in profiles"
+            actual["subWpoProfiles"]=json.dumps([{"id":"smoke-custom","name":"Smoke profile","warp":False,"rules":json.dumps({"DirectSites":["domain:example.org"],"BlockSites":[]})}])
+            m.api(panelbase,pt,"setting/update",actual)
+            docker("restart",panel)
+            panelbase=address(panel)
+            m.wait_api(panelbase,pt)
+            assert any(x["id"]=="smoke-custom" for x in m.api(panelbase,pt,"hosts/jsonProfiles")),"Profile not persisted"
+            print("Fresh runtime: both 443 profiles, running Xray, separate panel DB and persisted Happ settings and profiles verified")
         except Exception:
             # Print only container health, not API payloads or credentials.
             for name in (node,panel):

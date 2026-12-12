@@ -152,6 +152,7 @@ type TestEgressResult struct {
 	Warp    string `json:"warp,omitempty"`
  Warp4 string `json:"warp4,omitempty"`
  Warp6 string `json:"warp6,omitempty"`
+ DNSVerified bool `json:"dnsVerified,omitempty"`
 }
 
 func (s *OutboundService) testOutboundTCP(outboundJSON string) (*TestOutboundResult, error) {

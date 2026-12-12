@@ -359,3 +359,15 @@ func TestSub_WPOHostProtocolSelection(t *testing.T) {
   if closed||len(eps)!=1{t.Fatalf("%s: explicitly selected Hysteria lost",format)}
  }
 }
+
+func TestSub_WPOIndividualJSONProfiles(t *testing.T){
+ seedSubDB(t)
+ ib:=seedSubInbound(t,"order-sub","profiled",46999,0,wsTLSStream)
+ seedHost(t,&model.Host{GroupId:"ru",InboundId:ib.Id,Remark:"RU",Address:"ru.example.com",JSONProfile:"ru-fin"})
+ seedHost(t,&model.Host{GroupId:"warp",InboundId:ib.Id,Remark:"WARP",Address:"warp.example.com",JSONProfile:"full-warp"})
+ for _,mode:=range []string{"hosts-first","inbound-first"}{
+  setHostSortMode(t,mode)
+  if got:=renderedHostAddresses(t,"raw",NewSubService(""));len(got)!=0{t.Fatal("JSON profile leaked raw link",got)}
+  if got:=renderedHostAddresses(t,"json",NewSubService(""));len(got)!=2{t.Fatal("missing individual JSON hosts",got)}
+ }
+}

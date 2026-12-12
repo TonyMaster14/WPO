@@ -643,7 +643,7 @@ export default function InboundFormModal({
         mode === 'edit' && dbInbound
           ? `/panel/api/inbounds/update/${dbInbound.id}`
           : '/panel/api/inbounds/add';
-      const msg = await HttpUtil.post(url, payload);
+      const msg = await HttpUtil.post(url, payload, { timeout: 240000 });
       if (msg?.success) {
         if (isFallbackHost) {
           const obj = msg.obj as { id?: number; Id?: number } | null;

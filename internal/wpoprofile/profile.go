@@ -42,11 +42,15 @@ func Routing(p Profile)(map[string]any,error){
  if len(p.Rules)>131072{return nil,fmt.Errorf("JSON profile too large")}
  var rules map[string]any
  if err:=json.Unmarshal([]byte(p.Rules),&rules);err!=nil||rules==nil{return nil,fmt.Errorf("invalid JSON profile rules")}
+ if native,yes,err:=Native(p);yes||err!=nil {
+  if err!=nil{return nil,err}
+  return map[string]any{"routing":native},nil
+ }
  // Accept the same routing dialect as Happ, not arbitrary executable Xray configuration.
  lists:=[]string{"DirectSites","DirectIp","ProxySites","ProxyIp","BlockSites","BlockIp"}
  stringsOnly:=[]string{"Name","GlobalProxy","RouteOrder","RemoteDNSType","DomesticDNSType","RemoteDNSDomain","DomesticDNSDomain","RemoteDNSIP","DomesticDNSIP","DomainStrategy","FakeDNS","UseChunkFiles"}
  for k,v:=range rules{
-  if slices.Contains(lists,k){a,ok:=v.([]any);if !ok{return nil,fmt.Errorf("%s must be an array",k)};for _,item:=range a{if s,ok:=item.(string);!ok||strings.TrimSpace(s)==""{return nil,fmt.Errorf("%s must contain strings",k)}};continue}
+  if slices.Contains(lists,k){if v==nil{rules[k]=[]any{};continue};a,ok:=v.([]any);if !ok{return nil,fmt.Errorf("%s must be an array",k)};for _,item:=range a{if s,ok:=item.(string);!ok||strings.TrimSpace(s)==""{return nil,fmt.Errorf("%s must contain strings",k)}};continue}
   if slices.Contains(stringsOnly,k){if _,ok:=v.(string);!ok{return nil,fmt.Errorf("%s must be a string",k)};continue}
   if k=="DnsHosts"{m,ok:=v.(map[string]any);if !ok{return nil,fmt.Errorf("DnsHosts must be an object")};for _,v:=range m{if _,ok:=v.(string);!ok{return nil,fmt.Errorf("DnsHosts must contain strings")}};continue}
   return nil,fmt.Errorf("unsupported routing field %s",k)

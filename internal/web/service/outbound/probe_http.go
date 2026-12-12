@@ -582,6 +582,9 @@ func probeThroughSocks(port int, testURL string, timeout time.Duration, realDela
 	result.Delay = max(delay, 1)
 	if !realDelay {
 		result.Egress = egressTraceProbe(proxyURL)
+    if result.Egress!=nil&&(result.Egress.Warp=="on"||result.Egress.Warp=="plus"){
+      result.Egress.DNSVerified=probeWARPDoH(client)
+    }
 	}
 }
 
@@ -788,4 +791,16 @@ func createTestConfigPath() (string, error) {
 		return "", err
 	}
 	return path, nil
+}
+
+func probeWARPDoH(client *http.Client)bool{
+ ctx,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel()
+ req,err:=http.NewRequestWithContext(ctx,http.MethodGet,"https://1.1.1.1/dns-query?name=example.com&type=A",nil)
+ if err!=nil{return false};req.Header.Set("Accept","application/dns-json")
+ resp,err:=client.Do(req);if err!=nil{return false};defer resp.Body.Close()
+ if resp.StatusCode!=200{return false}
+ var reply struct{Status int;Answer []struct{Type int;Data string}}
+ if json.NewDecoder(io.LimitReader(resp.Body,16384)).Decode(&reply)!=nil||reply.Status!=0{return false}
+ for _,a:=range reply.Answer{if a.Type==1&&net.ParseIP(a.Data)!=nil{return true}}
+ return false
 }

@@ -9,7 +9,11 @@ import { buildHappPresetDeeplink } from './happPresets';
 type Props={allSetting:AllSetting;updateSetting:(patch:Partial<AllSetting>)=>void};
 const icon=(p:WpoProfile)=>p.id==='ru-fin'?'🇷🇺 ':p.warp?'☁️ ':'⚙️ ';
 const ads='geosite:category-ads-all';
+function nativeRules(raw:string):boolean {
+ try {const r=JSON.parse(raw);return !!r&&typeof r==='object'&&!Array.isArray(r)&&(Array.isArray(r.rules)||Array.isArray(r.routing?.rules));} catch{return false}
+}
 function safeRules(p:WpoProfile):string {
+ if(nativeRules(p.rules))return p.rules;
  const r=JSON.parse(p.rules) as Record<string,unknown>;
  if(p.warp){r.ProxySites=[...(Array.isArray(r.ProxySites)?r.ProxySites:[]),...(Array.isArray(r.DirectSites)?r.DirectSites:[])];r.ProxyIp=[...(Array.isArray(r.ProxyIp)?r.ProxyIp:[]),...(Array.isArray(r.DirectIp)?r.DirectIp:[])];r.DirectSites=[];r.DirectIp=[];r.GlobalProxy='true';r.RouteOrder='block-proxy-direct';r.DomainStrategy='AsIs';r.RemoteDNSDomain='https://1.1.1.1/dns-query';r.RemoteDNSIP='1.1.1.1';delete r.DnsHosts;delete r.DomesticDNSDomain;delete r.DomesticDNSIP;}
  return JSON.stringify(r);
@@ -20,7 +24,7 @@ function profileLink(p:WpoProfile):string {
 }
 export function WpoProfileSelector({allSetting,updateSetting,format}:Props&{format:'happ'|'json'}) {
  // Protected profiles must be attached to a specific host and checked against its node.
- const profiles=listWpoProfiles(allSetting.subWpoProfiles).filter(p=>!p.warp);
+ const profiles=listWpoProfiles(allSetting.subWpoProfiles).filter(p=>!p.warp&&!nativeRules(p.rules));
  const raw=format==='happ'?allSetting.subRoutingRules:allSetting.subJsonRoutingRules;
  const active=profiles.find(p=>{try{return profileLink(p)===raw||safeRules(p)===raw}catch{return false}});
  const value=raw?active?.id??'legacy':'';
@@ -35,7 +39,17 @@ export default function WpoConfigurations({allSetting,updateSetting}:Props){
  const [draft,setDraft]=useState<WpoProfile|null>(null);
  const [builder,setBuilder]=useState(false);
  const [api,ctx]=message.useMessage();
- const persist=(all:WpoProfile[])=>updateSetting({subWpoProfiles:JSON.stringify(all)});
+ const persist=(all:WpoProfile[])=>{
+  const patch:Partial<AllSetting>={subWpoProfiles:JSON.stringify(all)};
+  for(const [key,raw] of [['subRoutingRules',allSetting.subRoutingRules],['subJsonRoutingRules',allSetting.subJsonRoutingRules]] as const){
+   const before=profiles.find(p=>!p.warp&&!nativeRules(p.rules)&&(profileLink(p)===raw||safeRules(p)===raw));
+   if(!before)continue;
+   const after=all.find(p=>p.id===before.id&&!p.warp&&!nativeRules(p.rules));
+   patch[key]=after?profileLink(after):'';
+   if(key==='subRoutingRules'&&!after)patch.subEnableRouting=false;
+  }
+  updateSetting(patch);
+ };
  const update=(patch:Partial<WpoProfile>)=>setDraft(d=>d?{...d,...patch}:d);
  const start=(p?:WpoProfile,copy=false)=>{
    if(p){setDraft(copy?{...p,id:'custom-'+crypto.randomUUID(),name:p.name+' — копия'}:{...p,rules:JSON.stringify(JSON.parse(p.rules),null,2)});return}
@@ -61,7 +75,8 @@ export default function WpoConfigurations({allSetting,updateSetting}:Props){
  <Typography.Text>Название</Typography.Text><Input value={draft.name} onChange={e=>update({name:e.target.value})}/>
  {draft.warp&&<Alert type="info" title="WARP: прямые правила будут переведены в proxy."/>}
  <Input.TextArea rows={12} value={draft.rules} onChange={e=>update({rules:e.target.value})}/>
- <Space wrap><Button onClick={()=>{if(validate())api.success('Синтаксис JSON корректен')}}>Проверить JSON</Button><Button onClick={()=>setBuilder(true)}>Конструктор правил</Button><Switch checked={blockSites.includes(ads)} onChange={v=>{try{const r=JSON.parse(draft.rules);r.BlockSites=v?[...new Set([...blockSites,ads])]:blockSites.filter((x:unknown)=>x!==ads);update({rules:JSON.stringify(r,null,2)})}catch{api.error('Исправьте JSON')}}}/> AdBlock</Space>
+ {nativeRules(draft.rules)&&<Alert type="info" title="Xray JSON: импортируются только совместимые правила маршрутизации. Серверные ключи, исходящие и DNS не импортируются. Назначьте профиль в хосте."/>}
+ <Space wrap><Button onClick={()=>{if(validate())api.success('Синтаксис JSON корректен')}}>Проверить JSON</Button><Button disabled={nativeRules(draft.rules)} onClick={()=>setBuilder(true)}>Конструктор правил</Button><Switch disabled={nativeRules(draft.rules)} checked={blockSites.includes(ads)} onChange={v=>{try{const r=JSON.parse(draft.rules);r.BlockSites=v?[...new Set([...blockSites,ads])]:blockSites.filter((x:unknown)=>x!==ads);update({rules:JSON.stringify(r,null,2)})}catch{api.error('Исправьте JSON')}}}/> AdBlock</Space>
  </Space>}
  </Modal>
  {builder&&draft&&<HappRoutingEditorModal input={draft.rules} onCancel={()=>setBuilder(false)} onGenerate={link=>{const r=loadHappRouting(link);if(r.success)update({rules:JSON.stringify(r.profile,null,2)});setBuilder(false)}}/>}

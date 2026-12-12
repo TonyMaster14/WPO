@@ -3,7 +3,7 @@ import { Alert, Button, Modal, Select, Space, Tag, Table, message } from 'antd';
 import { HttpUtil } from '@/utils';
 import { useNodesQuery } from '@/api/queries/useNodesQuery';
 
-type Status = { enabled: boolean; registered?: boolean; protected?: boolean; tags?: string[]; egress?: { ipv4?: string; ipv6?: string; country?: string; warp?: string; warp4?:string; warp6?:string } };
+type Status = { enabled: boolean; registered?: boolean; protected?: boolean; tags?: string[]; egress?: { ipv4?: string; ipv6?: string; country?: string; warp?: string; warp4?:string; warp6?:string; dnsVerified?:boolean } };
 
 export default function WPOWarpModal({ open, onClose, inline=false, section }: { open: boolean; onClose: () => void; inline?: boolean; section?: 'outbound'|'routing' }) {
   const { nodes, fetched } = useNodesQuery();
@@ -57,7 +57,7 @@ export default function WPOWarpModal({ open, onClose, inline=false, section }: {
       <div>Тег исходящего</div>
       <Select style={{width:'100%'}} value={status?.registered ? 'warp' : undefined} placeholder="Сначала зарегистрируйте WARP" options={status?.registered ? [{value:'warp',label:'☁️ warp'}] : []} disabled={!status?.registered || busy} />
       {error && <Alert type="error" showIcon title={error} />}
-      {status?.egress && <div>Cloudflare: {status.egress.warp} · IPv4: {status.egress.ipv4 || 'не подтверждён'} ({status.egress.warp4||'—'}) · IPv6: {status.egress.ipv6 || 'не подтверждён'} ({status.egress.warp6||'—'})</div>}
+      {status?.egress && <div>Cloudflare: {status.egress.warp} · IPv4: {status.egress.ipv4 || 'не подтверждён'} ({status.egress.warp4||'—'}) · IPv6: {status.egress.ipv6 || 'не подтверждён'} ({status.egress.warp6||'—'}) · DNS через WARP: {status.egress.dnsVerified?'проверен':'не подтверждён'}</div>}
       <Space wrap>
         <Button disabled={!nodeId || busy || status === undefined} onClick={() => api.confirm({title:'Регистрация Cloudflare WARP',content:'Подтвердите принятие условий Cloudflare WARP. Маршрутизация пока не изменится.',onOk:()=>run('prepare')})}>Зарегистрировать</Button>
         <Button type="primary" loading={busy} disabled={!nodeId || busy || status === undefined} onClick={() => api.confirm({

@@ -1717,8 +1717,9 @@ func (s *SettingService) UpdateAllSetting(allSetting *entity.AllSetting, clears 
  var previous string
  for _,st:=range existing{if st.Key=="subWpoProfiles"{previous=st.Value;break}}
  for _,h:=range assigned {
+   if !allSetting.SubJsonEnable&&!h.IsDisabled{return fmt.Errorf("JSON-подписка используется хостом %s",h.Remark)}
    next,err:=wpoprofile.Find(allSetting.SubWpoProfiles,h.JSONProfile);if err!=nil{return fmt.Errorf("Конфигурация используется хостом %s",h.Remark)}
-   old,err:=wpoprofile.Find(previous,h.JSONProfile);if err==nil&&old.Warp&&!next.Warp{return fmt.Errorf("Нельзя отключить защиту используемой конфигурации WARP")}
+   old,err:=wpoprofile.Find(previous,h.JSONProfile);if err==nil&&old.Warp!=next.Warp{return fmt.Errorf("Нельзя менять режим защиты используемой конфигурации; создайте копию и назначьте её хосту")}
  }
 		byKey := make(map[string]*model.Setting, len(existing))
 		for _, st := range existing {

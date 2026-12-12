@@ -2,7 +2,7 @@ name: WPO
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'preview/build-95']
+    branches: [main, 'preview/build-96']
     paths:
       - 'deploy/**'
       - 'bootstrap-wpo.sh'
@@ -31,6 +31,8 @@ jobs:
           go-version-file: go.mod
       - name: WPO JSON profile tests
         run: go test ./internal/wpoprofile
+      - name: WARP egress trace tests
+        run: go test ./internal/web/service/outbound -run 'TestParseCloudflareTrace'
       - name: WPO Reality target change tests
         run: go test ./internal/web/service -run '^TestWPORealityTargetChange$'
       - name: Standard WPO listener reload tests
@@ -40,7 +42,7 @@ jobs:
       - name: Node display and installation tests
         run: go test ./internal/web/controller -run '^(TestResolveNodeDisplayIPLiteral|TestInstallation.*)$'
       - name: WPO host protocol subscription tests
-        run: go test ./internal/sub -run '^TestSub_WPOHostProtocolSelection$'
+        run: go test ./internal/sub -run '^TestSub_WPO(HostProtocolSelection|IndividualJSONProfiles)$'
       - name: Subscription device limit and privacy tests
         run: go test ./internal/sub -run '^TestSubscription(Hwid|DeviceList)'
       - name: Host binding and node adoption tests
@@ -89,7 +91,7 @@ jobs:
         if: github.ref != 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
-          name: wpo-build-95-preview
+          name: wpo-build-96-preview
           path: out/x-ui
       - name: Release
         if: github.ref == 'refs/heads/main'
@@ -99,5 +101,5 @@ jobs:
           gzip -n -9 -c out/x-ui > wpo-amd64.gz
           sha256sum wpo-amd64.gz > wpo-amd64.gz.sha256
           title="WPO · ${GITHUB_SHA:0:7}"
-          if [[ "$(git log -1 --format=%s)" == "Build 95:"* ]]; then title="WPO v1.0.0 — build 95"; fi
-          gh release create "wpo-app-${GITHUB_SHA}" wpo-amd64.gz wpo-amd64.gz.sha256 wpo-runtime-amd64.tar.gz wpo-runtime-amd64.tar.gz.sha256 --target "$GITHUB_SHA" --title "$title" --notes "WPO Build 95: конфигурации RU-FIN, Full Proxy + WARP, RU-FIN + WARP, индивидуальные JSON-профили, проверка WARP для выбранных входящих, список исходящих и маршрутов VPN-ноды, проверка IPv4/IPv6 и маршрута DNS, проверка цели Reality на ноде и откат при ошибке применения. Реальная проверка на VPS и в Happ необходима; абсолютная защита от утечек не подтверждена. Сохраняются настройки и меню установщика. " --latest
+          if [[ "$(git log -1 --format=%s)" == "Build 96:"* ]]; then title="WPO v1.0.0 — build 96"; fi
+          gh release create "wpo-app-${GITHUB_SHA}" wpo-amd64.gz wpo-amd64.gz.sha256 wpo-runtime-amd64.tar.gz wpo-runtime-amd64.tar.gz.sha256 --target "$GITHUB_SHA" --title "$title" --notes "Build 96: библиотека конфигураций, индивидуальный JSON, импорт совместимых Xray routing rules, выбор протоколов, WARP с блокировкой и проверками IPv4/IPv6 и DNS, проверка и откат Reality, Firefox, сохранение настроек. Проверки выполняются перед публикацией. Реальные клиентские утечки, полный импорт произвольных Xray конфигураций и совместимость Happ не гарантированы без практической проверки. " --latest

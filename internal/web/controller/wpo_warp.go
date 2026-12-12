@@ -228,7 +228,7 @@ func (a *XraySettingController) checkWPOWarpOutbound(t *wpoWarpTemplate)(*outbou
  result,err:=a.OutboundService.TestOutbound(string(b),"https://www.cloudflare.com/cdn-cgi/trace",string(all),"http")
  if err!=nil||result==nil||!result.Success||result.Egress==nil||
  (result.Egress.Warp!="on"&&result.Egress.Warp!="plus")||
- (result.Egress.IPv4==""&&result.Egress.IPv6=="") ||
+ !result.Egress.DNSVerified || (result.Egress.IPv4==""&&result.Egress.IPv6=="") ||
  (result.Egress.IPv4!=""&&result.Egress.Warp4!="on"&&result.Egress.Warp4!="plus") ||
  (result.Egress.IPv6!=""&&result.Egress.Warp6!="on"&&result.Egress.Warp6!="plus"){
   return nil,fmt.Errorf("Cloudflare WARP egress not verified")
