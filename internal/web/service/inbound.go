@@ -1999,6 +1999,15 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 	// Restore the stored NodeID before any host-scoped check so a node inbound
 	// stays scoped to its own node (the payload's nodeId is unreliable, often absent).
 	inbound.NodeID = oldInbound.NodeID
+ realityChanged:=changedWPOReality(oldInbound,inbound)
+ previousReality:=*oldInbound
+ if realityChanged && oldInbound.NodeID==nil {
+  if err:=verifyWPORealityTarget(inbound.StreamSettings);err!=nil{return inbound,false,err}
+ }
+ if realityChanged && oldInbound.NodeID!=nil {
+  n,e:=(&NodeService{}).GetById(*oldInbound.NodeID)
+  if e!=nil||n==nil||!n.Enable||runtime.GetManager()==nil{return inbound,false,fmt.Errorf("WPO node unavailable")}
+ }
 	if err := normalizeTuicSettings(inbound); err != nil {
 		return inbound, false, err
 	}
@@ -2211,7 +2220,7 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 			if perr != nil {
 				return perr
 			}
-			if wpoIngressKind(&running) != "" && (s.FromNodeSync || running.Port != inbound.Port) {
+			if realityChanged || (wpoIngressKind(&running) != "" && (s.FromNodeSync || running.Port != inbound.Port)) {
 				// Never remove/re-add standard WPO listeners through the live
 				// handler API. Verify the complete desired core configuration
 				// after commit, including actual membership and listen port.
@@ -2329,12 +2338,26 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 	if postCommitApply != nil {
 		postCommitApply()
 	}
-	if verifyWPOApply && s.FromNodeSync {
+	if realityChanged && oldInbound.NodeID!=nil {
+  if err:=s.applyRemoteWPOReality(&previousReality,oldInbound);err!=nil{
+   // A pre-dispatch failure may occur before the remote helper restores.
+   if current,e:=s.GetInbound(inbound.Id);e==nil&&current.StreamSettings==oldInbound.StreamSettings{
+    if restoreErr:=restoreWPORealityStream(inbound.Id,oldInbound.StreamSettings,previousReality.StreamSettings,oldInbound.NodeID);restoreErr!=nil{return inbound,false,fmt.Errorf("Reality apply failed: %v; rollback failed: %w",err,restoreErr)}
+   }
+   return inbound,false,err
+  }
+ }
+	if verifyWPOApply && (s.FromNodeSync||realityChanged) {
 		core := &XrayService{}
 		// A repeated identical sync does not restart a healthy core.
 		// ComputeHotDiff below rejects changed standard listeners so the
 		// actual config is fully rebuilt when a difference exists.
-		if err := core.RestartXray(previousWPOPort != 0); err != nil {
+		if err := core.RestartXray(previousWPOPort != 0||realityChanged); err != nil {
+   if realityChanged {
+    if restoreErr:=restoreWPORealityStream(inbound.Id,oldInbound.StreamSettings,previousReality.StreamSettings,nil);restoreErr!=nil{return inbound,false,fmt.Errorf("Reality apply failed: %v; rollback failed: %w",err,restoreErr)}
+    if restoreErr:=core.RestartXray(true);restoreErr!=nil{return inbound,false,fmt.Errorf("Reality apply failed: %v; restart after rollback failed: %w",err,restoreErr)}
+    return inbound,false,fmt.Errorf("WPO Reality apply failed; previous target/SNI restored: %w",err)
+   }
 			if previousWPOPort == 0 {
 				core.SetToNeedRestart()
 				return inbound, false, fmt.Errorf("WPO listener apply failed: %w", err)

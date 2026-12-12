@@ -215,7 +215,7 @@ func validateHostJSONProfile(ctx context.Context, req *entity.HostGroup)error{
  p,err:=wpoprofile.Find(settings.SubWpoProfiles,req.JSONProfile);if err!=nil{return err}
  if !p.Warp{return nil}
  mgr:=runtime.GetManager();if mgr==nil{return fmt.Errorf("WARP status unavailable")}
- checked:=map[int]bool{}
+ checked:=map[int]wpoWarpStatus{}
  for _,id:=range req.InboundIds{
   var ib model.Inbound
   if err:=database.GetDB().First(&ib,id).Error;err!=nil{return err}
@@ -224,13 +224,14 @@ func validateHostJSONProfile(ctx context.Context, req *entity.HostGroup)error{
   if err!=nil||node==nil||!node.Enable||node.Scheme!="https"||node.Port!=2053||node.TlsVerifyMode!="verify"||node.AllowPrivateAddress||node.Transitive||node.OutboundTag!=""||node.Guid==""||node.InboundSyncMode!="all"{return fmt.Errorf("WARP требует активную проверенную ноду")}
   tag:=strings.TrimPrefix(ib.Tag,fmt.Sprintf("n%d-",*ib.NodeID))
   if !slices.Contains(wpoWarpTags,tag){return fmt.Errorf("WARP требует стандартные входящие")}
-  if checked[*ib.NodeID]{continue}
-  remote,err:=mgr.RemoteFor(node);if err!=nil{return err}
-  raw,err:=remote.WPOWarp(ctx,"status",false,"")
-  if err!=nil{return err}
-  var st wpoWarpStatus
-  if json.Unmarshal(raw,&st)!=nil||!st.Enabled||!st.Protected||!slices.Contains(st.Tags,wpoWarpTags[0])||!slices.Contains(st.Tags,wpoWarpTags[1]){return fmt.Errorf("Включите WARP для обоих протоколов на выбранной ноде")}
-  checked[*ib.NodeID]=true
+  st,found:=checked[*ib.NodeID]
+  if !found{
+   remote,err:=mgr.RemoteFor(node);if err!=nil{return err}
+   raw,err:=remote.WPOWarp(ctx,"status",false,"");if err!=nil{return err}
+   if json.Unmarshal(raw,&st)!=nil{return fmt.Errorf("WARP status unavailable")}
+   checked[*ib.NodeID]=st
+  }
+  if !st.Enabled||!st.Protected||!slices.Contains(st.Tags,tag){return fmt.Errorf("WARP отключён для выбранного входящего %s",tag)}
  }
  return nil
 }

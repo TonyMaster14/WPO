@@ -228,7 +228,9 @@ func (a *XraySettingController) checkWPOWarpOutbound(t *wpoWarpTemplate)(*outbou
  result,err:=a.OutboundService.TestOutbound(string(b),"https://www.cloudflare.com/cdn-cgi/trace",string(all),"http")
  if err!=nil||result==nil||!result.Success||result.Egress==nil||
  (result.Egress.Warp!="on"&&result.Egress.Warp!="plus")||
- (result.Egress.IPv4==""&&result.Egress.IPv6==""){
+ (result.Egress.IPv4==""&&result.Egress.IPv6=="") ||
+ (result.Egress.IPv4!=""&&result.Egress.Warp4!="on"&&result.Egress.Warp4!="plus") ||
+ (result.Egress.IPv6!=""&&result.Egress.Warp6!="on"&&result.Egress.Warp6!="plus"){
   return nil,fmt.Errorf("Cloudflare WARP egress not verified")
  }
  return result.Egress,nil
@@ -249,22 +251,24 @@ func (t *wpoWarpTemplate) activeTags() []string {
  }
  return nil
 }
-func (a *XraySettingController) checkWPOWarpRoutes(tags []string)error{
+func (a *XraySettingController) checkWPOWarpRoutes(tags []string)error{return a.verifyWPOWarpRoutes(tags,"warp")}
+func (a *XraySettingController) verifyWPOWarpRoutes(tags []string,outboundTag string)error{
  if len(tags)==0{return fmt.Errorf("WARP has no selected inbound")}
  // The process start returns before the gRPC listener is necessarily ready.
  // Retry transient startup failures, without pretending a wrong route is OK.
- for _,tag:=range tags{for _,network:=range []string{"tcp","udp"}{
+ targets:=[]struct{IP string;Port int;Network string}{{"1.1.1.1",443,"tcp"},{"2606:4700:4700::1111",443,"tcp"},{"1.1.1.1",53,"udp"},{"2606:4700:4700::1111",53,"udp"}}
+ for _,tag:=range tags{for _,target:=range targets{
   verified:=false
   reason:="routing API unavailable"
   for attempt:=0;attempt<4;attempt++{
-   result,err:=a.XrayService.TestRoute(xray.RouteTestRequest{InboundTag:tag,IP:"1.1.1.1",Port:443,Network:network})
+   result,err:=a.XrayService.TestRoute(xray.RouteTestRequest{InboundTag:tag,IP:target.IP,Port:target.Port,Network:target.Network})
    if err==nil&&result!=nil{
-    if result.Matched&&result.OutboundTag=="warp"{verified=true;break}
-    reason="route does not select warp"
+    if result.Matched&&result.OutboundTag==outboundTag{verified=true;break}
+    reason="route does not select "+outboundTag
    }
    time.Sleep(500*time.Millisecond)
   }
-  if !verified{return fmt.Errorf("live WARP route %s/%s: %s",tag,network,reason)}
+  if !verified{return fmt.Errorf("live WARP route %s/%s/%s: %s",tag,target.Network,target.IP,reason)}
  }}
  return nil
 }
@@ -301,6 +305,7 @@ func (a *XraySettingController) applyWPOWarp(action,selected string)(wpoWarpStat
  phase:="Xray restart"
  err=a.XrayService.RestartXray(true)
  if err==nil&&t.enabled(){phase="route verification";err=a.checkWPOWarpRoutes(t.activeTags())}
+ if err==nil&&!t.enabled()&&len(t.guardedTags())>0{phase="route verification";err=a.verifyWPOWarpRoutes(t.guardedTags(),wpoWarpBlockTag)}
  if err!=nil{
   if phase=="route verification"{phase=err.Error()}
   rollback:=a.XraySettingService.SaveManagedWPOWarpSetting(raw)

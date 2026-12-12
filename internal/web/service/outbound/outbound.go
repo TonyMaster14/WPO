@@ -150,6 +150,8 @@ type TestEgressResult struct {
 	IPv6    string `json:"ipv6,omitempty"`
 	Country string `json:"country,omitempty"`
 	Warp    string `json:"warp,omitempty"`
+ Warp4 string `json:"warp4,omitempty"`
+ Warp6 string `json:"warp6,omitempty"`
 }
 
 func (s *OutboundService) testOutboundTCP(outboundJSON string) (*TestOutboundResult, error) {

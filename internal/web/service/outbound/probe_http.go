@@ -697,9 +697,11 @@ func applyEgressTrace(egress *TestEgressResult, values map[string]string) {
 		if ip.To4() != nil {
 			if egress.IPv4 == "" {
 				egress.IPv4 = values["ip"]
+    egress.Warp4 = values["warp"]
 			}
 		} else if egress.IPv6 == "" {
 			egress.IPv6 = values["ip"]
+   egress.Warp6 = values["warp"]
 		}
 	}
 	if egress.Country == "" {

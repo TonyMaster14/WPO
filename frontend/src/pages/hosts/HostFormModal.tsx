@@ -166,6 +166,28 @@ export default function HostFormModal({
   },[open]);
   const jsonProfile = useWatch({control:methods.control,name:'jsonProfile'}) ?? '';
   const isWarpProfile = jsonProfiles.some(p=>p.id===jsonProfile && p.warp);
+  const selectedInboundIds=useWatch({control:methods.control,name:'inboundIds'}) ?? [];
+  const selectionKey=selectedInboundIds.join(',');
+  const [warpVerification,setWarpVerification]=useState<{key:string;ok:boolean}|null>(null);
+  useEffect(()=>{
+    if(!open||!isWarpProfile){setWarpVerification(null);return}
+    let cancelled=false;
+    const ids=selectionKey.split(',').filter(Boolean).map(Number);
+    const chosen=inboundOptions.filter(i=>ids.includes(i.id));
+    setWarpVerification(null);
+    void (async()=>{
+      try{
+        if(!ids.length||chosen.length!==ids.length||chosen.some(i=>!i.nodeId||!i.tag)){if(!cancelled)setWarpVerification({key:selectionKey,ok:false});return}
+        const checks=await Promise.all([...new Set(chosen.map(i=>i.nodeId))].map(async nodeId=>{
+          const r=await HttpUtil.post<{enabled:boolean;protected?:boolean;tags?:string[]}>('/panel/api/xray/wpoWarp/status',{nodeId},{silent:true});
+          return !!(r.success&&r.obj?.enabled&&r.obj.protected&&chosen.filter(i=>i.nodeId===nodeId).every(i=>r.obj?.tags?.includes((i.tag||'').replace(/^n[0-9]+-/,''))));
+        }));
+        if(!cancelled)setWarpVerification({key:selectionKey,ok:checks.every(Boolean)});
+      }catch{if(!cancelled)setWarpVerification({key:selectionKey,ok:false})}
+    })();
+    return()=>{cancelled=true};
+  },[open,isWarpProfile,selectionKey,inboundOptions]);
+  const warpReady=warpVerification?.key===selectionKey&&warpVerification.ok;
 
   const nodeSelectOptions = useMemo(
     () =>
@@ -256,6 +278,7 @@ export default function HostFormModal({
       onOk={methods.handleSubmit(onFinish)}
       onCancel={() => onOpenChange(false)}
       confirmLoading={loading}
+      okButtonProps={{disabled:isWarpProfile&&!warpReady}}
       okText={t('save')}
       cancelText={t('cancel')}
       destroyOnHidden
@@ -334,7 +357,7 @@ export default function HostFormModal({
                         ...(jsonProfile&&!jsonProfiles.some(p=>p.id===jsonProfile)?[{value:jsonProfile,label:'Сохранённая конфигурация',disabled:true}]:[])
                       ]}/>
                     </FormField>
-                    {isWarpProfile && <Form.Item label=" "><Alert type="info" showIcon title="Требуется активный WARP на обоих входящих выбранной ноды. Состояние проверяется при сохранении."/></Form.Item>}
+                    {isWarpProfile && <Form.Item label=" "><Alert type={warpReady?'success':'warning'} showIcon title={warpReady?'WARP включён для выбранных входящих':warpVerification?'WARP отключён или недоступен':'Проверка состояния WARP…'} description={!warpReady?'Включите WARP в Настройки Xray → Исходящие подключения. Сохранение недоступно.':undefined}/></Form.Item>}
                     <FormField
                       name="hosts"
                       label={t('pages.hosts.fields.address')}

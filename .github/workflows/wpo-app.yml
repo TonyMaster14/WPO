@@ -2,7 +2,7 @@ name: WPO
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'preview/build-94']
+    branches: [main, 'preview/build-95']
     paths:
       - 'deploy/**'
       - 'bootstrap-wpo.sh'
@@ -31,6 +31,8 @@ jobs:
           go-version-file: go.mod
       - name: WPO JSON profile tests
         run: go test ./internal/wpoprofile
+      - name: WPO Reality target change tests
+        run: go test ./internal/web/service -run '^TestWPORealityTargetChange$'
       - name: Standard WPO listener reload tests
         run: go test ./internal/xray -run '^TestStandardWPOListenerChangesRequireRestart$'
       - name: WARP full egress and token scope tests
@@ -87,7 +89,7 @@ jobs:
         if: github.ref != 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
-          name: wpo-build-94-preview
+          name: wpo-build-95-preview
           path: out/x-ui
       - name: Release
         if: github.ref == 'refs/heads/main'
@@ -97,5 +99,5 @@ jobs:
           gzip -n -9 -c out/x-ui > wpo-amd64.gz
           sha256sum wpo-amd64.gz > wpo-amd64.gz.sha256
           title="WPO · ${GITHUB_SHA:0:7}"
-          if [[ "$(git log -1 --format=%s)" == "Build 94:"* ]]; then title="WPO v1.0.0 — build 94"; fi
-          gh release create "wpo-app-${GITHUB_SHA}" wpo-amd64.gz wpo-amd64.gz.sha256 wpo-runtime-amd64.tar.gz wpo-runtime-amd64.tar.gz.sha256 --target "$GITHUB_SHA" --title "$title" --notes "Тестовая сборка WPO 94 для Ubuntu 24.04 LTS (amd64). Включает библиотеку конфигураций, три встроенных профиля, индивидуальный JSON хостов, выбор протоколов, управление WARP и блокирующее правило при отключении защищённых входящих, Firefox и кнопку возврата WPO. Публикация после успешных автоматических тестов. Реальные IPv4, IPv6, DNS и поведение при отказе WARP требуют проверки на VPS и в Happ; абсолютная защита от утечек не подтверждена. Полное редактирование исходящих удалённой ноды и автоматический откат смены Reality не завершены. Стабильная сборка 92 сохранена для восстановления." --latest
+          if [[ "$(git log -1 --format=%s)" == "Build 95:"* ]]; then title="WPO v1.0.0 — build 95"; fi
+          gh release create "wpo-app-${GITHUB_SHA}" wpo-amd64.gz wpo-amd64.gz.sha256 wpo-runtime-amd64.tar.gz wpo-runtime-amd64.tar.gz.sha256 --target "$GITHUB_SHA" --title "$title" --notes "WPO Build 95: конфигурации RU-FIN, Full Proxy + WARP, RU-FIN + WARP, индивидуальные JSON-профили, проверка WARP для выбранных входящих, список исходящих и маршрутов VPN-ноды, проверка IPv4/IPv6 и маршрута DNS, проверка цели Reality на ноде и откат при ошибке применения. Реальная проверка на VPS и в Happ необходима; абсолютная защита от утечек не подтверждена. Сохраняются настройки и меню установщика. " --latest

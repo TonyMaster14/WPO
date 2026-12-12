@@ -260,7 +260,7 @@ func (r *Remote) do(ctx context.Context, method, path string, body any) (*envelo
 	}
 
 	timeout := remoteHTTPTimeout
-	if strings.HasPrefix(path, "panel/api/xray/wpoWarpLocal/") { timeout = 120 * time.Second }
+	if strings.HasPrefix(path, "panel/api/xray/wpoWarpLocal/") || strings.HasPrefix(path,"panel/api/inbounds/update/") { timeout = 120 * time.Second }
 	cctx, cancel := context.WithTimeout(netsafe.ContextWithAllowPrivate(ctx, r.node.AllowPrivateAddress), timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(cctx, method, target, reqBody)

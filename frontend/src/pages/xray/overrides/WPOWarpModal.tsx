@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Modal, Select, Space, Tag, message } from 'antd';
+import { Alert, Button, Modal, Select, Space, Tag, Table, message } from 'antd';
 import { HttpUtil } from '@/utils';
 import { useNodesQuery } from '@/api/queries/useNodesQuery';
 
-type Status = { enabled: boolean; registered?: boolean; protected?: boolean; tags?: string[]; egress?: { ipv4?: string; ipv6?: string; country?: string; warp?: string } };
+type Status = { enabled: boolean; registered?: boolean; protected?: boolean; tags?: string[]; egress?: { ipv4?: string; ipv6?: string; country?: string; warp?: string; warp4?:string; warp6?:string } };
 
-export default function WPOWarpModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+export default function WPOWarpModal({ open, onClose, inline=false, section }: { open: boolean; onClose: () => void; inline?: boolean; section?: 'outbound'|'routing' }) {
   const { nodes, fetched } = useNodesQuery();
   const options = nodes.filter(n => n.enable && n.status === 'online');
   const [selected, setSelected] = useState<number>();
@@ -35,7 +35,8 @@ export default function WPOWarpModal({ open, onClose }: { open: boolean; onClose
       toast.success(action === 'check' ? 'Выход Cloudflare подтверждён' : action === 'prepare' ? 'Исходящее warp зарегистрировано' : action === 'enable' ? 'Маршрут WARP включён' : 'WARP отключён · защищённые входящие заблокированы');
     } finally { setBusy(false); }
   }
-  return <Modal title="Cloudflare WARP" open={open} onCancel={busy ? undefined : onClose} closable={!busy} maskClosable={!busy} footer={null}>
+  const body=<>
+
     {context}{toastContext}
     <Space orientation="vertical" style={{width:'100%'}} size="middle">
       <Alert type="info" showIcon title="WARP Full · WireGuard" description="Весь разрешённый VPN-трафик VLESS Reality и Hysteria 2 выбранной ноды направляется через Cloudflare. Панель, SSH и сертификаты не изменяются." />
@@ -44,7 +45,8 @@ export default function WPOWarpModal({ open, onClose }: { open: boolean; onClose
           options={options.map(n=>({value:n.id,label:n.name}))} onChange={setSelected} />}
       {status && <Tag color={status.enabled ? 'green' : 'red'}>{status.enabled ? 'WARP включён' : 'WARP отключён'}</Tag>}
       {status?.protected && !status.enabled && <Alert type="warning" showIcon title="WARP отключён. Защищённые входящие заблокированы." />}
-      {status?.registered && <Alert type="success" showIcon title="Исходящее подключение: warp · WireGuard" description={status.tags?.length ? 'Активные теги: ' + status.tags.join(', ') : 'Зарегистрировано. Маршрут ещё не создан.'} />}
+      {status?.registered && section!=='routing' && <Table size="small" pagination={false} rowKey="tag" dataSource={[{tag:'warp',protocol:'WireGuard',state:status.enabled?'Активно':'Зарегистрировано'}]} columns={[{title:'Тег исходящего',dataIndex:'tag'},{title:'Протокол',dataIndex:'protocol'},{title:'Состояние',dataIndex:'state'}]}/>}
+      {section!=='outbound' && status?.tags?.length ? <Table size="small" pagination={false} rowKey="tag" dataSource={status.tags.map(tag=>({tag,outbound:'warp'}))} columns={[{title:'Тег входящего',dataIndex:'tag'},{title:'Тег исходящего',dataIndex:'outbound'}]}/> : null}
       <div>Теги входящих</div>
       <Select style={{width:'100%'}} value={routeTag} disabled={busy}
         onChange={setRouteTag} options={[
@@ -55,7 +57,7 @@ export default function WPOWarpModal({ open, onClose }: { open: boolean; onClose
       <div>Тег исходящего</div>
       <Select style={{width:'100%'}} value={status?.registered ? 'warp' : undefined} placeholder="Сначала зарегистрируйте WARP" options={status?.registered ? [{value:'warp',label:'☁️ warp'}] : []} disabled={!status?.registered || busy} />
       {error && <Alert type="error" showIcon title={error} />}
-      {status?.egress && <div>Cloudflare: {status.egress.warp} · IPv4: {status.egress.ipv4 || '—'} · IPv6: {status.egress.ipv6 || '—'}</div>}
+      {status?.egress && <div>Cloudflare: {status.egress.warp} · IPv4: {status.egress.ipv4 || 'не подтверждён'} ({status.egress.warp4||'—'}) · IPv6: {status.egress.ipv6 || 'не подтверждён'} ({status.egress.warp6||'—'})</div>}
       <Space wrap>
         <Button disabled={!nodeId || busy || status === undefined} onClick={() => api.confirm({title:'Регистрация Cloudflare WARP',content:'Подтвердите принятие условий Cloudflare WARP. Маршрутизация пока не изменится.',onOk:()=>run('prepare')})}>Зарегистрировать</Button>
         <Button type="primary" loading={busy} disabled={!nodeId || busy || status === undefined} onClick={() => api.confirm({
@@ -67,7 +69,8 @@ export default function WPOWarpModal({ open, onClose }: { open: boolean; onClose
           title:'Отключить WARP?',content:'Защищённые входящие останутся заблокированными до повторного включения WARP.',onOk:()=>run('disable'),
         })}>Отключить</Button>
       </Space>
-      <Alert type="warning" title="Happ: для полного туннеля используйте глобальный режим без прямых исключений; RU-FIN остаётся доступен в настройках." />
+      <Alert type="warning" title="Для защищённого JSON выберите Full Proxy + WARP или RU-FIN + WARP в хосте. Не добавляйте прямые исключения в Happ." />
     </Space>
-  </Modal>;
+  </>;
+  return inline ? body : <Modal title="Cloudflare WARP" open={open} onCancel={busy ? undefined : onClose} closable={!busy} maskClosable={!busy} footer={null}>{body}</Modal>;
 }

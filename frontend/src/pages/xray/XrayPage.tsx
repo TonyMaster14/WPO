@@ -355,10 +355,9 @@ export default function XrayPage() {
 
                   <Col span={24}>
                     <Card className="wpo-settings-content">
-                      {(activeSection === 'outbound' || activeSection === 'routing') && <Alert type="info" showIcon style={{marginBottom:12}}
-                        title="Cloudflare WARP · настройки ноды"
-                        description="Списки ниже относятся к локальному Xray панели. Исходящее warp и его маршруты на VPN-ноде настраиваются отдельно, без копирования ключей в центральную панель."
-                        action={<Button onClick={()=>setWarpOpen(true)}>☁️ WARP</Button>} />}
+                      {(activeSection === 'outbound' || activeSection === 'routing') && <Card size="small" title="Cloudflare WARP · VPN-нода" style={{marginBottom:16}}>
+                        <WPOWarpModal open inline section={activeSection} onClose={()=>{}}/>
+                      </Card>}
                       {sectionBody}
                     </Card>
                   </Col>
