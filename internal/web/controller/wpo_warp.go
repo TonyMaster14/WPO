@@ -21,12 +21,15 @@ import (
 )
 
 const wpoWarpRule = "wpo-warp-full"
+const wpoWarpGuardRule = "wpo-warp-guard"
+const wpoWarpBlockTag = "wpo-warp-block"
 var wpoWarpMu sync.Mutex
 var wpoWarpTags = []string{"in-443-tcp","in-443-udp"}
 
 type wpoWarpStatus struct {
  Enabled bool "json:\"enabled\""
  Registered bool "json:\"registered,omitempty\""
+ Protected bool "json:\"protected,omitempty\""
  Tags []string "json:\"tags,omitempty\""
  Egress *outbound.TestEgressResult "json:\"egress,omitempty\""
 }
@@ -106,6 +109,19 @@ func (t *wpoWarpTemplate) encode()(string,error){
  b,err:=json.Marshal(t.raw)
  return string(b),err
 }
+// Once a listener is protected, disabling WARP or narrowing the selected
+// route must not silently restore its ordinary egress.
+func (t *wpoWarpTemplate) guardedTags() []string {
+ result:=[]string{}
+ for _,r:=range t.rules {
+  if r["ruleTag"]!=wpoWarpRule && r["ruleTag"]!=wpoWarpGuardRule {continue}
+  switch tags:=r["inboundTag"].(type) {
+  case []string: for _,tag:=range tags {if slices.Contains(wpoWarpTags,tag)&&!slices.Contains(result,tag){result=append(result,tag)}}
+  case []any: for _,v:=range tags {if tag,ok:=v.(string);ok&&slices.Contains(wpoWarpTags,tag)&&!slices.Contains(result,tag){result=append(result,tag)}}
+  }
+ }
+ return result
+}
 func (t *wpoWarpTemplate) setRoute(ob map[string]any,enabled bool)error{return t.setRouteTags(ob,enabled,wpoWarpTags)}
 func (t *wpoWarpTemplate) setRouteTags(ob map[string]any,enabled bool,tags []string)error{
  if existing:=t.warp();existing!=nil && existing["protocol"]!="wireguard"{
@@ -117,17 +133,25 @@ func (t *wpoWarpTemplate) setRouteTags(ob map[string]any,enabled bool,tags []str
   for _,o:=range t.outbounds{if o["tag"]!="warp"{out=append(out,o)}}
   t.outbounds=append(out,ob)
  }
+ guarded:=t.guardedTags()
+ if enabled {for _,tag:=range tags{if !slices.Contains(guarded,tag){guarded=append(guarded,tag)}}}
+ if len(guarded)>0 {
+  found:=false
+  for _,o:=range t.outbounds{if o["tag"]==wpoWarpBlockTag{if o["protocol"]!="blackhole"{return fmt.Errorf("invalid WARP guard outbound")};found=true}}
+  if !found {t.outbounds=append(t.outbounds,map[string]any{"tag":wpoWarpBlockTag,"protocol":"blackhole","settings":map[string]any{}})}
+ }
  blocked:=map[string]bool{}
  for _,o:=range t.outbounds{if o["protocol"]=="blackhole"{if tag,ok:=o["tag"].(string);ok{blocked[tag]=true}}}
  priority:=[]map[string]any{}
  rest:=[]map[string]any{}
  for _,r:=range t.rules{
-  if r["ruleTag"]==wpoWarpRule{continue}
+  if r["ruleTag"]==wpoWarpRule||r["ruleTag"]==wpoWarpGuardRule{continue}
   tag,_:=r["outboundTag"].(string)
-  if enabled && (tag=="api"||blocked[tag]) {priority=append(priority,r)}else{rest=append(rest,r)}
+  if len(guarded)>0 && (tag=="api"||blocked[tag]) {priority=append(priority,r)}else{rest=append(rest,r)}
  }
  if enabled {priority=append(priority,map[string]any{"type":"field","ruleTag":wpoWarpRule,
  "inboundTag":tags,"network":"tcp,udp","outboundTag":"warp"})}
+ if len(guarded)>0 {priority=append(priority,map[string]any{"type":"field","ruleTag":wpoWarpGuardRule,"inboundTag":guarded,"network":"tcp,udp","outboundTag":wpoWarpBlockTag})}
  t.rules=append(priority,rest...)
  return nil
 }
@@ -249,7 +273,7 @@ func (a *XraySettingController) applyWPOWarp(action,selected string)(wpoWarpStat
  if err!=nil{return wpoWarpStatus{},fmt.Errorf("cannot read Xray config")}
  t,err:=parseWPOWarpTemplate(raw)
  if err!=nil{return wpoWarpStatus{},err}
- status:=wpoWarpStatus{Enabled:t.enabled(),Registered:t.warp()!=nil,Tags:t.activeTags()}
+ status:=wpoWarpStatus{Enabled:t.enabled(),Registered:t.warp()!=nil,Protected:len(t.guardedTags())>0,Tags:t.activeTags()}
  if action=="status"{return status,nil}
  if action=="check"{
   if !status.Registered{return status,fmt.Errorf("WARP outbound is not registered")}
@@ -284,6 +308,6 @@ func (a *XraySettingController) applyWPOWarp(action,selected string)(wpoWarpStat
   if rollback!=nil{return status,fmt.Errorf("WARP %s failed; rollback failed, inspect node",phase)}
   return status,fmt.Errorf("WARP %s failed; previous config restored",phase)
  }
- status.Enabled=t.enabled();status.Registered=t.warp()!=nil;status.Tags=t.activeTags()
+ status.Enabled=t.enabled();status.Registered=t.warp()!=nil;status.Protected=len(t.guardedTags())>0;status.Tags=t.activeTags()
  return status,nil
 }

@@ -3,7 +3,7 @@ import { Alert, Button, Modal, Select, Space, Tag, message } from 'antd';
 import { HttpUtil } from '@/utils';
 import { useNodesQuery } from '@/api/queries/useNodesQuery';
 
-type Status = { enabled: boolean; registered?: boolean; tags?: string[]; egress?: { ipv4?: string; ipv6?: string; country?: string; warp?: string } };
+type Status = { enabled: boolean; registered?: boolean; protected?: boolean; tags?: string[]; egress?: { ipv4?: string; ipv6?: string; country?: string; warp?: string } };
 
 export default function WPOWarpModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { nodes, fetched } = useNodesQuery();
@@ -21,7 +21,7 @@ export default function WPOWarpModal({ open, onClose }: { open: boolean; onClose
     let cancelled = false;
     setStatus(undefined); setError(''); setBusy(true);
     void HttpUtil.post<Status>('/panel/api/xray/wpoWarp/status', { nodeId }, { timeout: 125000, silent: true })
-      .then(result => { if (!cancelled) { if (result.success && result.obj) setStatus(result.obj); else setError(result.msg || 'Не удалось получить состояние WARP'); } })
+      .then(result => { if (!cancelled) { if (result.success && result.obj) { setStatus(result.obj); setRouteTag(result.obj.tags?.length === 1 ? result.obj.tags[0] : 'both'); } else setError(result.msg || 'Не удалось получить состояние WARP'); } })
       .finally(() => { if (!cancelled) setBusy(false); });
     return () => { cancelled = true; };
   }, [open, nodeId]);
@@ -32,7 +32,7 @@ export default function WPOWarpModal({ open, onClose }: { open: boolean; onClose
       const result = await HttpUtil.post<Status>('/panel/api/xray/wpoWarp/'+action, { nodeId, accept: action === 'enable' || action === 'prepare', tags: routeTag }, { timeout: 125000, silent: true });
       if (!result.success || !result.obj) { setError(result.msg || 'WARP: операция не выполнена'); return; }
       setStatus(result.obj);
-      toast.success(action === 'check' ? 'Выход Cloudflare подтверждён' : action === 'prepare' ? 'Исходящее warp зарегистрировано' : action === 'enable' ? 'Маршрут WARP включён' : 'Маршрут WARP отключён');
+      toast.success(action === 'check' ? 'Выход Cloudflare подтверждён' : action === 'prepare' ? 'Исходящее warp зарегистрировано' : action === 'enable' ? 'Маршрут WARP включён' : 'WARP отключён · защищённые входящие заблокированы');
     } finally { setBusy(false); }
   }
   return <Modal title="Cloudflare WARP" open={open} onCancel={busy ? undefined : onClose} closable={!busy} maskClosable={!busy} footer={null}>
@@ -42,7 +42,8 @@ export default function WPOWarpModal({ open, onClose }: { open: boolean; onClose
       {!fetched ? <Tag>Загрузка нод</Tag> : options.length === 0 ? <Alert type="warning" title="Нет доступной ноды" /> :
         <Select style={{width:'100%'}} placeholder="Выберите ноду" value={nodeId} disabled={busy}
           options={options.map(n=>({value:n.id,label:n.name}))} onChange={setSelected} />}
-      {status && <Tag color={status.enabled ? 'green' : 'default'}>{status.enabled ? 'WARP включён' : 'WARP отключён'}</Tag>}
+      {status && <Tag color={status.enabled ? 'green' : 'red'}>{status.enabled ? 'WARP включён' : 'WARP отключён'}</Tag>}
+      {status?.protected && !status.enabled && <Alert type="warning" showIcon title="WARP отключён. Защищённые входящие заблокированы." />}
       {status?.registered && <Alert type="success" showIcon title="Исходящее подключение: warp · WireGuard" description={status.tags?.length ? 'Активные теги: ' + status.tags.join(', ') : 'Зарегистрировано. Маршрут ещё не создан.'} />}
       <div>Теги входящих</div>
       <Select style={{width:'100%'}} value={routeTag} disabled={busy}
@@ -63,7 +64,7 @@ export default function WPOWarpModal({ open, onClose }: { open: boolean; onClose
         })}>{status?.enabled ? 'Переподключить' : 'Включить'}</Button>
         <Button disabled={!nodeId || busy || !status?.registered} onClick={()=>void run('check')}>Проверить</Button>
         <Button danger disabled={!nodeId || busy || !status?.enabled} onClick={()=>api.confirm({
-          title:'Отключить WARP?',content:'Трафик снова будет выходить по обычным правилам через IP VPS.',onOk:()=>run('disable'),
+          title:'Отключить WARP?',content:'Защищённые входящие останутся заблокированными до повторного включения WARP.',onOk:()=>run('disable'),
         })}>Отключить</Button>
       </Space>
       <Alert type="warning" title="Happ: для полного туннеля используйте глобальный режим без прямых исключений; RU-FIN остаётся доступен в настройках." />
