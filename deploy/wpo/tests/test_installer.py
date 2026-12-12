@@ -553,24 +553,14 @@ class StableReleaseTests(unittest.TestCase):
 
 
 class ReleasePreparationTests(unittest.TestCase):
-    def test_initial_happ_matches_cascade(self):
-        import json,base64,re
+    def test_initial_happ_is_empty_and_disabled(self):
         settings=m.initial_happ_settings()
         self.assertIs(settings["subHappAutoDetect"],True)
         self.assertEqual(settings["subProfileMode"],"builtin")
-        self.assertIs(settings["subEnableRouting"],True)
-        self.assertEqual(settings["subRoutingRules"],settings["subJsonRoutingRules"])
-        profile=json.loads(base64.b64decode(settings["subRoutingRules"].removeprefix("happ://routing/onadd/")))
-        go=(m.SOURCE/"internal/web/service/cascade_rufin.go").read_text()
-        self.assertEqual(profile,json.loads(re.search(r'const cascadeRUFINBase = `([^`]+)`',go).group(1)))
-        frontend=(m.SOURCE/"frontend/src/pages/settings/happPresets.ts").read_text().split("case 'ru-fin':",1)[1].split("case 'china-direct':",1)[0]
-        for field in ("DirectSites","DirectIp"):
-            self.assertEqual(profile[field],json.loads(re.search(field+r': (\[[^\]]+\])',frontend).group(1)))
-        entry=(m.SOURCE/"internal/web/cascade/config.go").read_text()
-        server=json.loads("["+re.search(r'domains:=\[\]string\{([^}]+)\}',entry).group(1)+"]")
-        self.assertEqual(set(server),set(profile["DirectSites"])-{"geosite:private"})
-        self.assertLess(len(settings["subRoutingRules"]),8192)
-        self.assertEqual(len(profile["DirectSites"]),len(set(profile["DirectSites"])))
+        self.assertIs(settings["subEnableRouting"],False)
+        for key in ("subRoutingRules","subJsonRoutingRules","subJsonRules"):
+            self.assertEqual(settings[key],"")
+
     def test_backup_keeps_active_binary_and_data(self):
         import tarfile
         accept=m.backup_filter({"services":{"node":{"volumes":["/opt/wpo/runtime/active:/app/x-ui:ro"]}}})

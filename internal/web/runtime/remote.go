@@ -1043,9 +1043,9 @@ func (r *Remote) ConfigureCascade(ctx context.Context, role string, spec cascade
 
 // WPOWarp manages only the dedicated WARP route on a verified node.
 // The node returns status and public egress information, never credentials.
-func (r *Remote) WPOWarp(ctx context.Context, action string, accept bool) (json.RawMessage, error) {
- switch action { case "status", "enable", "disable", "check": default: return nil, fmt.Errorf("invalid WARP action") }
- env,err:=r.do(ctx,http.MethodPost,"panel/api/xray/wpoWarpLocal/"+action,map[string]bool{"accept":accept})
+func (r *Remote) WPOWarp(ctx context.Context, action string, accept bool, tags string) (json.RawMessage, error) {
+ switch action { case "status", "prepare", "enable", "disable", "check": default: return nil, fmt.Errorf("invalid WARP action") }
+ env,err:=r.do(ctx,http.MethodPost,"panel/api/xray/wpoWarpLocal/"+action,map[string]any{"accept":accept,"tags":tags})
  if err!=nil{return nil,err}
  return env.Obj,nil
 }

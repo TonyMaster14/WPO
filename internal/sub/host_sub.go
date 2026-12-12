@@ -7,6 +7,7 @@ import (
 	"maps"
 	"math/big"
 	"slices"
+	"strings"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
@@ -92,13 +93,38 @@ func (s *SubService) hasManagedHosts(inboundID int) bool {
 	return err != nil || count > 0
 }
 
+// A configured WPO node publishes only its chosen Host protocols. Its sibling
+// listener may still carry credentials (automatic membership), but must not
+// silently publish a bare link. Other/legacy inbounds retain their fallback.
+func (s *SubService) wpoHostSelection(inbound *model.Inbound) bool {
+ if inbound == nil || inbound.NodeID == nil || s.hostsByInbound == nil {return false}
+ prefix:=fmt.Sprintf("n%d-",*inbound.NodeID)
+ tag:=strings.TrimPrefix(inbound.Tag,prefix)
+ if (tag!="in-443-tcp" || inbound.Protocol!=model.VLESS) && (tag!="in-443-udp" || inbound.Protocol!=model.Hysteria) {return false}
+ sibling:="in-443-tcp"
+ if tag==sibling{sibling="in-443-udp"}
+ // Include a sibling not linked to this subscriber, and historical host
+ // tombstones, without making ordinary non-WPO hosts affect this node.
+ var other model.Inbound
+ db:=database.GetDB()
+ if db==nil{return false}
+ err:=db.Where("node_id = ? AND tag IN ?",*inbound.NodeID,[]string{prefix+sibling,sibling}).First(&other).Error
+ if database.IsNotFound(err){return false}
+ if err!=nil{return true}
+ if len(s.hostsByInbound[other.Id])>0{return true}
+ var count int64
+ if err=db.Model(&model.Host{}).Where("inbound_id = ?",other.Id).Count(&count).Error;err!=nil||count>0{return true}
+ err=db.Model(&model.HostTombstone{}).Where("inbound_id = ?",other.Id).Count(&count).Error
+ return err!=nil||count>0
+}
+
 // clientHostEndpoints returns the endpoints of the client's usable bound hosts on this inbound, or
 // baseEps when nothing is bound here; (nil, true) fails closed, and the caller still accounts the client.
 func (s *SubService) clientHostEndpoints(inbound *model.Inbound, client model.Client, format string, baseEps []map[string]any) ([]map[string]any, bool) {
 	state, hosts := s.clientHostBinding(inbound, client)
 	switch state {
 	case hostBindingNone:
-		if len(baseEps) == 0 && s.hasManagedHosts(inbound.Id) {
+		if len(baseEps) == 0 && (s.hasManagedHosts(inbound.Id) || s.wpoHostSelection(inbound)) {
 			return nil, true
 		}
 		return baseEps, false
@@ -123,7 +149,7 @@ func (s *SubService) clientHostVariants(inbound *model.Inbound, client model.Cli
 	state, hosts := s.clientHostBinding(inbound, client)
 	switch state {
 	case hostBindingNone:
-		if len(all) == 1 && all[0].host == nil && s.hasManagedHosts(inbound.Id) {
+		if len(all) == 1 && all[0].host == nil && (s.hasManagedHosts(inbound.Id) || s.wpoHostSelection(inbound)) {
 			return nil, true
 		}
 		return all, false

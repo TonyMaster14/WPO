@@ -23,14 +23,13 @@ describe('Host node scope', () => {
   it('requires an explicit node choice for a new host', () => {
     renderWithProviders(<Harness initial={[]} />);
     expect(screen.getByText('Выберите ноду')).toBeTruthy();
-    expect(screen.queryByRole('checkbox', {name:'VLESS Reality'})).toBeNull();
+    expect(screen.getByRole('combobox', {name:'Подключения'}).getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByTestId('ids').textContent).toBe('[]');
   });
   it('restores a saved second node scope rather than the first node', () => {
     renderWithProviders(<Harness initial={[21,22]} />);
     expect(screen.getByText('Финляндия')).toBeTruthy();
-    expect(screen.getByRole('checkbox',{name:'VLESS Reality'}).getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByRole('checkbox',{name:'Hysteria 2'}).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByText('🔐 ⚡ VLESS Reality + Hysteria 2')).toBeTruthy();
     expect(screen.getByTestId('ids').textContent).toBe('[21,22]');
   });
   it('scopes both protocols to one node without synthetic IDs', () => {
@@ -50,16 +49,20 @@ describe('Host node scope', () => {
     expect(toggleHostGroup([],groups[0])).toEqual([11,21]);
     expect(toggleHostGroup([11,99],groups[1])).toEqual([11,99,12,22]);
   });
-  it('renders independent accessible toggles and changes only the chosen node IDs', () => {
+  it('selects either protocol or both, replacing the previous selection', () => {
     renderWithProviders(<Harness initial={[11]} />);
-    const vless = screen.getByRole('checkbox',{name:'VLESS Reality'});
-    const hysteria = screen.getByRole('checkbox',{name:'Hysteria 2'});
-    expect(vless.getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(hysteria);
+    const choose = (label: string) => {
+      const select = screen.getByRole('combobox', {name:'Подключения'}).closest('.ant-select')!;
+      fireEvent.mouseDown(select.querySelector('.ant-select-selector') ?? select);
+      const option = Array.from(document.querySelectorAll('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option')).find(el=>el.textContent===label);
+      if(!option) throw Error('missing protocol option '+label);
+      fireEvent.click(option);
+    };
+    choose('🔐 ⚡ VLESS Reality + Hysteria 2');
     expect(screen.getByTestId('ids').textContent).toBe('[11,12]');
-    fireEvent.click(vless);
+    choose('⚡ Hysteria 2');
     expect(screen.getByTestId('ids').textContent).toBe('[12]');
-    fireEvent.click(hysteria);
-    expect(screen.getByTestId('ids').textContent).toBe('[]');
+    choose('🔐 VLESS Reality');
+    expect(screen.getByTestId('ids').textContent).toBe('[11]');
   });
 });
