@@ -1,6 +1,7 @@
 package service
 
 import (
+ "github.com/mhsanaei/3x-ui/v3/internal/wpoprofile"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -191,6 +192,7 @@ var defaultValueMap = map[string]string{
 	"subJsonMux":                  "",
 	"subJsonRules":                "",
 	"subJsonRoutingRules":         "",
+	"subWpoProfiles": "",
 	"subJsonDns":                  "",
 	"subJsonFinalMask":            "",
 	"subJsonObservatory":          "",
@@ -1695,6 +1697,7 @@ func (s *SettingService) UpdateAllSetting(allSetting *entity.AllSetting, clears 
 	if err := validateFinalMaskJSONSalamander(allSetting.SubJsonFinalMask); err != nil {
 		return err
 	}
+	if _,err:=wpoprofile.List(allSetting.SubWpoProfiles);err!=nil{return err}
 	if err := allSetting.CheckValid(); err != nil {
 		return err
 	}

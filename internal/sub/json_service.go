@@ -1,6 +1,7 @@
 package sub
 
 import (
+ "github.com/mhsanaei/3x-ui/v3/internal/wpoprofile"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -747,6 +748,18 @@ func (s *SubJsonService) getConfig(subReq *SubService, inbound *model.Inbound, c
 		newOutbounds = append(newOutbounds, s.defaultOutbounds...)
 		newConfigJson := make(map[string]any)
 		maps.Copy(newConfigJson, s.bakedTemplate())
+        if profileID,_:=extPrxy["jsonProfile"].(string);profileID!="" {
+          // Read the saved profile, not any request parameter. A missing profile
+          // closes this host rather than reverting to global direct rules.
+          db:=database.GetDB();if db==nil{continue}
+          var setting model.Setting
+          err:=db.Where("key = ?","subWpoProfiles").First(&setting).Error
+          if err!=nil&&!database.IsNotFound(err){continue}
+          p,err:=wpoprofile.Find(setting.Value,profileID);if err!=nil{continue}
+          rules,err:=wpoprofile.Routing(p);if err!=nil{continue}
+          spec,err:=buildJsonRoutingSpec(rules);if err!=nil{continue}
+          applyJsonRouting(newConfigJson,spec)
+        }
 
 		transport, _ := newStream["network"].(string)
 		newConfigJson["outbounds"] = appendRoutingOutbounds(newConfigJson, newOutbounds)

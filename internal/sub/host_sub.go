@@ -134,7 +134,7 @@ func (s *SubService) clientHostEndpoints(inbound *model.Inbound, client model.Cl
 	defaultDest := s.resolveInboundAddress(inbound)
 	var eps []map[string]any
 	for _, h := range hosts {
-		if h.IsDisabled || slices.Contains(h.ExcludeFromSubTypes, format) {
+		if h.IsDisabled || slices.Contains(h.ExcludeFromSubTypes, format) || (h.JSONProfile != "" && format != "json") {
 			continue
 		}
 		eps = append(eps, s.hostEndpointMaps(h, defaultDest, inbound.Port)...)
@@ -187,7 +187,7 @@ func (s *SubService) hostEndpoints(inbound *model.Inbound, format string) []map[
 	defaultDest := s.resolveInboundAddress(inbound)
 	eps := make([]map[string]any, 0, len(hosts))
 	for _, h := range hosts {
-		if h.IsDisabled || slices.Contains(h.ExcludeFromSubTypes, format) {
+		if h.IsDisabled || slices.Contains(h.ExcludeFromSubTypes, format) || (h.JSONProfile != "" && format != "json") {
 			continue
 		}
 		eps = append(eps, s.hostEndpointMaps(h, defaultDest, inbound.Port)...)
@@ -287,6 +287,7 @@ func hostToExternalProxyMap(h *model.Host, defaultDest string, defaultPort int) 
 		// behaviors (e.g. reality SNI/fp override) apply without touching the
 		// legacy externalProxy path. Not emitted into output.
 		"isHost": true,
+		"jsonProfile": h.JSONProfile,
 	}
 	sni := h.Sni
 	if h.OverrideSniFromAddress {

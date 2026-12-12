@@ -78,6 +78,7 @@ export class AllSetting {
   subClashRemoteDNS = false;
   subJsonMux = '';
   subJsonRules = '';
+  subWpoProfiles = '';
   subJsonRoutingRules = '';
   subJsonDns = '';
   subJsonFinalMask = '';

@@ -87,7 +87,7 @@ func hostOrderGroupID(h *model.Host) string {
 func (s *SubService) subscriptionHostVariants(inbound *model.Inbound, format string) []subscriptionHostVariant {
 	var variants []subscriptionHostVariant
 	for _, h := range s.hostsByInbound[inbound.Id] {
-		if h.IsDisabled || slices.Contains(h.ExcludeFromSubTypes, format) {
+		if h.IsDisabled || slices.Contains(h.ExcludeFromSubTypes, format) || (h.JSONProfile != "" && format != "json") {
 			continue
 		}
 		order := s.hostGroupOrders[hostOrderGroupID(h)]
