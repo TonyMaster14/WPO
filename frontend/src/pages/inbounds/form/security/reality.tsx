@@ -30,6 +30,8 @@ import RealityTargetScannerModal, {
 } from './RealityTargetScannerModal';
 
 interface RealityFormProps {
+  wpoDomain?: string;
+  onRestoreWpo?: () => void;
   saving: boolean;
   scanning: boolean;
   scanResult: RealityScanResult | null;
@@ -45,6 +47,8 @@ interface RealityFormProps {
 }
 
 export default function RealityForm({
+  wpoDomain,
+  onRestoreWpo,
   saving,
   scanning,
   scanResult,
@@ -62,6 +66,10 @@ export default function RealityForm({
   const uid = useId();
   const { getFieldState, trigger } = useFormContext();
   const [scannerOpen, setScannerOpen] = useState(false);
+  const currentTarget = useWatch({ name: 'streamSettings.realitySettings.target' });
+  const currentNames = useWatch({ name: 'streamSettings.realitySettings.serverNames' });
+  const currentClientName = useWatch({ name: 'streamSettings.realitySettings.settings.serverName' });
+  const showRestoreWpo = Boolean(wpoDomain && onRestoreWpo && (currentTarget !== 'nginx:9443' || !Array.isArray(currentNames) || currentNames.length !== 1 || currentNames[0] !== wpoDomain || (currentClientName && currentClientName !== wpoDomain)));
   const mldsa65Seed = useWatch({ name: 'streamSettings.realitySettings.mldsa65Seed' });
   const mldsa65Verify = useWatch({
     name: 'streamSettings.realitySettings.settings.mldsa65Verify',
@@ -210,6 +218,13 @@ export default function RealityForm({
       <FormField label="SNI" name={['streamSettings', 'realitySettings', 'serverNames']}>
         <Select mode="tags" tokenSeparators={[',']} style={{ width: '100%' }} />
       </FormField>
+      {showRestoreWpo && (
+        <Form.Item label=" " colon={false} style={{ marginTop: -8, textAlign: 'right' }}>
+          <Button size="small" icon={<ReloadOutlined />} disabled={saving || scanning} onClick={() => { onRestoreWpo?.(); setScannerOpen(false); }}>
+            Вернуть WPO
+          </Button>
+        </Form.Item>
+      )}
       <FormField
         name={['streamSettings', 'realitySettings', 'maxTimediff']}
         label={t('pages.inbounds.form.maxTimeDiff')}

@@ -23,7 +23,8 @@ describe('Host node scope', () => {
   it('requires an explicit node choice for a new host', () => {
     renderWithProviders(<Harness initial={[]} />);
     expect(screen.getByText('Выберите ноду')).toBeTruthy();
-    expect(screen.getByRole('combobox', {name:'Подключения'}).getAttribute('aria-disabled')).toBe('true');
+    const protocol = screen.getByRole('combobox', {name:'Подключения'});
+    expect(protocol.hasAttribute('disabled') || protocol.getAttribute('aria-disabled') === 'true' || Boolean(protocol.closest('.ant-select-disabled'))).toBe(true);
     expect(screen.getByTestId('ids').textContent).toBe('[]');
   });
   it('restores a saved second node scope rather than the first node', () => {

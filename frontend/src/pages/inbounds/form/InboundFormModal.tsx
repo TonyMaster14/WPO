@@ -169,7 +169,7 @@ function buildAddModeValues(): InboundFormValues {
     streamSettings: {
       network: 'tcp',
       security: 'reality',
-      realitySettings: RealityStreamSettingsSchema.parse({ shortIds: RandomUtil.randomShortIds().split(',').map((s) => s.trim()).filter(Boolean) }),
+      realitySettings: RealityStreamSettingsSchema.parse({ shortIds: RandomUtil.randomShortIds().split(',').map((s) => s.trim()).filter(Boolean), settings: { fingerprint: 'firefox' } }),
       tcpSettings: TcpStreamSettingsSchema.parse({ header: { type: 'none' } }),
     },
     sniffing: SniffingSchema.parse({}),
@@ -541,7 +541,7 @@ export default function InboundFormModal({
           },
         });
       } else if (next === Protocols.VLESS) {
-        setV('streamSettings', { network: 'tcp', security: 'reality', tcpSettings: TcpStreamSettingsSchema.parse({ header: { type: 'none' } }), realitySettings: RealityStreamSettingsSchema.parse({ shortIds: RandomUtil.randomShortIds().split(',').map((s) => s.trim()).filter(Boolean) }) });
+        setV('streamSettings', { network: 'tcp', security: 'reality', tcpSettings: TcpStreamSettingsSchema.parse({ header: { type: 'none' } }), realitySettings: RealityStreamSettingsSchema.parse({ shortIds: RandomUtil.randomShortIds().split(',').map((s) => s.trim()).filter(Boolean), settings: { fingerprint: 'firefox' } }) });
       } else if (next === Protocols.MASQUE) {
         setV('streamSettings', {
           network: 'masque',
@@ -587,7 +587,7 @@ export default function InboundFormModal({
             target: 'nginx:9443', serverNames: [node.address],
             privateKey: msg.obj.privateKey,
             shortIds: RandomUtil.randomShortIds().split(',').map((s) => s.trim()).filter(Boolean),
-            settings: { publicKey: msg.obj.publicKey, fingerprint: 'chrome', serverName: node.address },
+            settings: { publicKey: msg.obj.publicKey, fingerprint: 'firefox', serverName: node.address },
           }),
         });
       } else if (protocol === Protocols.HYSTERIA) {
@@ -1053,6 +1053,8 @@ export default function InboundFormModal({
   );
 
   const tlsOk = canEnableTls({ protocol, streamSettings: { network, security } });
+  const wpoRealityDomain = (availableNodes || []).find(n => n.id === wNodeId)?.address;
+  const restorableWpoDomain = typeof wpoRealityDomain === 'string' && /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*$/i.test(wpoRealityDomain) ? wpoRealityDomain : undefined;
   const realityOk = canEnableReality({ protocol, streamSettings: { network, security } });
   const tlsOnly = protocol === Protocols.HYSTERIA || protocol === Protocols.MASQUE;
 
@@ -1085,6 +1087,13 @@ export default function InboundFormModal({
 
       {security === 'reality' && (
         <RealityForm
+          wpoDomain={restorableWpoDomain}
+          onRestoreWpo={restorableWpoDomain ? () => {
+            setV('streamSettings.realitySettings.target', 'nginx:9443');
+            setV('streamSettings.realitySettings.serverNames', [restorableWpoDomain]);
+            setV('streamSettings.realitySettings.settings.serverName', restorableWpoDomain);
+            setScanResult(null);
+          } : undefined}
           saving={saving}
           scanning={scanning}
           scanResult={scanResult}
