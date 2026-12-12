@@ -20,6 +20,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { catTabLabel } from './catTabLabel';
 import { sanitizePath, normalizePath } from './uriPath';
 import HappSettingsContent from './HappSettingsContent';
+import WpoConfigurations from './WpoConfigurations';
 import IncySettingsContent from './IncySettingsContent';
 import { remoteSourceBadge } from './subscriptionShared';
 
@@ -447,8 +448,14 @@ export default function SubscriptionGeneralTab({
               updateSetting={updateSetting}
               isMobile={isMobile}
               remoteSourceBadge={remoteSourceBadge}
+              useProfileLibrary
             />
           ),
+        },
+        {
+          key: 'wpo-configurations',
+          label: catTabLabel(<NodeIndexOutlined aria-hidden />, 'Конфигурации', isMobile),
+          children: <WpoConfigurations allSetting={allSetting} updateSetting={updateSetting}/>,
         },
         {
           key: '6',

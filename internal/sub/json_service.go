@@ -117,6 +117,9 @@ func (s *SubJsonService) bakedTemplate() map[string]any {
 
 // GetJson generates a JSON subscription configuration for the given subscription ID and host.
 func (s *SubJsonService) GetJson(subId string, host string, alwaysReturnArray bool) (string, string, error) {
+ return s.getJson(subId,host,alwaysReturnArray,nil)
+}
+func (s *SubJsonService) getJson(subId string, host string, alwaysReturnArray bool, hasProfile *bool) (string, string, error) {
 	subReq := s.SubService.ForRequest(host)
 	subReq.subscriptionBody = true
 	inbounds, err := subReq.getInboundsBySubId(subId)
@@ -210,7 +213,11 @@ func (s *SubJsonService) GetJson(subId string, host string, alwaysReturnArray bo
 			}
 		}
 	}
-	entries = s.appendBalancerEntries(entries)
+	profiled:=false
+ for _,rows:=range subReq.hostsByInbound{for _,h:=range rows{if !h.IsDisabled&&h.JSONProfile!=""{profiled=true;break}}}
+ if hasProfile!=nil{*hasProfile=profiled}
+ // Balancer configs use the global routing template and cannot safely combine individual profiles.
+ if !profiled {entries=s.appendBalancerEntries(entries)}
 
 	// Inbounds arrive sorted by (sub_sort_index, id); balancers interleave by
 	// the same key and, on an equal number, follow the inbound group.

@@ -1712,6 +1712,14 @@ func (s *SettingService) UpdateAllSetting(allSetting *entity.AllSetting, clears 
 		if err := tx.Find(&existing).Error; err != nil {
 			return err
 		}
+		var assigned []model.Host
+ if tx.Migrator().HasColumn(&model.Host{},"JSONProfile"){if err:=tx.Where("json_profile IS NOT NULL AND json_profile <> ''").Find(&assigned).Error;err!=nil{return err}}
+ var previous string
+ for _,st:=range existing{if st.Key=="subWpoProfiles"{previous=st.Value;break}}
+ for _,h:=range assigned {
+   next,err:=wpoprofile.Find(allSetting.SubWpoProfiles,h.JSONProfile);if err!=nil{return fmt.Errorf("Конфигурация используется хостом %s",h.Remark)}
+   old,err:=wpoprofile.Find(previous,h.JSONProfile);if err==nil&&old.Warp&&!next.Warp{return fmt.Errorf("Нельзя отключить защиту используемой конфигурации WARP")}
+ }
 		byKey := make(map[string]*model.Setting, len(existing))
 		for _, st := range existing {
 			byKey[st.Key] = st

@@ -297,13 +297,13 @@ func (a *XraySettingController) applyWPOWarp(action,selected string)(wpoWarpStat
   if err!=nil{return status,err}
  }else if err=t.setRoute(nil,false);err!=nil{return status,err}
  next,err:=t.encode();if err!=nil{return status,err}
- if err=a.XraySettingService.SaveXraySetting(next);err!=nil{return status,fmt.Errorf("WARP config validation failed")}
+ if err=a.XraySettingService.SaveManagedWPOWarpSetting(next);err!=nil{return status,fmt.Errorf("WARP config validation failed")}
  phase:="Xray restart"
  err=a.XrayService.RestartXray(true)
  if err==nil&&t.enabled(){phase="route verification";err=a.checkWPOWarpRoutes(t.activeTags())}
  if err!=nil{
   if phase=="route verification"{phase=err.Error()}
-  rollback:=a.XraySettingService.SaveXraySetting(raw)
+  rollback:=a.XraySettingService.SaveManagedWPOWarpSetting(raw)
   if rollback==nil{rollback=a.XrayService.RestartXray(true)}
   if rollback!=nil{return status,fmt.Errorf("WARP %s failed; rollback failed, inspect node",phase)}
   return status,fmt.Errorf("WARP %s failed; previous config restored",phase)

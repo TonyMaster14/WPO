@@ -14,11 +14,13 @@ import { buildHappPresetDeeplink } from './happPresets';
 import { readHappPresetSelection } from './happRoutingEditor';
 import HappRoutingEditorModal from './HappRoutingEditorModal';
 import { catTabLabel } from './catTabLabel';
+import { WpoProfileSelector } from './WpoConfigurations';
 
 interface HappSettingsContentProps {
   allSetting: AllSetting;
   updateSetting: (patch: Partial<AllSetting>) => void;
   isMobile: boolean;
+  useProfileLibrary?: boolean;
   remoteSourceBadge: (val: string) => React.ReactNode;
 }
 
@@ -27,6 +29,7 @@ export default function HappSettingsContent({
   updateSetting,
   isMobile,
   remoteSourceBadge,
+  useProfileLibrary = false,
 }: HappSettingsContentProps) {
   const { t } = useTranslation();
   const [messageApi, messageContextHolder] = message.useMessage();
@@ -102,6 +105,7 @@ export default function HappSettingsContent({
             ),
             children: (
               <div className="wpo-field-grid">
+                {useProfileLibrary ? <SettingListItem paddings="small" title="Конфигурация маршрутизации" description="Для обычных подписок Happ"><WpoProfileSelector allSetting={allSetting} updateSetting={updateSetting} format="happ"/></SettingListItem> : <>
                 <SettingListItem
                   paddings="small"
                   title={t('pages.settings.subEnableRouting')}
@@ -174,6 +178,7 @@ export default function HappSettingsContent({
                   />
                 </SettingListItem>
 
+                </>}
                 <SettingListItem
                   paddings="small"
                   title={t('pages.settings.subHappNoLimit')}
