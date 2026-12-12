@@ -42,7 +42,7 @@ export default function WpoConfigurations({allSetting,updateSetting}:Props){
  const persist=(all:WpoProfile[])=>{
   const patch:Partial<AllSetting>={subWpoProfiles:JSON.stringify(all)};
   for(const [key,raw] of [['subRoutingRules',allSetting.subRoutingRules],['subJsonRoutingRules',allSetting.subJsonRoutingRules]] as const){
-   const before=profiles.find(p=>!p.warp&&!nativeRules(p.rules)&&(profileLink(p)===raw||safeRules(p)===raw));
+   const before=profiles.find(p=>{try{return !p.warp&&!nativeRules(p.rules)&&(profileLink(p)===raw||safeRules(p)===raw)}catch{return false}});
    if(!before)continue;
    const after=all.find(p=>p.id===before.id&&!p.warp&&!nativeRules(p.rules));
    patch[key]=after?profileLink(after):'';
@@ -56,7 +56,7 @@ export default function WpoConfigurations({allSetting,updateSetting}:Props){
    const r=loadHappRouting('');setDraft({id:'custom-'+crypto.randomUUID(),name:'',warp:false,rules:JSON.stringify(r.success?r.profile:{},null,2)});
  };
  const validate=()=>{if(!draft?.name.trim()||!parseHappRoutingJson(draft.rules)){api.error('Укажите название и корректный JSON правил');return false;}return true};
- const save=()=>{if(!draft||!validate())return;const p={...draft,rules:safeRules(draft)};persist([...profiles.filter(x=>x.id!==p.id),p]);setDraft(null);api.success('Конфигурация изменена. Сохраните настройки панели.');};
+ const save=()=>{if(!draft||!validate())return;const p={...draft,name:draft.name.trim(),rules:safeRules(draft)};persist(profiles.some(x=>x.id===p.id)?profiles.map(x=>x.id===p.id?p:x):[...profiles,p]);setDraft(null);api.success('Конфигурация изменена. Сохраните настройки панели.');};
  const blockSites=(()=>{try{const r=JSON.parse(draft?.rules||'{}');return Array.isArray(r.BlockSites)?r.BlockSites:[]}catch{return []}})();
  return <Space orientation="vertical" size="middle" style={{width:'100%'}}>
  {ctx}
