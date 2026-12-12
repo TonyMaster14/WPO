@@ -569,7 +569,7 @@ export default function InboundFormModal({
       messageApi.error('Выберите доступную ноду WPO с доменом');
       return;
     }
-    const port = Number(getV('port')) === 999 && protocol === Protocols.VLESS ? 999 : 443;
+    const port = 443;
     if (dbInbounds.some((i) => i.nodeId === node.id && i.port === port && i.protocol === protocol)) {
       messageApi.warning('Подключение уже существует. Добавьте клиента в существующее подключение.');
       return;
@@ -615,6 +615,7 @@ export default function InboundFormModal({
     // the reset object. An edit sends no clients: the server keeps the stored ones.
     const values = methods.getValues() as InboundFormValues;
     if (mode === 'add') {
+      values.port = 443;
       const stream = values.streamSettings;
       const valid = (values.protocol === Protocols.VLESS && stream?.network === 'tcp' && stream?.security === 'reality') ||
         (values.protocol === Protocols.HYSTERIA && stream?.network === 'hysteria' && stream?.security === 'tls');
@@ -787,9 +788,8 @@ export default function InboundFormModal({
         label={t('pages.inbounds.port')}
         rules={{ validate: rhfZodValidate(InboundFormBaseSchema.shape.port) }}
       >
-        {((protocol === Protocols.VLESS && security === 'reality') || protocol === Protocols.HYSTERIA) ? (
-          <Select options={[443, 9443, 8081, 8181, 9090, 10000, ...(typeof wPort === 'number' && ![443,9443,8081,8181,9090,10000].includes(wPort) ? [wPort] : [])].map(port => ({ value: port, label: String(port) }))} />
-        ) : <InputNumber min={isUdsListen ? 0 : 1} max={65535} />}
+        <InputNumber min={isUdsListen ? 0 : 1} max={65535}
+          readOnly={mode === 'add' || /^(?:n\d+-)?in-443-(?:tcp|udp)$/.test(dbInbound?.tag ?? '')} />
       </FormField>
 
       <Form.Item

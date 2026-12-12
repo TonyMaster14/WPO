@@ -39,7 +39,7 @@ spec.loader.exec_module(sites)
 ROOT = Path("/opt/wpo")
 IMAGE = "wpo:0.4.29"
 WPO_INBOUND_PORTS = (443, 9443, 8081, 8181, 9090, 10000)
-WPO_EXTRA_PORTS = [f"{port}:{port}/{proto}" for port in WPO_INBOUND_PORTS if port != 443 for proto in ("tcp", "udp")]
+WPO_EXTRA_PORTS = []  # Fresh installs expose only standard VPN port 443; retain legacy ports on updates.
 LEGACY_RELAY_PORTS = {"9999:9999/tcp", "9999:9999/udp"}
 COMPOSE = ["docker", "compose", "--project-name", "wpo", "-f", str(ROOT / "compose.json")]
 
@@ -273,7 +273,7 @@ def compose_config(panel, node, sub, tls=True):
             return {"image":IMAGE, "restart":"unless-stopped", "environment":{
                 "XUI_ENABLE_FAIL2BAN":"false","XUI_INIT_WEB_BASE_PATH":"/","XUI_PORT":"2053"},
                 "ports":ports, "volumes":[str(ROOT/name)+":/etc/x-ui","/etc/letsencrypt:/etc/letsencrypt:ro"]}
-        services["node"] = runtime("node", ["127.0.0.1:12053:2053","443:443/udp","999:999/tcp"] + WPO_EXTRA_PORTS)
+        services["node"] = runtime("node", ["127.0.0.1:12053:2053","443:443/udp"])
         if panel:
             services["panel"] = runtime("panel", ["127.0.0.1:12054:2053"])
             services["panel"]["volumes"].append(str(ROOT/"backup-control")+":/run/wpo-backup:ro")
@@ -638,7 +638,7 @@ def configure_warp_egress(base, token):
     candidate=warp_routed_template(previous,outbound,tags)
     def verify_outbound():
         result=warp_api(base,token,"xray/testOutbound",
-            {"outbound":json.dumps(outbound),"allOutbounds":json.dumps(candidate["outbounds"]),"mode":"real"})
+            {"outbound":json.dumps(outbound),"allOutbounds":json.dumps(candidate["outbounds"]),"mode":"http"})
         egress=result.get("egress") or {}
         if not result.get("success") or egress.get("warp") not in ("on","plus"):
             raise RuntimeError("WARP: выход через Cloudflare не подтверждён")
@@ -649,12 +649,81 @@ def configure_warp_egress(base, token):
         {"xraySetting":json.dumps(candidate),"outboundTestUrl":settings["outboundTestUrl"]})
     api(base,token,"server/restartXrayService",{})
     saved=api_object(warp_api(base,token,"xray/")["xraySetting"])
-    if warp_routed_template(saved,outbound,tags)["routing"]["rules"]!=saved["routing"]["rules"]:
-        raise RuntimeError("WARP: сохранённый маршрут не подтверждён")
+    verify_warp_routes(base,token,tags)
     if not any(o.get("tag")=="warp" and o.get("protocol")=="wireguard" for o in saved["outbounds"]):
         raise RuntimeError("WARP: сохранённый outbound не подтверждён")
     verify_outbound()
-    print("Cloudflare WARP: выходной туннель проверен.",flush=True)
+    print("Cloudflare WARP: выходной туннель и маршруты TCP/UDP проверены.",flush=True)
+
+
+def verify_warp_routes(base,token,tags):
+    for tag in tags:
+        for network,port in (("tcp",443),("udp",443)):
+            result=warp_api(base,token,"xray/routeTest",
+                {"inboundTag":tag,"domain":"www.cloudflare.com","network":network,"port":str(port)})
+            if not result.get("matched") or result.get("outboundTag")!="warp":
+                raise RuntimeError("WARP: рабочий маршрут "+tag+"/"+network+" не подтверждён")
+
+
+def warp_management():
+    """Root-only management against the actual local VPN node, not the panel core."""
+    state=api_object((ROOT/"state.json").read_text())
+    if not state.get("panel"):
+        raise RuntimeError("WARP доступен только на сервере панели с основной нодой")
+    nodebase="http://127.0.0.1:12053"
+    panelbase="http://127.0.0.1:12054"
+    choice=input("WARP: 1 — включить/переподключить, 2 — отключить, 3 — проверить, 0 — выход: ").strip()
+    if choice=="0": return
+    if choice not in ("1","2","3"): raise RuntimeError("Неверный пункт")
+    if choice=="1" and input("Вы принимаете условия Cloudflare WARP? [y/N]: ").strip().lower()!="y":
+        return
+    token=get_token("node","admin","wpo-warp-maintenance")
+    paneltoken=get_token("panel","admin","wpo-warp-maintenance")
+    tags=[row["tag"] for row in standard_profiles(api(nodebase,token,"inbounds/list")).values()]
+    settings=warp_api(nodebase,token,"xray/")
+    cfg=api_object(settings["xraySetting"])
+    def managed(rule):
+        return (rule.get("outboundTag")=="warp" and set(rule.get("inboundTag",[]))==set(tags)
+                and set(rule)=={"type","inboundTag","network","outboundTag"})
+    rules=cfg.get("routing",{}).get("rules",[])
+    active=any(managed(r) for r in rules)
+    saved=ROOT/"warp-happ-previous.json"
+    if choice=="3":
+        if not active:
+            print("WARP Full: маршрут не включён."); return
+        verify_warp_routes(nodebase,token,tags)
+        outbound=next((o for o in cfg["outbounds"] if o.get("tag")=="warp"),None)
+        if not outbound: raise RuntimeError("WARP: отсутствует outbound")
+        result=warp_api(nodebase,token,"xray/testOutbound",
+            {"outbound":json.dumps(outbound),"allOutbounds":json.dumps(cfg["outbounds"]),"mode":"http"})
+        egress=result.get("egress") or {}
+        if not result.get("success") or egress.get("warp") not in ("on","plus"):
+            raise RuntimeError("WARP: выход через Cloudflare не подтверждён")
+        print("WARP: "+str(egress.get("warp"))+"; IPv4: "+str(egress.get("ipv4","—"))+
+              "; IPv6: "+str(egress.get("ipv6","—")),flush=True)
+        return
+    panelsettings=api(panelbase,paneltoken,"setting/all",{})
+    if choice=="1":
+        if not active and not saved.exists():
+            write(saved,json.dumps({k:panelsettings.get(k) for k in ("subEnableRouting","subRoutingRules","subJsonRoutingRules")}),0o600)
+        configure_warp_egress(nodebase,token)
+        panelsettings.update({"subEnableRouting":False,"subRoutingRules":"","subJsonRoutingRules":""})
+        api(panelbase,paneltoken,"setting/update",panelsettings)
+    else:
+        if active:
+            if input("Отключить WARP и разрешить обычный выход через IP VPS? [y/N]: ").strip().lower()!="y":
+                return
+            cfg["routing"]["rules"]=[r for r in rules if not managed(r)]
+            warp_api(nodebase,token,"xray/update",
+                {"xraySetting":json.dumps(cfg),"outboundTestUrl":settings["outboundTestUrl"]})
+            api(nodebase,token,"server/restartXrayService",{})
+        if saved.exists():
+            previous=api_object(saved.read_text())
+            panelsettings.update({k:v for k,v in previous.items() if v is not None})
+            api(panelbase,paneltoken,"setting/update",panelsettings)
+            saved.unlink()
+        print("WARP Full отключён.",flush=True)
+    print("Обновите подписку в Happ и проверьте глобальный режим без прямых исключений.",flush=True)
 
 
 def warp_happ_settings():
@@ -712,7 +781,7 @@ def preflight(domains, expected_ips, resume=False):
     check_addresses(domains, expected_ips)
     # Check host ports across available IP families before any package changes.
     for port,kind in [(80,socket.SOCK_STREAM),(443,socket.SOCK_STREAM),(443,socket.SOCK_DGRAM),
-                      (2053,socket.SOCK_STREAM),(999,socket.SOCK_STREAM),(12053,socket.SOCK_STREAM),(12054,socket.SOCK_STREAM)] + [(port,kind) for port in WPO_INBOUND_PORTS if port != 443 for kind in (socket.SOCK_STREAM,socket.SOCK_DGRAM)]:
+                      (2053,socket.SOCK_STREAM),(12053,socket.SOCK_STREAM),(12054,socket.SOCK_STREAM)]:
         for family,addr in [(socket.AF_INET,"0.0.0.0"),(socket.AF_INET6,"::")]:
             try: sock=socket.socket(family,kind)
             except OSError:
@@ -1094,6 +1163,8 @@ def install_impl(args):
                          "subURI":"https://"+sub+"/sub/","subJsonURI":"https://"+sub+"/json/",
                          "subClashURI":"https://"+sub+"/clash/"})
         happ_settings=warp_happ_settings() if getattr(args,"warp",False) else initial_happ_settings()
+        if getattr(args,"warp",False):
+            write(ROOT/"warp-happ-previous.json",json.dumps({k:initial_happ_settings()[k] for k in ("subEnableRouting","subRoutingRules","subJsonRoutingRules")}),0o600)
         settings.update(happ_settings)
         api(remote,remote_token,"setting/update",settings)
         compose("restart","panel")
@@ -1110,6 +1181,8 @@ def install_impl(args):
     node_id=registered.get("id") if isinstance(registered,dict) else None
     if not node_id: raise RuntimeError("Не подтверждён ID зарегистрированной ноды")
     timed_step("node registration and sync",verify_registration,remote,remote_token,node,node_token,node_id,expected)
+    if getattr(args,"warp",False):
+        verify_warp_routes(nodebase,get_token("node","admin","wpo-warp-maintenance"),["in-443-tcp","in-443-udp"])
     timed_step("node site verification",verify_node_site,node)
     if panel:
         verify_panel_assets({"panel":panel,"sub":sub})
@@ -1627,7 +1700,8 @@ def main():
     p.add_argument("--refresh-sub-site",action="store_true",help="Обновить только публичный сайт домена подписок")
     p.add_argument("--update",action="store_true",help="Обновить установленную WPO")
     p.add_argument("--mode",choices=["panel","node"])
-    p.add_argument("--warp",action="store_true",help="Экспериментальный WARP Full для основной ноды (чистая установка)")
+    p.add_argument("--warp",action="store_true",help="WARP Full для основной ноды (чистая установка)")
+    p.add_argument("--warp-menu",action="store_true",help="Управление WARP основной ноды")
     p.add_argument("--site-language",choices=["ru","en"],help="Язык сайта ноды (по умолчанию автоматически по названию и домену ноды)")
     p.add_argument("--set-site-language",choices=["ru","en"])
     for field in ["panel","node","sub","email","manager","name"]: p.add_argument("--"+field)
@@ -1637,6 +1711,9 @@ def main():
     p.add_argument("--plan",action="store_true",help="Показать конфигурацию без установки")
     p.add_argument("--check",action="store_true",help="Проверить генератор, ничего не устанавливать")
     a=p.parse_args()
+    if a.warp_menu:
+        with maintenance_lock(), install_logging(): warp_management()
+        return
     if a.refresh_sub_site:
         with maintenance_lock(): refresh_public_subscription_site()
         return
@@ -1663,7 +1740,7 @@ def main():
         return
     if not a.mode:
         while True:
-            print("\n"+"═"*54+"\n  Установка Web Panel Online\n"+"═"*54+"\n  УСТАНОВКА\n  1. Установить панель + ноду\n  2. Установить только ноду\n\n  ОБСЛУЖИВАНИЕ\n  3. Состояние служб\n  4. Сертификаты\n  5. Обновить\n  6. Резервное копирование\n  7. Восстановление\n  8. Диагностика\n\n  9. Удалить всё\n  0. Выход\n"+"─"*54)
+            print("\n"+"═"*54+"\n  Установка Web Panel Online\n"+"═"*54+"\n  УСТАНОВКА\n  1. Установить панель + ноду\n  2. Установить только ноду\n  10. Установить панель + ноду с Cloudflare WARP\n\n  ОБСЛУЖИВАНИЕ\n  3. Состояние служб\n  4. Сертификаты\n  5. Обновить\n  6. Резервное копирование\n  7. Восстановление\n  8. Диагностика\n  11. Управление Cloudflare WARP\n\n  9. Удалить всё\n  0. Выход\n"+"─"*54)
             choice=input("Выберите пункт: ")
             if choice=="0": return
             if choice=="9":
@@ -1691,8 +1768,12 @@ def main():
             with maintenance_lock(): restore()
             return
         if choice=="8": compose("config","--quiet"); compose("exec","-T","nginx","nginx","-t"); compose("ps"); return
-        if choice not in ("1","2"): raise RuntimeError("Неверный пункт")
-        a.mode="panel" if choice=="1" else "node"
+        if choice=="11":
+            with maintenance_lock(), install_logging(): warp_management()
+            return
+        if choice not in ("1","2","10"): raise RuntimeError("Неверный пункт")
+        a.mode="panel" if choice in ("1","10") else "node"
+        if choice=="10": a.warp=True
     with maintenance_lock(): install(a)
 
 if __name__=="__main__":

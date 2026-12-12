@@ -47,3 +47,11 @@ class WarpEgressTests(unittest.TestCase):
         self.assertEqual(s["subRoutingRules"],"")
         self.assertEqual(s["subJsonRoutingRules"],"")
         self.assertTrue(m.initial_happ_settings()["subEnableRouting"])
+
+    def test_verify_live_tcp_udp_routes(self):
+        with patch.object(m,"warp_api",return_value={"matched":True,"outboundTag":"warp"}) as rpc:
+            m.verify_warp_routes("http://127.0.0.1:12053","token",self.tags)
+        self.assertEqual(rpc.call_count,4)
+        self.assertEqual({c.args[3]["network"] for c in rpc.call_args_list},{"tcp","udp"})
+        with patch.object(m,"warp_api",return_value={"matched":True,"outboundTag":"direct"}):
+            with self.assertRaises(RuntimeError): m.verify_warp_routes("http://127.0.0.1:12053","token",self.tags)
