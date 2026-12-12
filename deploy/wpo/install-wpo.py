@@ -537,6 +537,133 @@ def profiles(base, token, node, label=None):
             "sniffing":json.dumps({"enabled":True,"destOverride":["http","tls","quic"]})})
     api(base,token,"server/restartXrayService",{})
 
+
+def warp_api(base, token, endpoint, data=None, timeout=90):
+    """Xray controls in Build 90 accept form data, not JSON."""
+    from urllib.parse import urlencode
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            return None
+    request=urllib.request.Request(base.rstrip("/")+"/panel/api/"+endpoint,
+        data=urlencode(data or {}).encode(),
+        headers={"Authorization":"Bearer "+token,"Content-Type":"application/x-www-form-urlencoded"})
+    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+    with opener.open(request,timeout=timeout) as response:
+        result=json.load(response)
+    if not result.get("success"):
+        raise RuntimeError("WARP: API отклонил запрос "+endpoint)
+    return api_object(result.get("obj"))
+
+
+def warp_key(value):
+    """Normalize X25519 API keys to WireGuard standard base64."""
+    raw=base64.b64decode(value+"="*((-len(value))%4),altchars=b"-_",validate=True)
+    if len(raw)!=32:
+        raise ValueError("WARP: неверная длина ключа")
+    return base64.b64encode(raw).decode()
+
+
+def build_warp_outbound(data, response):
+    cfg=response["config"]
+    peer=cfg["peers"][0]
+    addresses=[]
+    for family,bits in (("v4",32),("v6",128)):
+        value=cfg["interface"]["addresses"].get(family)
+        if value:
+            addr=ipaddress.ip_address(value)
+            if addr.version!=(4 if family=="v4" else 6):
+                raise ValueError("WARP: неверный адрес туннеля")
+            addresses.append(str(addr)+"/"+str(bits))
+    if not addresses:
+        raise ValueError("WARP: отсутствуют адреса туннеля")
+    reserved=list(base64.b64decode(cfg.get("client_id") or data["client_id"],validate=True))
+    if len(reserved)!=3:
+        raise ValueError("WARP: неверный client_id")
+    endpoint=peer["endpoint"]["host"]
+    if not isinstance(endpoint,str) or not endpoint or ":" not in endpoint:
+        raise ValueError("WARP: отсутствует endpoint")
+    return {"tag":"warp","protocol":"wireguard",
+        "streamSettings":{"sockopt":{"domainStrategy":"ForceIPv4v6"}},
+        "targetStrategy":"ForceIPv4v6",
+        "settings":{"mtu":1420,"secretKey":warp_key(data["private_key"]),
+        "address":addresses,"reserved":reserved,"noKernelTun":True,
+        "peers":[{"publicKey":warp_key(peer["public_key"]),"endpoint":endpoint}]}}
+
+
+def warp_routed_template(template, outbound, tags):
+    """Only VPN inbounds go via WARP; retain API and existing block rules."""
+    if set(tags)!={"in-443-tcp","in-443-udp"}:
+        raise ValueError("WARP: не подтверждены стандартные теги ноды")
+    cfg=json.loads(json.dumps(template))
+    outbounds=cfg["outbounds"]
+    if not isinstance(outbounds,list) or not any(o.get("protocol")=="freedom" for o in outbounds):
+        raise ValueError("WARP: не подтверждён исходный конфиг Xray")
+    for item in outbounds:
+        if item.get("tag")=="warp" and item.get("protocol")!="wireguard":
+            raise ValueError("WARP: конфликт тега warp")
+    cfg["outbounds"]=[o for o in outbounds if o.get("tag")!="warp"]+[outbound]
+    blocked={o["tag"] for o in outbounds if o.get("protocol")=="blackhole"}
+    rules=cfg.setdefault("routing",{}).get("rules",[])
+    priority=[]; remainder=[]
+    for rule in rules:
+        # Re-applying must not accumulate rules. No alternate direct route
+        # can win for these two VPN inbounds after the managed rule.
+        if (rule.get("outboundTag")=="warp" and set(rule.get("inboundTag",[]))==set(tags)
+                and set(rule)=={"type","inboundTag","network","outboundTag"}):
+            continue
+        if rule.get("outboundTag") in blocked or rule.get("outboundTag")=="api":
+            priority.append(rule)
+        else:
+            remainder.append(rule)
+    cfg["routing"]["rules"]=priority+[{"type":"field","inboundTag":list(tags),
+        "network":"tcp,udp","outboundTag":"warp"}]+remainder
+    return cfg
+
+
+def configure_warp_egress(base, token):
+    """Enroll and verify the WARP outbound before installing its route."""
+    tags=[row["tag"] for row in standard_profiles(api(base,token,"inbounds/list")).values()]
+    settings=warp_api(base,token,"xray/")
+    previous=api_object(settings["xraySetting"])
+    data=warp_api(base,token,"xray/warp/data")
+    if data:
+        response=warp_api(base,token,"xray/warp/config")
+    else:
+        keys=api(base,token,"server/getNewX25519Cert")
+        registered=warp_api(base,token,"xray/warp/reg",
+            {"privateKey":warp_key(keys["privateKey"]),"publicKey":warp_key(keys["publicKey"])})
+        data=registered["data"]
+        response=registered["config"]
+    outbound=build_warp_outbound(data,response)
+    candidate=warp_routed_template(previous,outbound,tags)
+    def verify_outbound():
+        result=warp_api(base,token,"xray/testOutbound",
+            {"outbound":json.dumps(outbound),"allOutbounds":json.dumps(candidate["outbounds"]),"mode":"real"})
+        egress=result.get("egress") or {}
+        if not result.get("success") or egress.get("warp") not in ("on","plus"):
+            raise RuntimeError("WARP: выход через Cloudflare не подтверждён")
+        if not any(egress.get(k) for k in ("ipv4","ipv6")):
+            raise RuntimeError("WARP: внешний IP не подтверждён")
+    verify_outbound()
+    warp_api(base,token,"xray/update",
+        {"xraySetting":json.dumps(candidate),"outboundTestUrl":settings["outboundTestUrl"]})
+    api(base,token,"server/restartXrayService",{})
+    saved=api_object(warp_api(base,token,"xray/")["xraySetting"])
+    if warp_routed_template(saved,outbound,tags)["routing"]["rules"]!=saved["routing"]["rules"]:
+        raise RuntimeError("WARP: сохранённый маршрут не подтверждён")
+    if not any(o.get("tag")=="warp" and o.get("protocol")=="wireguard" for o in saved["outbounds"]):
+        raise RuntimeError("WARP: сохранённый outbound не подтверждён")
+    verify_outbound()
+    print("Cloudflare WARP: выходной туннель проверен.",flush=True)
+
+
+def warp_happ_settings():
+    # The server cannot route traffic that Happ already sends directly.
+    # Do not silently attach the legacy RU-FIN bypass to a WARP-full install.
+    return dict(initial_happ_settings(),subEnableRouting=False,
+                subRoutingRules="",subJsonRoutingRules="")
+
+
 def collect_domains(args):
     panel=sites.domain_name(args.panel or input("Домен панели: ")) if args.mode=="panel" else None
     sub=sites.domain_name(args.sub or input("Домен подписки: ")) if panel else None
@@ -852,6 +979,12 @@ def prepare_install_dependencies():
 
 def install_impl(args):
     panel,node,sub,domains=collect_domains(args)
+    if getattr(args,"warp",False):
+        if not panel:
+            raise RuntimeError("WARP: режим предназначен только для панели с основной нодой")
+        print("Cloudflare WARP: регистрация устройства требует принятия условий Cloudflare.")
+        if input("Вы принимаете условия Cloudflare WARP? [y/N]: ").strip().lower()!="y":
+            raise RuntimeError("WARP: согласие не подтверждено")
     panel_username,panel_password=collect_panel_credentials() if panel else (None,None)
     label=node_label(args.name or input("Название ноды ["+node+"]: ").strip() or node,
         "")
@@ -948,6 +1081,9 @@ def install_impl(args):
     if panel: compose("run","--rm","--no-deps","nginx","nginx","-t")
     compose("up","-d","--pull","never","nginx")
     profiles(nodebase,node_token,node,label)
+    if getattr(args,"warp",False):
+        stage("Настройка Cloudflare WARP")
+        configure_warp_egress(nodebase,node_token)
     compose("exec","-T","nginx","nginx","-t")
     if panel:
         remote="http://127.0.0.1:12054"
@@ -957,12 +1093,13 @@ def install_impl(args):
         settings.update({"subEnable":True,"subDomain":sub,"subTitle":"WPO VPN","remarkTemplate":"{{HOST}}","subInfoNodeEnable":False,"subHappNoLimit":False,"subPath":"/sub/","subJsonPath":"/json/","subClashPath":"/clash/",
                          "subURI":"https://"+sub+"/sub/","subJsonURI":"https://"+sub+"/json/",
                          "subClashURI":"https://"+sub+"/clash/"})
-        settings.update(initial_happ_settings())
+        happ_settings=warp_happ_settings() if getattr(args,"warp",False) else initial_happ_settings()
+        settings.update(happ_settings)
         api(remote,remote_token,"setting/update",settings)
         compose("restart","panel")
         wait_api(remote,remote_token)
         actual=api(remote,remote_token,"setting/all",{})
-        for key,value in initial_happ_settings().items():
+        for key,value in happ_settings.items():
             if actual.get(key)!=value: raise RuntimeError("Не подтверждена настройка Happ: "+key)
     stage("Регистрация и проверка ноды")
     report_node_installation(args,"registering")
@@ -1490,6 +1627,7 @@ def main():
     p.add_argument("--refresh-sub-site",action="store_true",help="Обновить только публичный сайт домена подписок")
     p.add_argument("--update",action="store_true",help="Обновить установленную WPO")
     p.add_argument("--mode",choices=["panel","node"])
+    p.add_argument("--warp",action="store_true",help="Экспериментальный WARP Full для основной ноды (чистая установка)")
     p.add_argument("--site-language",choices=["ru","en"],help="Язык сайта ноды (по умолчанию автоматически по названию и домену ноды)")
     p.add_argument("--set-site-language",choices=["ru","en"])
     for field in ["panel","node","sub","email","manager","name"]: p.add_argument("--"+field)
