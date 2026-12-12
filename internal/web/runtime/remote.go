@@ -259,7 +259,9 @@ func (r *Remote) do(ctx context.Context, method, path string, body any) (*envelo
 		reqBody = bytes.NewReader(bodyBytes)
 	}
 
-	cctx, cancel := context.WithTimeout(netsafe.ContextWithAllowPrivate(ctx, r.node.AllowPrivateAddress), remoteHTTPTimeout)
+	timeout := remoteHTTPTimeout
+	if strings.HasPrefix(path, "panel/api/xray/wpoWarpLocal/") { timeout = 120 * time.Second }
+	cctx, cancel := context.WithTimeout(netsafe.ContextWithAllowPrivate(ctx, r.node.AllowPrivateAddress), timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(cctx, method, target, reqBody)
 	if err != nil {
@@ -288,6 +290,7 @@ func (r *Remote) do(ctx context.Context, method, path string, body any) (*envelo
 	if err != nil {
 		return nil, err
 	}
+	if timeout != remoteHTTPTimeout { copyClient := *client; copyClient.Timeout = timeout; client = &copyClient }
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("%s %s: %w", method, path, err)
@@ -1036,4 +1039,13 @@ func (r *Remote) ConfigureCascade(ctx context.Context, role string, spec cascade
  var result struct{Secret string `json:"secret"`}
  if err=json.Unmarshal(env.Obj,&result);err!=nil{return "",err}
  return result.Secret,nil
+}
+
+// WPOWarp manages only the dedicated WARP route on a verified node.
+// The node returns status and public egress information, never credentials.
+func (r *Remote) WPOWarp(ctx context.Context, action string, accept bool) (json.RawMessage, error) {
+ switch action { case "status", "enable", "disable", "check": default: return nil, fmt.Errorf("invalid WARP action") }
+ env,err:=r.do(ctx,http.MethodPost,"panel/api/xray/wpoWarpLocal/"+action,map[string]bool{"accept":accept})
+ if err!=nil{return nil,err}
+ return env.Obj,nil
 }

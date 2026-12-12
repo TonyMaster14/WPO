@@ -36,7 +36,8 @@ import {
   detectBalancerCycles,
 } from './balancers/balancer-loopback';
 import { DnsTab } from './dns';
-import { WarpModal, NordModal, PiaModal } from './overrides';
+import { NordModal, PiaModal } from './overrides';
+import WPOWarpModal from './overrides/WPOWarpModal';
 import './XrayPage.css';
 import '@/styles/premium-settings.css';
 
@@ -138,13 +139,7 @@ export default function XrayPage() {
       }
     });
   }
-  function onRemoveOutboundByTag(tag: string) {
-    mutate((tt) => {
-      if (!tt.outbounds) return;
-      const idx = tt.outbounds.findIndex((o) => o?.tag === tag);
-      if (idx >= 0) tt.outbounds.splice(idx, 1);
-    });
-  }
+
   const advancedText = useMemo(() => {
     if (advSettings === 'xraySetting') return xraySetting;
     const tpl = templateSettings;
@@ -367,14 +362,7 @@ export default function XrayPage() {
           </Layout.Content>
         </Layout>
 
-        <WarpModal
-          open={warpOpen}
-          templateSettings={templateSettings}
-          onClose={() => setWarpOpen(false)}
-          onAddOutbound={onAddOutbound}
-          onResetOutbound={onResetOutbound}
-          onRemoveOutbound={onRemoveOutboundByTag}
-        />
+        <WPOWarpModal open={warpOpen} onClose={() => setWarpOpen(false)} />
         <NordModal
           open={nordOpen}
           templateSettings={templateSettings}

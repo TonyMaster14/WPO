@@ -1,0 +1,246 @@
+package controller
+
+import (
+ "encoding/base64"
+ "encoding/json"
+ "fmt"
+ "net"
+ "strconv"
+ "sync"
+
+ "github.com/gin-gonic/gin"
+ "github.com/mhsanaei/3x-ui/v3/internal/database"
+ "github.com/mhsanaei/3x-ui/v3/internal/database/model"
+ "github.com/mhsanaei/3x-ui/v3/internal/util/wireguard"
+ "github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
+ "github.com/mhsanaei/3x-ui/v3/internal/web/service"
+ "github.com/mhsanaei/3x-ui/v3/internal/web/service/outbound"
+ "github.com/mhsanaei/3x-ui/v3/internal/xray"
+)
+
+const wpoWarpRule = "wpo-warp-full"
+var wpoWarpMu sync.Mutex
+var wpoWarpTags = []string{"in-443-tcp","in-443-udp"}
+
+type wpoWarpStatus struct {
+ Enabled bool "json:\"enabled\""
+ Egress *outbound.TestEgressResult "json:\"egress,omitempty\""
+}
+
+// The central panel may choose an enabled, direct, verified standard node.
+// Node-sync tokens cannot call this central endpoint.
+func (a *XraySettingController) wpoWarp(c *gin.Context) {
+ action:=c.Param("action")
+ if !validWPOWarpAction(action) {jsonMsg(c,"WARP",fmt.Errorf("invalid WARP action"));return}
+ id,err:=strconv.Atoi(c.PostForm("nodeId"))
+ if err!=nil||id<=0 {jsonMsg(c,"WARP",fmt.Errorf("select a WPO node"));return}
+ n,err:=(&service.NodeService{}).GetById(id)
+ if err!=nil || n==nil || !n.Enable || n.Scheme!="https" || n.Port!=2053 || n.TlsVerifyMode!="verify" || n.AllowPrivateAddress || n.Transitive || n.OutboundTag!="" || n.Guid=="" || n.InboundSyncMode!="all" {
+  jsonMsg(c,"WARP",fmt.Errorf("WARP requires an enabled, verified standard WPO node"));return
+ }
+ mgr:=runtime.GetManager()
+ if mgr==nil {jsonMsg(c,"WARP",fmt.Errorf("runtime manager unavailable"));return}
+ r,err:=mgr.RemoteFor(n)
+ if err!=nil{jsonMsg(c,"WARP",err);return}
+ raw,err:=r.WPOWarp(c.Request.Context(),action,c.PostForm("accept")=="true")
+ if err!=nil{jsonMsg(c,"WARP",fmt.Errorf("WARP node operation failed: %w",err));return}
+ var status wpoWarpStatus
+ if err=json.Unmarshal(raw,&status);err!=nil{jsonMsg(c,"WARP",fmt.Errorf("invalid WARP node status"));return}
+ jsonObj(c,status,nil)
+}
+
+func validWPOWarpAction(action string) bool {
+ switch action {case "status","enable","disable","check":return true}
+ return false
+}
+
+// Only the dedicated managed operation is allowed for node-sync.
+// Never return registration keys, tokens or arbitrary Xray settings.
+func (a *XraySettingController) wpoWarpLocal(c *gin.Context) {
+ action:=c.Param("action")
+ if !validWPOWarpAction(action){jsonMsg(c,"WARP",fmt.Errorf("invalid WARP action"));return}
+ var req struct{Accept bool "json:\"accept\""}
+ if err:=c.ShouldBindJSON(&req);err!=nil {jsonMsg(c,"WARP",fmt.Errorf("invalid WARP request"));return}
+ if action=="enable" && !req.Accept {jsonMsg(c,"WARP",fmt.Errorf("Cloudflare terms must be accepted"));return}
+ wpoWarpMu.Lock()
+ defer wpoWarpMu.Unlock()
+ status,err:=a.applyWPOWarp(action)
+ // Do not expose upstream registration response bodies or credentials.
+ if err!=nil{jsonMsg(c,"WARP",err);return}
+ jsonObj(c,status,nil)
+}
+
+type wpoWarpTemplate struct {
+ raw map[string]json.RawMessage
+ outbounds []map[string]any
+ routing map[string]json.RawMessage
+ rules []map[string]any
+}
+func parseWPOWarpTemplate(s string)(*wpoWarpTemplate,error){
+ t:=&wpoWarpTemplate{}
+ if json.Unmarshal([]byte(s),&t.raw)!=nil||t.raw==nil||
+ json.Unmarshal(t.raw["outbounds"],&t.outbounds)!=nil||
+ json.Unmarshal(t.raw["routing"],&t.routing)!=nil||t.routing==nil||
+ json.Unmarshal(t.routing["rules"],&t.rules)!=nil {
+  return nil,fmt.Errorf("invalid Xray template")
+ }
+ return t,nil
+}
+func (t *wpoWarpTemplate) enabled()bool{
+ for _,r:=range t.rules{if r["ruleTag"]==wpoWarpRule&&r["outboundTag"]=="warp"{return true}}
+ return false
+}
+func (t *wpoWarpTemplate) warp()map[string]any{
+ for _,o:=range t.outbounds{if o["tag"]=="warp"{return o}}
+ return nil
+}
+func (t *wpoWarpTemplate) encode()(string,error){
+ var err error
+ if t.raw["outbounds"],err=json.Marshal(t.outbounds);err!=nil{return "",err}
+ if t.routing["rules"],err=json.Marshal(t.rules);err!=nil{return "",err}
+ if t.raw["routing"],err=json.Marshal(t.routing);err!=nil{return "",err}
+ b,err:=json.Marshal(t.raw)
+ return string(b),err
+}
+func (t *wpoWarpTemplate) setRoute(ob map[string]any,enabled bool)error{
+ if existing:=t.warp();existing!=nil && existing["protocol"]!="wireguard"{
+  return fmt.Errorf("existing warp tag is not WireGuard")
+ }
+ if enabled {
+  if ob==nil{return fmt.Errorf("missing WARP outbound")}
+  out:=make([]map[string]any,0,len(t.outbounds)+1)
+  for _,o:=range t.outbounds{if o["tag"]!="warp"{out=append(out,o)}}
+  t.outbounds=append(out,ob)
+ }
+ blocked:=map[string]bool{}
+ for _,o:=range t.outbounds{if o["protocol"]=="blackhole"{if tag,ok:=o["tag"].(string);ok{blocked[tag]=true}}}
+ priority:=[]map[string]any{}
+ rest:=[]map[string]any{}
+ for _,r:=range t.rules{
+  if r["ruleTag"]==wpoWarpRule{continue}
+  tag,_:=r["outboundTag"].(string)
+  if enabled && (tag=="api"||blocked[tag]) {priority=append(priority,r)}else{rest=append(rest,r)}
+ }
+ if enabled {priority=append(priority,map[string]any{"type":"field","ruleTag":wpoWarpRule,
+ "inboundTag":wpoWarpTags,"network":"tcp,udp","outboundTag":"warp"})}
+ t.rules=append(priority,rest...)
+ return nil
+}
+
+func (a *XraySettingController) standardWPOWarpInbounds()error{
+ var rows []model.Inbound
+ if err:=database.GetDB().Where("node_id IS NULL AND enable = ? AND port = ?",true,443).Find(&rows).Error;err!=nil{return fmt.Errorf("cannot read node inbounds")}
+ seen:=map[string]bool{}
+ for _,ib:=range rows {
+  var stream struct{Network string;Security string;HysteriaSettings struct{Version int}}
+  if json.Unmarshal([]byte(ib.StreamSettings),&stream)!=nil{continue}
+  if ib.Tag=="in-443-tcp"&&ib.Protocol==model.VLESS&&stream.Network=="tcp"&&stream.Security=="reality"{seen[ib.Tag]=true}
+  if ib.Tag=="in-443-udp"&&ib.Protocol==model.Hysteria&&stream.Network=="hysteria"&&stream.Security=="tls"&&stream.HysteriaSettings.Version==2{seen[ib.Tag]=true}
+ }
+ if !seen[wpoWarpTags[0]]||!seen[wpoWarpTags[1]]{return fmt.Errorf("both standard WPO port 443 inbounds must be enabled")}
+ return nil
+}
+
+func buildWPOWarpOutbound(data map[string]string, raw []byte)(map[string]any,error){
+ var response struct{
+  Config struct{
+   ClientID string "json:\"client_id\""
+   Interface struct{Addresses struct{V4 string;V6 string}}
+   Peers []struct{PublicKey string "json:\"public_key\"";Endpoint struct{Host string}}
+  }
+ }
+ if json.Unmarshal(raw,&response)!=nil||len(response.Config.Peers)==0{return nil,fmt.Errorf("invalid WARP registration config")}
+ c:=response.Config
+ peer:=c.Peers[0]
+ if _,_,err:=net.SplitHostPort(peer.Endpoint.Host);err!=nil{return nil,fmt.Errorf("invalid WARP endpoint")}
+ private,err:=wireguard.KeyToHex(data["private_key"]);if err!=nil||private==""{return nil,fmt.Errorf("invalid WARP private key")}
+ public,err:=wireguard.KeyToHex(peer.PublicKey);if err!=nil||public==""{return nil,fmt.Errorf("invalid WARP peer key")}
+ addresses:=[]string{}
+ if ip:=net.ParseIP(c.Interface.Addresses.V4);ip!=nil&&ip.To4()!=nil{addresses=append(addresses,ip.String()+"/32")}
+ if ip:=net.ParseIP(c.Interface.Addresses.V6);ip!=nil&&ip.To4()==nil{addresses=append(addresses,ip.String()+"/128")}
+ if len(addresses)==0{return nil,fmt.Errorf("missing WARP interface addresses")}
+ clientID:=c.ClientID;if clientID==""{clientID=data["client_id"]}
+ b,err:=base64.StdEncoding.DecodeString(clientID);if err!=nil||len(b)!=3{return nil,fmt.Errorf("invalid WARP client ID")}
+ reserved:=[]int{int(b[0]),int(b[1]),int(b[2])}
+ // Use the same userspace WireGuard transport as the inherited WARP modal.
+ return map[string]any{"tag":"warp","protocol":"wireguard","targetStrategy":"ForceIPv4v6",
+ "streamSettings":map[string]any{"sockopt":map[string]any{"domainStrategy":"ForceIPv4v6"}},
+ "settings":map[string]any{"mtu":1420,"secretKey":data["private_key"],"address":addresses,"reserved":reserved,
+ "noKernelTun":true,"peers":[]any{map[string]any{"publicKey":peer.PublicKey,"endpoint":peer.Endpoint.Host}}}},nil
+}
+
+func (a *XraySettingController) enrollWPOWarp()(map[string]any,error){
+ stored,err:=a.WarpService.GetWarpData()
+ if err!=nil{return nil,fmt.Errorf("cannot read WARP registration")}
+ data:=map[string]string{}
+ var raw string
+ if stored!=""&&stored!="{}"&&stored!="null" {
+  if json.Unmarshal([]byte(stored),&data)!=nil{return nil,fmt.Errorf("invalid stored WARP account")}
+  raw,err=a.WarpService.GetWarpConfig()
+ }else{
+  priv,pub,keyErr:=wireguard.GenerateWireguardKeypair()
+  if keyErr!=nil{return nil,fmt.Errorf("cannot generate WARP keys")}
+  var result string
+  result,err=a.WarpService.RegWarp(priv,pub)
+  if err==nil{
+   var registered struct{Data map[string]string;Config json.RawMessage}
+   if json.Unmarshal([]byte(result),&registered)!=nil{return nil,fmt.Errorf("invalid WARP registration")}
+   data=registered.Data;raw=string(registered.Config)
+  }
+ }
+ if err!=nil{return nil,fmt.Errorf("Cloudflare WARP registration/config request failed")}
+ return buildWPOWarpOutbound(data,[]byte(raw))
+}
+func (a *XraySettingController) checkWPOWarpOutbound(t *wpoWarpTemplate)(*outbound.TestEgressResult,error){
+ ob:=t.warp()
+ if ob==nil{return nil,fmt.Errorf("WARP outbound missing")}
+ b,err:=json.Marshal(ob);if err!=nil{return nil,err}
+ all,err:=json.Marshal(t.outbounds);if err!=nil{return nil,err}
+ result,err:=a.OutboundService.TestOutbound(string(b),"https://www.cloudflare.com/cdn-cgi/trace",string(all),"http")
+ if err!=nil||result==nil||!result.Success||result.Egress==nil||
+ (result.Egress.Warp!="on"&&result.Egress.Warp!="plus")||
+ (result.Egress.IPv4==""&&result.Egress.IPv6==""){
+  return nil,fmt.Errorf("Cloudflare WARP egress not verified")
+ }
+ return result.Egress,nil
+}
+func (a *XraySettingController) checkWPOWarpRoutes()error{
+ for _,tag:=range wpoWarpTags{for _,network:=range []string{"tcp","udp"}{
+  result,err:=a.XrayService.TestRoute(xray.RouteTestRequest{InboundTag:tag,Domain:"www.cloudflare.com",Port:443,Network:network})
+  if err!=nil||result==nil||!result.Matched||result.OutboundTag!="warp"{return fmt.Errorf("live WARP route not verified: %s/%s",tag,network)}
+ }}
+ return nil
+}
+func (a *XraySettingController) applyWPOWarp(action string)(wpoWarpStatus,error){
+ raw,err:=a.SettingService.GetXrayConfigTemplate()
+ if err!=nil{return wpoWarpStatus{},fmt.Errorf("cannot read Xray config")}
+ t,err:=parseWPOWarpTemplate(raw)
+ if err!=nil{return wpoWarpStatus{},err}
+ status:=wpoWarpStatus{Enabled:t.enabled()}
+ if action=="status"{return status,nil}
+ if action=="check"{
+  if !status.Enabled{return status,fmt.Errorf("WARP Full is disabled")}
+  if err=a.checkWPOWarpRoutes();err!=nil{return status,err}
+  status.Egress,err=a.checkWPOWarpOutbound(t)
+  return status,err
+ }
+ if action=="disable"&&!status.Enabled{return status,nil}
+ if action=="enable"{
+  if err=a.standardWPOWarpInbounds();err!=nil{return status,err}
+  ob,err:=a.enrollWPOWarp();if err!=nil{return status,err}
+  if err=t.setRoute(ob,true);err!=nil{return status,err}
+  status.Egress,err=a.checkWPOWarpOutbound(t)
+  if err!=nil{return status,err}
+ }else if err=t.setRoute(nil,false);err!=nil{return status,err}
+ next,err:=t.encode();if err!=nil{return status,err}
+ if err=a.XraySettingService.SaveXraySetting(next);err!=nil{return status,fmt.Errorf("WARP config validation failed")}
+ if err=a.XrayService.RestartXray(true);err==nil&&action=="enable"{err=a.checkWPOWarpRoutes()}
+ if err!=nil{
+  rollback:=a.XraySettingService.SaveXraySetting(raw)
+  if rollback==nil{rollback=a.XrayService.RestartXray(true)}
+  if rollback!=nil{return status,fmt.Errorf("WARP apply failed; rollback failed, inspect node")}
+  return status,fmt.Errorf("WARP apply failed; previous config restored")
+ }
+ status.Enabled=action=="enable"
+ return status,nil
+}

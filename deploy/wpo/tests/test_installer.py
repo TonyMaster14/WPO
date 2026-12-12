@@ -105,7 +105,7 @@ class InstallerTests(unittest.TestCase):
         self.assertNotIn("443:443/tcp",n["ports"])
         for port in (9443,8081,8181,9090,10000):
             for proto in ("tcp","udp"):
-                self.assertNotIn(f"{port}:{port}/{proto}",n["ports"])
+                self.assertIn(f"{port}:{port}/{proto}",n["ports"])
         self.assertNotIn("9999:9999/tcp",n["ports"])
         self.assertNotIn("9999:9999/udp",n["ports"])
         self.assertIn("443:443/tcp",c["services"]["nginx"]["ports"])

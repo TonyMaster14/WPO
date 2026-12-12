@@ -48,6 +48,8 @@ func (a *XraySettingController) initRouter(g *gin.RouterGroup) {
 
 	g.POST("/", a.getXraySetting)
 	g.POST("/warp/:action", a.warp)
+	g.POST("/wpoWarp/:action", a.wpoWarp)
+	g.POST("/wpoWarpLocal/:action", a.wpoWarpLocal)
 	g.POST("/nord/:action", a.nord)
 	g.POST("/pia/:action", a.pia)
 	g.POST("/update", a.updateSetting)

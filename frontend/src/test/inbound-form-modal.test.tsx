@@ -5,7 +5,6 @@ import InboundFormModal from '@/pages/inbounds/form/InboundFormModal';
 import { DBInbound } from '@/models/dbinbound';
 import { ThemeProvider } from '@/hooks/useTheme';
 import { HttpUtil } from '@/utils';
-import { Protocols } from '@/schemas/primitives';
 import {
   renderWithProviders,
   fieldLabels,
@@ -38,22 +37,6 @@ function renderModal() {
       onSaved={() => {}}
     />,
   );
-}
-
-// The protocol dropdown is virtualized, so jsdom renders only its first options; step
-// the active option by keyboard from the current protocol in the options' own order.
-function chooseVirtualizedProtocol(optionText: string) {
-  const input = document.getElementById('protocol') as HTMLElement;
-  const select = input.closest('.ant-select') as HTMLElement;
-  const current = (select.textContent ?? '').trim();
-  const order = Object.values(Protocols) as string[];
-  const steps = order.indexOf(optionText) - order.indexOf(current);
-  if (order.indexOf(optionText) < 0 || order.indexOf(current) < 0 || steps < 0) {
-    throw new Error(`cannot step from '${current}' to '${optionText}'`);
-  }
-  fireEvent.mouseDown(select.querySelector('.ant-select-selector') ?? select);
-  for (let i = 0; i < steps; i++) fireEvent.keyDown(input, { key: 'ArrowDown', keyCode: 40 });
-  fireEvent.keyDown(input, { key: 'Enter', keyCode: 13 });
 }
 
 function primaryButton(): HTMLElement {
@@ -120,32 +103,13 @@ describe('InboundFormModal', () => {
     expect(fieldLabels().length).toBeGreaterThan(0);
   });
 
-  it('field structure differs per protocol (not a vacuous snapshot loop)', async () => {
+  it('offers the two WPO protocols and a numeric read-only port 443', () => {
     renderModal();
-    const protocols = listSelectOptions('protocol');
-    expect(protocols.length).toBeGreaterThan(3);
-
-    const labelsByProto: Record<string, string[]> = {};
-    for (const proto of protocols) {
-      chooseSelectOption('protocol', proto);
-      // Flush antd Form.useWatch('protocol') before reading — without it every iteration
-      // sees the same pre-update DOM and the loop asserts nothing (the original bug here).
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 0));
-      });
-      labelsByProto[proto] = fieldLabels();
-    }
-
-    // The loop must actually exercise protocol-specific rendering: distinct protocols
-    // must yield distinct field sets (a vacuous loop makes them all identical).
-    const distinctShapes = new Set(Object.values(labelsByProto).map((l) => l.join('|')));
-    expect(distinctShapes.size).toBeGreaterThan(1);
-
-    // Spot-check a protocol-distinguishing field that must appear after the switch.
-    if (labelsByProto.shadowsocks) {
-      expect(labelsByProto.shadowsocks).toContain('Encryption method');
-    }
-  }, 30000); // iterates every protocol, re-rendering a heavy modal each time — slow on CI runners
+    expect(listSelectOptions('protocol')).toHaveLength(2);
+    const port = screen.getByRole('spinbutton', { name: 'Port' }) as HTMLInputElement;
+    expect(port.value).toBe('443');
+    expect(port.readOnly).toBe(true);
+  });
 
   it('preserves custom share address strategy when editing a local inbound', async () => {
     renderWithProviders(
@@ -292,32 +256,11 @@ describe('InboundFormModal', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it('blocks adding TLS without a certificate and directs the user to Security', async () => {
-    const post = vi.mocked(HttpUtil.post);
-    post.mockClear();
-    messageError.mockClear();
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    onTestFinished(() => consoleError.mockRestore());
+  it('locks new VLESS to REALITY, without a TLS choice', () => {
     renderModal();
-
     fireEvent.click(screen.getByRole('tab', { name: 'Security' }));
-    fireEvent.click(screen.getByRole('radio', { name: 'TLS' }));
-    fireEvent.click(screen.getByRole('tab', { name: 'Basics' }));
-    fireEvent.click(primaryButton());
-
-    await waitFor(() => {
-      expect(screen.getByRole('tab', { name: 'Security' }).getAttribute('aria-selected')).toBe(
-        'true',
-      );
-      expect(messageError).toHaveBeenCalledWith(
-        expect.stringContaining('TLS certificate 1: Import a TLS certificate'),
-      );
-    });
-    expect(consoleError).toHaveBeenCalledWith('[InboundFormModal] schema validation failed:', [
-      'TLS certificate 1: Import a TLS certificate or enter its file path before saving',
-      'TLS certificate 1: Import the TLS private key or enter its file path before saving',
-    ]);
-    expect(post).not.toHaveBeenCalled();
+    expect(screen.queryByRole('radio', { name: 'TLS' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'None' })).toBeNull();
   });
 
   it('submits a valid clone-like Reality inbound', async () => {
@@ -381,40 +324,9 @@ describe('InboundFormModal', () => {
 
   // xray-core runs MASQUE only on its own transport behind TLS, and leases tunnel
   // addresses from settings.address; picking the protocol must seed all three.
-  it('adds a MASQUE inbound on its own transport with TLS and an address pool', async () => {
-    const post = vi.mocked(HttpUtil.post);
-    post.mockClear();
+  it('does not expose MASQUE as a new WPO inbound (WARP is outbound)', () => {
     renderModal();
-
-    chooseVirtualizedProtocol('masque');
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 0));
-    });
-    fireEvent.click(screen.getByRole('tab', { name: 'Security' }));
-    expect(screen.queryByRole('radio', { name: 'None' })).toBeNull();
-    fireEvent.change(await screen.findByLabelText('Public Key'), {
-      target: { value: '/etc/ssl/certs/m.crt' },
-    });
-    fireEvent.change(screen.getByLabelText('Private Key'), {
-      target: { value: '/etc/ssl/private/m.key' },
-    });
-    fireEvent.click(primaryButton());
-
-    const isAdd = ([url]: unknown[]) => url === '/panel/api/inbounds/add';
-    await waitFor(() => expect(post.mock.calls.some(isAdd)).toBe(true));
-    const payload = post.mock.calls.find(isAdd)![1] as {
-      protocol: string;
-      settings: string;
-      streamSettings: string;
-    };
-    expect(payload.protocol).toBe('masque');
-    expect(JSON.parse(payload.settings)).toMatchObject({ address: ['10.14.0.1/24', 'fd14::1/64'] });
-    expect(JSON.parse(payload.streamSettings)).toMatchObject({
-      network: 'masque',
-      security: 'tls',
-      masqueSettings: { path: '/.well-known/masque/ip/*/*/' },
-      tlsSettings: { alpn: ['h3'] },
-    });
+    expect(listSelectOptions('protocol').some(label => /masque/i.test(label))).toBe(false);
   });
 
   // xray-core refuses a udphop mask on a listener ("client only"), so an inbound keeps its

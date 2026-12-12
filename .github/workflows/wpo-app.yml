@@ -31,6 +31,8 @@ jobs:
           go-version-file: go.mod
       - name: Standard WPO listener reload tests
         run: go test ./internal/xray -run '^TestStandardWPOListenerChangesRequireRestart$'
+      - name: WARP full egress and token scope tests
+        run: go test ./internal/web/controller -run 'TestWPOWarp'
       - name: Node display and installation tests
         run: go test ./internal/web/controller -run '^(TestResolveNodeDisplayIPLiteral|TestInstallation.*)$'
       - name: Subscription device limit and privacy tests
@@ -84,5 +86,5 @@ jobs:
           gzip -n -9 -c out/x-ui > wpo-amd64.gz
           sha256sum wpo-amd64.gz > wpo-amd64.gz.sha256
           title="WPO · ${GITHUB_SHA:0:7}"
-          if [[ "$(git log -1 --format=%s)" == "Build 91:"* ]]; then title="WPO v1.0.0 — build 91"; fi
+          if [[ "$(git log -1 --format=%s)" == "Build 92:"* ]]; then title="WPO v1.0.0 — build 92"; fi
           gh release create "wpo-app-${GITHUB_SHA}" wpo-amd64.gz wpo-amd64.gz.sha256 wpo-runtime-amd64.tar.gz wpo-runtime-amd64.tar.gz.sha256 --target "$GITHUB_SHA" --title "$title" --notes "Готовая сборка WPO для Ubuntu 24.04 LTS (amd64). Установка панели и ноды или дополнительной ноды, обновление без сборки на VPS. Перед публикацией пройдены тесты установщика, интерфейса, подписок Nginx и чистых контейнеров. Команды установки и восстановления — в README.md. Реальная установка с DNS и ACME проверяется отдельно." --latest
