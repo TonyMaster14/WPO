@@ -1205,6 +1205,7 @@ type Host struct {
 	// FinalMask is a JSON object of xray finalmask masks (tcp/udp/quicParams),
 	// merged into this host's JSON-subscription stream. Empty = no override.
 	FinalMask string `json:"finalMask" form:"finalMask" gorm:"type:text;column:final_mask"`
+	JSONProfile string `json:"jsonProfile" form:"jsonProfile" gorm:"column:json_profile;type:text"`
 
 	// Single VLESS route value (0-65535) baked into the subscription UUID's 3rd
 	// group (bytes 6-7), which xray reads via net.PortFromBytes(id[6:8]). Empty = none.

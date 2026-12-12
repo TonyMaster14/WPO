@@ -50,6 +50,7 @@ export const HostFormSchema = z.object({
 
   muxParams: z.string().default(''),
   sockoptParams: z.string().default(''),
+  jsonProfile: z.string().default(''),
   finalMask: z.string().default(''),
   vlessRoute: z
     .string()
@@ -105,6 +106,7 @@ export const HostRecordSchema = z
     echConfigList: z.string().optional(),
     muxParams: z.unknown().optional(),
     sockoptParams: z.unknown().optional(),
+    jsonProfile: z.string().optional(),
     finalMask: z.string().optional(),
     vlessRoute: z.string().optional(),
     excludeFromSubTypes: z.array(z.string()).nullish(),

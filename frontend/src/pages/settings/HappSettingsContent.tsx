@@ -14,11 +14,13 @@ import { buildHappPresetDeeplink } from './happPresets';
 import { readHappPresetSelection } from './happRoutingEditor';
 import HappRoutingEditorModal from './HappRoutingEditorModal';
 import { catTabLabel } from './catTabLabel';
+import { WpoProfileSelector } from './WpoConfigurations';
 
 interface HappSettingsContentProps {
   allSetting: AllSetting;
   updateSetting: (patch: Partial<AllSetting>) => void;
   isMobile: boolean;
+  useProfileLibrary?: boolean;
   remoteSourceBadge: (val: string) => React.ReactNode;
 }
 
@@ -27,6 +29,7 @@ export default function HappSettingsContent({
   updateSetting,
   isMobile,
   remoteSourceBadge,
+  useProfileLibrary = false,
 }: HappSettingsContentProps) {
   const { t } = useTranslation();
   const [messageApi, messageContextHolder] = message.useMessage();
@@ -51,15 +54,15 @@ export default function HappSettingsContent({
     if (payload) {
       // RU-FIN is opt-in and applies to all subscriptions, including raw Xray JSON.
       // Set both representations together to avoid conflicting client rules.
-      updateSetting(selectedPreset === 'ru-fin'
-        ? { subRoutingRules: payload, subJsonRoutingRules: payload, subEnableRouting: true }
-        : { subRoutingRules: payload });
+      updateSetting(selectedPreset === 'off'
+        ? { subRoutingRules: '', subJsonRoutingRules: '', subEnableRouting: false, subJsonRules: '' }
+        : { subRoutingRules: payload, subJsonRoutingRules: payload, subEnableRouting: true });
       messageApi.success(t('pages.settings.subHappPresetApplied'));
     }
   };
 
   const handleBuildDeeplink = (deeplink: string) => {
-    updateSetting({ subRoutingRules: deeplink });
+    updateSetting({ subRoutingRules: deeplink, subJsonRoutingRules: deeplink, subEnableRouting: true });
     setIsModalOpen(false);
     messageApi.success(t('pages.settings.subHappDeeplinkGenerated'));
   };
@@ -102,6 +105,7 @@ export default function HappSettingsContent({
             ),
             children: (
               <div className="wpo-field-grid">
+                {useProfileLibrary ? <SettingListItem paddings="small" title="Конфигурация маршрутизации" description="Для обычных подписок Happ"><WpoProfileSelector allSetting={allSetting} updateSetting={updateSetting} format="happ"/></SettingListItem> : <>
                 <SettingListItem
                   paddings="small"
                   title={t('pages.settings.subEnableRouting')}
@@ -109,7 +113,7 @@ export default function HappSettingsContent({
                 >
                   <Switch
                     checked={allSetting.subEnableRouting}
-                    onChange={(v) => updateSetting({ subEnableRouting: v })}
+                    onChange={(v) => updateSetting(v ? { subEnableRouting: true } : { subEnableRouting: false, subRoutingRules: '', subJsonRoutingRules: '', subJsonRules: '' })}
                   />
                 </SettingListItem>
 
@@ -123,6 +127,7 @@ export default function HappSettingsContent({
                       aria-label={t('pages.settings.subHappPresets')}
                       value={selectedPreset}
                       placeholder={t('pages.settings.subHappPresets')}
+                      allowClear
                       style={{ minWidth: 170 }}
                       onChange={setSelectedPreset}
                       options={[
@@ -138,7 +143,7 @@ export default function HappSettingsContent({
                       <Switch
                         aria-label={t('pages.settings.subHappIncludeAdblock')}
                         checked={includeAdblock}
-                        disabled={selectedPreset === 'off'}
+                        disabled={!selectedPreset || selectedPreset === 'off'}
                         onChange={setIncludeAdblock}
                       />
                       <span>{t('pages.settings.subHappIncludeAdblock')}</span>
@@ -169,10 +174,11 @@ export default function HappSettingsContent({
                     value={allSetting.subRoutingRules}
                     rows={4}
                     placeholder="happ://routing/onadd/... or https://.../DEFAULT.DEEPLINK"
-                    onChange={(e) => updateSetting({ subRoutingRules: e.target.value })}
+                    onChange={(e) => updateSetting({ subRoutingRules: e.target.value, subJsonRoutingRules: e.target.value })}
                   />
                 </SettingListItem>
 
+                </>}
                 <SettingListItem
                   paddings="small"
                   title={t('pages.settings.subHappNoLimit')}

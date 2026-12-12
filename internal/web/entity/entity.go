@@ -127,6 +127,7 @@ type AllSetting struct {
 	SubClashRemoteDNS           bool   `json:"subClashRemoteDNS" form:"subClashRemoteDNS"`
 	SubJsonMux                  string `json:"subJsonMux" form:"subJsonMux"`
 	SubJsonRules                string `json:"subJsonRules" form:"subJsonRules"`
+	SubWpoProfiles string `json:"subWpoProfiles" form:"subWpoProfiles"`
 	SubJsonRoutingRules         string `json:"subJsonRoutingRules" form:"subJsonRoutingRules"`
 	SubJsonDns                  string `json:"subJsonDns" form:"subJsonDns"`
 	SubJsonFinalMask            string `json:"subJsonFinalMask" form:"subJsonFinalMask"`
@@ -444,6 +445,7 @@ type HostGroup struct {
 	MuxParams              string   `json:"muxParams"`
 	SockoptParams          string   `json:"sockoptParams"`
 	FinalMask              string   `json:"finalMask"`
+	JSONProfile string `json:"jsonProfile"`
 	VlessRoute             string   `json:"vlessRoute"`
 	ExcludeFromSubTypes    []string `json:"excludeFromSubTypes"`
 	NodeGuids              []string `json:"nodeGuids"`

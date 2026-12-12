@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
+import { HttpUtil } from '@/utils';
+import type { WpoProfile } from '@/pages/settings/wpoProfiles';
 import { useTranslation } from 'react-i18next';
 import {
   Alert,
@@ -89,6 +91,7 @@ function defaultsFor(host: HostRecord | null): FormShape {
     muxParams: asString(host?.muxParams),
     sockoptParams: asString(host?.sockoptParams),
     finalMask: host?.finalMask ?? '',
+    jsonProfile: host?.jsonProfile ?? '',
     vlessRoute: host?.vlessRoute ?? '',
     excludeFromSubTypes:
       (host?.excludeFromSubTypes as BulkAddHostValues['excludeFromSubTypes']) ?? [],
@@ -150,6 +153,19 @@ export default function HostFormModal({
   }
 
   const { nodes } = useNodesQuery();
+  const [jsonProfiles, setJsonProfiles] = useState<WpoProfile[]>([]);
+  const [profilesLoaded, setProfilesLoaded] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    let cancelled=false;
+    setProfilesLoaded(false);
+    void HttpUtil.get<WpoProfile[]>('/panel/api/hosts/jsonProfiles', undefined, {silent:true})
+      .then(r=>{if(!cancelled && r?.success && Array.isArray(r.obj)){setJsonProfiles(r.obj);setProfilesLoaded(true);}})
+      .catch(()=>{if(!cancelled)setProfilesLoaded(false);});
+    return ()=>{cancelled=true;};
+  },[open]);
+  const jsonProfile = useWatch({control:methods.control,name:'jsonProfile'}) ?? '';
+  const isWarpProfile = jsonProfiles.some(p=>p.id===jsonProfile && p.warp);
 
   const nodeSelectOptions = useMemo(
     () =>
@@ -311,6 +327,14 @@ export default function HostFormModal({
                         />
                       )}
                     />
+                    <FormField name="jsonProfile" label="Конфигурация JSON">
+                      <Select disabled={!profilesLoaded} options={[
+                        {value:'',label:'Не выбрана'},
+                        ...jsonProfiles.map(p=>({value:p.id,label:(p.warp?'☁️ ':p.id==='ru-fin'?'🇷🇺 ':'⚙️ ')+p.name})),
+                        ...(jsonProfile&&!jsonProfiles.some(p=>p.id===jsonProfile)?[{value:jsonProfile,label:'Сохранённая конфигурация',disabled:true}]:[])
+                      ]}/>
+                    </FormField>
+                    {isWarpProfile && <Form.Item label=" "><Alert type="info" showIcon title="Требуется активный WARP на обоих входящих выбранной ноды. Состояние проверяется при сохранении."/></Form.Item>}
                     <FormField
                       name="hosts"
                       label={t('pages.hosts.fields.address')}

@@ -27,6 +27,12 @@ const (
 )
 
 func (s *XraySettingService) SaveXraySetting(newXraySettings string) error {
+ return s.saveXraySetting(newXraySettings,false)
+}
+func (s *XraySettingService) SaveManagedWPOWarpSetting(newXraySettings string)error{
+ return s.saveXraySetting(newXraySettings,true)
+}
+func (s *XraySettingService) saveXraySetting(newXraySettings string, managed bool) error {
 	// The frontend round-trips the whole getXraySetting response back
 	// through the textarea, so if it has ever received a wrapped
 	// payload (see UnwrapXrayTemplateConfig) it sends that same wrapper
@@ -48,6 +54,10 @@ func (s *XraySettingService) SaveXraySetting(newXraySettings string) error {
 	if spelled, changed, err := database.RewriteDNSOutboundQTypeZero(newXraySettings); err == nil && changed {
 		newXraySettings = spelled
 	}
+	if !managed {
+  old,err:=s.GetXrayConfigTemplate();if err!=nil{return err}
+  if err:=validateWPOWarpEdit(old,newXraySettings);err!=nil{return err}
+ }
 	return s.saveSetting("xrayTemplateConfig", newXraySettings)
 }
 

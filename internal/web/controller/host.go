@@ -1,6 +1,15 @@
 package controller
 
 import (
+ "fmt"
+ "encoding/json"
+ "strings"
+ "slices"
+ "context"
+ "github.com/mhsanaei/3x-ui/v3/internal/database"
+ "github.com/mhsanaei/3x-ui/v3/internal/database/model"
+ "github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
+ "github.com/mhsanaei/3x-ui/v3/internal/wpoprofile"
 	"strconv"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/web/entity"
@@ -22,6 +31,7 @@ func NewHostController(g *gin.RouterGroup) *HostController {
 
 func (a *HostController) initRouter(g *gin.RouterGroup) {
 	g.GET("/list", a.list)
+	g.GET("/jsonProfiles",a.jsonProfiles)
 	g.GET("/raw", a.raw)
 	g.GET("/get/:groupId", a.get)
 	g.GET("/byInbound/:inboundId", a.byInbound)
@@ -95,6 +105,7 @@ func (a *HostController) add(c *gin.Context) {
 	if !ok {
 		return
 	}
+	if err:=validateHostJSONProfile(c.Request.Context(),req);err!=nil{jsonMsg(c,"JSON",err);return}
 	created, err := a.hostService.AddHostGroup(req)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.hosts.toasts.add"), err)
@@ -109,6 +120,7 @@ func (a *HostController) update(c *gin.Context) {
 	if !ok {
 		return
 	}
+	if err:=validateHostJSONProfile(c.Request.Context(),req);err!=nil{jsonMsg(c,"JSON",err);return}
 	updated, err := a.hostService.UpdateHostGroup(groupId, req)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.hosts.toasts.update"), err)
@@ -186,4 +198,39 @@ func (a *HostController) bulkDel(c *gin.Context) {
 		return
 	}
 	jsonMsg(c, I18nWeb(c, "pages.hosts.toasts.delete"), nil)
+}
+
+func (a *HostController) jsonProfiles(c *gin.Context){
+ settings,err:=(&service.SettingService{}).GetAllSetting()
+ if err!=nil{jsonMsg(c,"JSON",err);return}
+ all,err:=wpoprofile.List(settings.SubWpoProfiles)
+ if err!=nil{jsonMsg(c,"JSON",err);return}
+ jsonObj(c,all,nil)
+}
+func validateHostJSONProfile(ctx context.Context, req *entity.HostGroup)error{
+ if req.JSONProfile==""{return nil}
+ settings,err:=(&service.SettingService{}).GetAllSetting()
+ if err!=nil{return err}
+ if !settings.SubJsonEnable{return fmt.Errorf("Включите JSON-подписку")}
+ p,err:=wpoprofile.Find(settings.SubWpoProfiles,req.JSONProfile);if err!=nil{return err}
+ if !p.Warp{return nil}
+ mgr:=runtime.GetManager();if mgr==nil{return fmt.Errorf("WARP status unavailable")}
+ checked:=map[int]bool{}
+ for _,id:=range req.InboundIds{
+  var ib model.Inbound
+  if err:=database.GetDB().First(&ib,id).Error;err!=nil{return err}
+  if ib.NodeID==nil{return fmt.Errorf("WARP требует стандартную удалённую ноду")}
+  node,err:=(&service.NodeService{}).GetById(*ib.NodeID)
+  if err!=nil||node==nil||!node.Enable||node.Scheme!="https"||node.Port!=2053||node.TlsVerifyMode!="verify"||node.AllowPrivateAddress||node.Transitive||node.OutboundTag!=""||node.Guid==""||node.InboundSyncMode!="all"{return fmt.Errorf("WARP требует активную проверенную ноду")}
+  tag:=strings.TrimPrefix(ib.Tag,fmt.Sprintf("n%d-",*ib.NodeID))
+  if !slices.Contains(wpoWarpTags,tag){return fmt.Errorf("WARP требует стандартные входящие")}
+  if checked[*ib.NodeID]{continue}
+  remote,err:=mgr.RemoteFor(node);if err!=nil{return err}
+  raw,err:=remote.WPOWarp(ctx,"status",false,"")
+  if err!=nil{return err}
+  var st wpoWarpStatus
+  if json.Unmarshal(raw,&st)!=nil||!st.Enabled||!st.Protected||!slices.Contains(st.Tags,wpoWarpTags[0])||!slices.Contains(st.Tags,wpoWarpTags[1]){return fmt.Errorf("Включите WARP для обоих протоколов на выбранной ноде")}
+  checked[*ib.NodeID]=true
+ }
+ return nil
 }

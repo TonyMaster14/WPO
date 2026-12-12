@@ -1,6 +1,7 @@
 package sub
 
 import (
+ "github.com/mhsanaei/3x-ui/v3/internal/wpoprofile"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -116,6 +117,9 @@ func (s *SubJsonService) bakedTemplate() map[string]any {
 
 // GetJson generates a JSON subscription configuration for the given subscription ID and host.
 func (s *SubJsonService) GetJson(subId string, host string, alwaysReturnArray bool) (string, string, error) {
+ return s.getJson(subId,host,alwaysReturnArray,nil)
+}
+func (s *SubJsonService) getJson(subId string, host string, alwaysReturnArray bool, hasProfile *bool) (string, string, error) {
 	subReq := s.SubService.ForRequest(host)
 	subReq.subscriptionBody = true
 	inbounds, err := subReq.getInboundsBySubId(subId)
@@ -209,7 +213,11 @@ func (s *SubJsonService) GetJson(subId string, host string, alwaysReturnArray bo
 			}
 		}
 	}
-	entries = s.appendBalancerEntries(entries)
+	profiled:=false
+ for _,rows:=range subReq.hostsByInbound{for _,h:=range rows{if !h.IsDisabled&&h.JSONProfile!=""{profiled=true;break}}}
+ if hasProfile!=nil{*hasProfile=profiled}
+ // Balancer configs use the global routing template and cannot safely combine individual profiles.
+ if !profiled {entries=s.appendBalancerEntries(entries)}
 
 	// Inbounds arrive sorted by (sub_sort_index, id); balancers interleave by
 	// the same key and, on an equal number, follow the inbound group.
@@ -747,6 +755,18 @@ func (s *SubJsonService) getConfig(subReq *SubService, inbound *model.Inbound, c
 		newOutbounds = append(newOutbounds, s.defaultOutbounds...)
 		newConfigJson := make(map[string]any)
 		maps.Copy(newConfigJson, s.bakedTemplate())
+        if profileID,_:=extPrxy["jsonProfile"].(string);profileID!="" {
+          // Read the saved profile, not any request parameter. A missing profile
+          // closes this host rather than reverting to global direct rules.
+          db:=database.GetDB();if db==nil{continue}
+          var setting model.Setting
+          err:=db.Where("key = ?","subWpoProfiles").First(&setting).Error
+          if err!=nil&&!database.IsNotFound(err){continue}
+          p,err:=wpoprofile.Find(setting.Value,profileID);if err!=nil{continue}
+          rules,err:=wpoprofile.Routing(p);if err!=nil{continue}
+          spec,err:=buildJsonRoutingSpec(rules);if err!=nil{continue}
+          applyJsonRouting(newConfigJson,spec)
+        }
 
 		transport, _ := newStream["network"].(string)
 		newConfigJson["outbounds"] = appendRoutingOutbounds(newConfigJson, newOutbounds)
