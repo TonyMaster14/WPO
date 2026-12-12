@@ -25,11 +25,3 @@ func TestWPOWarpScope(t *testing.T){
 func TestWPOWarpStatusNoSecrets(t *testing.T){
  b,err:=json.Marshal(wpoWarpStatus{Enabled:true});if err!=nil||string(b)!="{"+"\"enabled\":true}"{t.Fatal(string(b),err)}
 }
-
-func TestWPOWarpSelectedTags(t *testing.T){
- for _,tag:=range []string{"in-443-tcp","in-443-udp"}{
-  tags,err:=wpoWarpSelectedTags(tag)
-  if err!=nil||len(tags)!=1||tags[0]!=tag{t.Fatal(tags,err)}
- }
- if _,err:=wpoWarpSelectedTags("api");err==nil{t.Fatal("unsafe inbound accepted")}
-}

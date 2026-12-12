@@ -7,8 +7,6 @@ import (
  "net"
  "strconv"
  "sync"
- "time"
- "slices"
 
  "github.com/gin-gonic/gin"
  "github.com/mhsanaei/3x-ui/v3/internal/database"
@@ -26,8 +24,6 @@ var wpoWarpTags = []string{"in-443-tcp","in-443-udp"}
 
 type wpoWarpStatus struct {
  Enabled bool "json:\"enabled\""
- Registered bool "json:\"registered,omitempty\""
- Tags []string "json:\"tags,omitempty\""
  Egress *outbound.TestEgressResult "json:\"egress,omitempty\""
 }
 
@@ -46,7 +42,7 @@ func (a *XraySettingController) wpoWarp(c *gin.Context) {
  if mgr==nil {jsonMsg(c,"WARP",fmt.Errorf("runtime manager unavailable"));return}
  r,err:=mgr.RemoteFor(n)
  if err!=nil{jsonMsg(c,"WARP",err);return}
- raw,err:=r.WPOWarp(c.Request.Context(),action,c.PostForm("accept")=="true",c.PostForm("tags"))
+ raw,err:=r.WPOWarp(c.Request.Context(),action,c.PostForm("accept")=="true")
  if err!=nil{jsonMsg(c,"WARP",fmt.Errorf("WARP node operation failed: %w",err));return}
  var status wpoWarpStatus
  if err=json.Unmarshal(raw,&status);err!=nil{jsonMsg(c,"WARP",fmt.Errorf("invalid WARP node status"));return}
@@ -54,7 +50,7 @@ func (a *XraySettingController) wpoWarp(c *gin.Context) {
 }
 
 func validWPOWarpAction(action string) bool {
- switch action {case "status","prepare","enable","disable","check":return true}
+ switch action {case "status","enable","disable","check":return true}
  return false
 }
 
@@ -63,12 +59,12 @@ func validWPOWarpAction(action string) bool {
 func (a *XraySettingController) wpoWarpLocal(c *gin.Context) {
  action:=c.Param("action")
  if !validWPOWarpAction(action){jsonMsg(c,"WARP",fmt.Errorf("invalid WARP action"));return}
- var req struct{Accept bool "json:\"accept\""; Tags string "json:\"tags\""}
+ var req struct{Accept bool "json:\"accept\""}
  if err:=c.ShouldBindJSON(&req);err!=nil {jsonMsg(c,"WARP",fmt.Errorf("invalid WARP request"));return}
- if (action=="enable"||action=="prepare") && !req.Accept {jsonMsg(c,"WARP",fmt.Errorf("Cloudflare terms must be accepted"));return}
+ if action=="enable" && !req.Accept {jsonMsg(c,"WARP",fmt.Errorf("Cloudflare terms must be accepted"));return}
  wpoWarpMu.Lock()
  defer wpoWarpMu.Unlock()
- status,err:=a.applyWPOWarp(action,req.Tags)
+ status,err:=a.applyWPOWarp(action)
  // Do not expose upstream registration response bodies or credentials.
  if err!=nil{jsonMsg(c,"WARP",err);return}
  jsonObj(c,status,nil)
@@ -106,8 +102,7 @@ func (t *wpoWarpTemplate) encode()(string,error){
  b,err:=json.Marshal(t.raw)
  return string(b),err
 }
-func (t *wpoWarpTemplate) setRoute(ob map[string]any,enabled bool)error{return t.setRouteTags(ob,enabled,wpoWarpTags)}
-func (t *wpoWarpTemplate) setRouteTags(ob map[string]any,enabled bool,tags []string)error{
+func (t *wpoWarpTemplate) setRoute(ob map[string]any,enabled bool)error{
  if existing:=t.warp();existing!=nil && existing["protocol"]!="wireguard"{
   return fmt.Errorf("existing warp tag is not WireGuard")
  }
@@ -127,7 +122,7 @@ func (t *wpoWarpTemplate) setRouteTags(ob map[string]any,enabled bool,tags []str
   if enabled && (tag=="api"||blocked[tag]) {priority=append(priority,r)}else{rest=append(rest,r)}
  }
  if enabled {priority=append(priority,map[string]any{"type":"field","ruleTag":wpoWarpRule,
- "inboundTag":tags,"network":"tcp,udp","outboundTag":"warp"})}
+ "inboundTag":wpoWarpTags,"network":"tcp,udp","outboundTag":"warp"})}
  t.rules=append(priority,rest...)
  return nil
 }
@@ -209,81 +204,43 @@ func (a *XraySettingController) checkWPOWarpOutbound(t *wpoWarpTemplate)(*outbou
  }
  return result.Egress,nil
 }
-func wpoWarpSelectedTags(raw string) ([]string,error) {
- switch raw {
- case "", "both":return append([]string(nil),wpoWarpTags...),nil
- case "in-443-tcp","in-443-udp":return []string{raw},nil
- default:return nil,fmt.Errorf("invalid WARP inbound tag")
- }
-}
-func (t *wpoWarpTemplate) activeTags() []string {
- for _,r:=range t.rules {
-  if r["ruleTag"]!=wpoWarpRule||r["outboundTag"]!="warp"{continue}
-  var tags []string
-  switch v:=r["inboundTag"].(type){case []any:for _,x:=range v{if tag,ok:=x.(string);ok&&slices.Contains(wpoWarpTags,tag){tags=append(tags,tag)}};case []string:tags=append(tags,v...)}
-  return tags
- }
- return nil
-}
-func (a *XraySettingController) checkWPOWarpRoutes(tags []string)error{
- if len(tags)==0{return fmt.Errorf("WARP has no selected inbound")}
- // The process start returns before the gRPC listener is necessarily ready.
- // Retry transient startup failures, without pretending a wrong route is OK.
- for _,tag:=range tags{for _,network:=range []string{"tcp","udp"}{
-  verified:=false
-  reason:="routing API unavailable"
-  for attempt:=0;attempt<4;attempt++{
-   result,err:=a.XrayService.TestRoute(xray.RouteTestRequest{InboundTag:tag,IP:"1.1.1.1",Port:443,Network:network})
-   if err==nil&&result!=nil{
-    if result.Matched&&result.OutboundTag=="warp"{verified=true;break}
-    reason="route does not select warp"
-   }
-   time.Sleep(500*time.Millisecond)
-  }
-  if !verified{return fmt.Errorf("live WARP route %s/%s: %s",tag,network,reason)}
+func (a *XraySettingController) checkWPOWarpRoutes()error{
+ for _,tag:=range wpoWarpTags{for _,network:=range []string{"tcp","udp"}{
+  result,err:=a.XrayService.TestRoute(xray.RouteTestRequest{InboundTag:tag,Domain:"www.cloudflare.com",Port:443,Network:network})
+  if err!=nil||result==nil||!result.Matched||result.OutboundTag!="warp"{return fmt.Errorf("live WARP route not verified: %s/%s",tag,network)}
  }}
  return nil
 }
-func (a *XraySettingController) applyWPOWarp(action,selected string)(wpoWarpStatus,error){
+func (a *XraySettingController) applyWPOWarp(action string)(wpoWarpStatus,error){
  raw,err:=a.SettingService.GetXrayConfigTemplate()
  if err!=nil{return wpoWarpStatus{},fmt.Errorf("cannot read Xray config")}
  t,err:=parseWPOWarpTemplate(raw)
  if err!=nil{return wpoWarpStatus{},err}
- status:=wpoWarpStatus{Enabled:t.enabled(),Registered:t.warp()!=nil,Tags:t.activeTags()}
+ status:=wpoWarpStatus{Enabled:t.enabled()}
  if action=="status"{return status,nil}
  if action=="check"{
-  if !status.Registered{return status,fmt.Errorf("WARP outbound is not registered")}
-  if status.Enabled {if err=a.checkWPOWarpRoutes(status.Tags);err!=nil{return status,err}}
+  if !status.Enabled{return status,fmt.Errorf("WARP Full is disabled")}
+  if err=a.checkWPOWarpRoutes();err!=nil{return status,err}
   status.Egress,err=a.checkWPOWarpOutbound(t)
   return status,err
  }
  if action=="disable"&&!status.Enabled{return status,nil}
- tags,err:=wpoWarpSelectedTags(selected)
- if err!=nil{return status,err}
- if action=="enable"||action=="prepare"{
+ if action=="enable"{
   if err=a.standardWPOWarpInbounds();err!=nil{return status,err}
   ob,err:=a.enrollWPOWarp();if err!=nil{return status,err}
-  if action=="prepare"{
-   // Register the real node outbound independently of routing.
-   out:=make([]map[string]any,0,len(t.outbounds)+1)
-   for _,o:=range t.outbounds{if o["tag"]=="warp"{if o["protocol"]!="wireguard"{return status,fmt.Errorf("existing warp tag is not WireGuard")};continue};out=append(out,o)}
-   t.outbounds=append(out,ob)
-  }else if err=t.setRouteTags(ob,true,tags);err!=nil{return status,err}
+  if err=t.setRoute(ob,true);err!=nil{return status,err}
   status.Egress,err=a.checkWPOWarpOutbound(t)
   if err!=nil{return status,err}
  }else if err=t.setRoute(nil,false);err!=nil{return status,err}
  next,err:=t.encode();if err!=nil{return status,err}
  if err=a.XraySettingService.SaveXraySetting(next);err!=nil{return status,fmt.Errorf("WARP config validation failed")}
- phase:="Xray restart"
- err=a.XrayService.RestartXray(true)
- if err==nil&&t.enabled(){phase="route verification";err=a.checkWPOWarpRoutes(t.activeTags())}
+ if err=a.XrayService.RestartXray(true);err==nil&&action=="enable"{err=a.checkWPOWarpRoutes()}
  if err!=nil{
-  if phase=="route verification"{phase=err.Error()}
   rollback:=a.XraySettingService.SaveXraySetting(raw)
   if rollback==nil{rollback=a.XrayService.RestartXray(true)}
-  if rollback!=nil{return status,fmt.Errorf("WARP %s failed; rollback failed, inspect node",phase)}
-  return status,fmt.Errorf("WARP %s failed; previous config restored",phase)
+  if rollback!=nil{return status,fmt.Errorf("WARP apply failed; rollback failed, inspect node")}
+  return status,fmt.Errorf("WARP apply failed; previous config restored")
  }
- status.Enabled=t.enabled();status.Registered=t.warp()!=nil;status.Tags=t.activeTags()
+ status.Enabled=action=="enable"
  return status,nil
 }

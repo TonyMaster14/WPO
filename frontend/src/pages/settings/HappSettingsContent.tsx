@@ -51,15 +51,15 @@ export default function HappSettingsContent({
     if (payload) {
       // RU-FIN is opt-in and applies to all subscriptions, including raw Xray JSON.
       // Set both representations together to avoid conflicting client rules.
-      updateSetting(selectedPreset === 'off'
-        ? { subRoutingRules: '', subJsonRoutingRules: '', subEnableRouting: false, subJsonRules: '' }
-        : { subRoutingRules: payload, subJsonRoutingRules: payload, subEnableRouting: true });
+      updateSetting(selectedPreset === 'ru-fin'
+        ? { subRoutingRules: payload, subJsonRoutingRules: payload, subEnableRouting: true }
+        : { subRoutingRules: payload });
       messageApi.success(t('pages.settings.subHappPresetApplied'));
     }
   };
 
   const handleBuildDeeplink = (deeplink: string) => {
-    updateSetting({ subRoutingRules: deeplink, subJsonRoutingRules: deeplink, subEnableRouting: true });
+    updateSetting({ subRoutingRules: deeplink });
     setIsModalOpen(false);
     messageApi.success(t('pages.settings.subHappDeeplinkGenerated'));
   };
@@ -109,7 +109,7 @@ export default function HappSettingsContent({
                 >
                   <Switch
                     checked={allSetting.subEnableRouting}
-                    onChange={(v) => updateSetting(v ? { subEnableRouting: true } : { subEnableRouting: false, subRoutingRules: '', subJsonRoutingRules: '', subJsonRules: '' })}
+                    onChange={(v) => updateSetting({ subEnableRouting: v })}
                   />
                 </SettingListItem>
 
@@ -123,7 +123,6 @@ export default function HappSettingsContent({
                       aria-label={t('pages.settings.subHappPresets')}
                       value={selectedPreset}
                       placeholder={t('pages.settings.subHappPresets')}
-                      allowClear
                       style={{ minWidth: 170 }}
                       onChange={setSelectedPreset}
                       options={[
@@ -139,7 +138,7 @@ export default function HappSettingsContent({
                       <Switch
                         aria-label={t('pages.settings.subHappIncludeAdblock')}
                         checked={includeAdblock}
-                        disabled={!selectedPreset || selectedPreset === 'off'}
+                        disabled={selectedPreset === 'off'}
                         onChange={setIncludeAdblock}
                       />
                       <span>{t('pages.settings.subHappIncludeAdblock')}</span>
@@ -170,7 +169,7 @@ export default function HappSettingsContent({
                     value={allSetting.subRoutingRules}
                     rows={4}
                     placeholder="happ://routing/onadd/... or https://.../DEFAULT.DEEPLINK"
-                    onChange={(e) => updateSetting({ subRoutingRules: e.target.value, subJsonRoutingRules: e.target.value })}
+                    onChange={(e) => updateSetting({ subRoutingRules: e.target.value })}
                   />
                 </SettingListItem>
 

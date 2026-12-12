@@ -99,16 +99,6 @@ function routingProfile(): Record<string, unknown> {
 }
 
 describe('Happ routing preset controls', () => {
-  it('fresh settings have no active preset or rules', () => {
-    const updateSetting = renderSettings(false, '');
-    expect(routingRules()).toBe('');
-    expect((screen.getByRole('button', { name: 'Apply preset' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByRole('switch', { name: 'Include AdBlock' }).getAttribute('aria-checked')).toBe('false');
-    expect(updateSetting).not.toHaveBeenCalled();
-    choosePreset('RU-FIN (Russia Direct)');
-    expect(routingRules()).toBe('');
-    expect(updateSetting).not.toHaveBeenCalled();
-  });
   it('keeps selecting and toggling local until Apply updates the routing rules', () => {
     const updateSetting = renderSettings();
 
@@ -123,7 +113,7 @@ describe('Happ routing preset controls', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Apply preset' }));
 
-    expect(updateSetting).toHaveBeenCalledExactlyOnceWith({ subRoutingRules: routingRules(), subJsonRoutingRules: routingRules(), subEnableRouting: true });
+    expect(updateSetting).toHaveBeenCalledExactlyOnceWith({ subRoutingRules: routingRules() });
     expect(routingProfile().BlockSites).toEqual(['geosite:category-ads-all']);
   });
 
@@ -225,10 +215,9 @@ describe('Happ routing preset controls', () => {
     ]);
   });
 
-  it('disables AdBlock for Off and clears both rule fields', () => {
+  it('disables AdBlock for Off and applies the off link even after opting in', () => {
     const updateSetting = renderSettings();
     const includeAdblock = screen.getByRole('switch', { name: 'Include AdBlock' });
-    choosePreset('RU-FIN (Russia Direct)');
     fireEvent.click(includeAdblock);
     choosePreset('Disable Routing (happ://routing/off)');
 
@@ -237,9 +226,9 @@ describe('Happ routing preset controls', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Apply preset' }));
 
     expect(updateSetting).toHaveBeenCalledExactlyOnceWith({
-      subRoutingRules: '', subJsonRoutingRules: '', subEnableRouting: false, subJsonRules: '',
+      subRoutingRules: 'happ://routing/off',
     });
-    expect(routingRules()).toBe('');
+    expect(routingRules()).toBe('happ://routing/off');
   });
 });
 

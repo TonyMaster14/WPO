@@ -1,99 +1,15 @@
 name: WPO
 on:
-  workflow_dispatch:
   push:
-    branches: [main, 'preview/build-93']
-    paths:
-      - 'deploy/**'
-      - 'bootstrap-wpo.sh'
-      - 'frontend/**'
-      - 'internal/**'
-      - 'go.mod'
-      - 'go.sum'
-      - '.github/workflows/wpo-app.yml'
+    branches: [main]
+  workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: wpo-app-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  build:
+  release-hold:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - name: Installer tests
-        run: |
-          bash -n bootstrap-wpo.sh
-          python3 -m py_compile deploy/wpo/install-wpo.py deploy/wpo/prepare-sites.py deploy/wpo/full-backup.py
-          python3 -m unittest discover -s deploy/wpo/tests
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - name: Standard WPO listener reload tests
-        run: go test ./internal/xray -run '^TestStandardWPOListenerChangesRequireRestart$'
-      - name: WARP full egress and token scope tests
-        run: go test ./internal/web/controller -run 'TestWPOWarp'
-      - name: Node display and installation tests
-        run: go test ./internal/web/controller -run '^(TestResolveNodeDisplayIPLiteral|TestInstallation.*)$'
-      - name: WPO host protocol subscription tests
-        run: go test ./internal/sub -run '^TestSub_WPOHostProtocolSelection$'
-      - name: Subscription device limit and privacy tests
-        run: go test ./internal/sub -run '^TestSubscription(Hwid|DeviceList)'
-      - name: Host binding and node adoption tests
-        run: go test ./internal/web/service -run 'Test.*(Host|CascadeRUFIN|WPOReplacement|NodeDelete_BlocksWhenInboundsAttached|WPOStandardPortChange|WPOShared)'
-      - name: Happ expiry and personal subscription page tests
-        run: go test ./internal/sub -run '^(TestHappDisplayUserinfo|TestSubscriptionProfileModesFromSavedSettings|TestSubscriptionClientQRImportReturnsNodes|TestCascadeRUFINSubscriptionQRImport|TestFormatEndpointsRawViewBypassesBrowserPage)$'
-      - name: Cascade tests
-        run: go test ./internal/web/cascade
-      - name: Cascade automatic subscription settings tests
-        run: go test ./internal/web/service -run '^TestCascadeRUFIN'
-      - name: RU-FIN JSON subscription tests
-        run: go test ./internal/sub -run 'Test(SubJson_RUFINServiceSpecificRouting|SubJson_BakedRouting|ParseJsonRoutingSpec)'
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '26'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - name: RU-FIN frontend tests
-        working-directory: frontend
-        run: |
-          npm ci
-          npm test -- src/test/happ-presets.test.ts src/test/happ-settings-presets.test.tsx src/test/app-sidebar.test.tsx src/test/premium-settings-content.test.tsx src/test/happ-settings-tun-mode.test.tsx src/test/incy-settings-content.test.tsx src/test/observatory-settings-tab.test.tsx src/test/i18n-dead-keys.test.ts src/test/dashboard-public-ip.test.tsx src/test/premium-dashboard.test.tsx src/test/container-history.test.tsx src/test/hosts-reorder.test.tsx src/test/grouped-inbound-options.test.ts src/test/host-inbound-picker.test.tsx src/test/compact-cascade.test.tsx src/test/node-enrollment.test.tsx src/test/node-list-a11y.test.tsx src/test/node-list-rowkey.test.tsx src/test/node-list-rerender.test.tsx src/test/node-metrics-availability.test.tsx src/test/clients-summary.test.tsx src/test/clients-row-cells-memo.test.tsx src/test/inbounds-ws-identity.test.tsx src/test/sub-page-model.test.ts src/test/sapphire-subscription.test.tsx src/test/client-qr-modal.test.tsx src/test/inbound-form-modal.test.tsx
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: deploy/docker/Dockerfile
-          target: wpo-app
-          platforms: linux/amd64
-          outputs: type=local,dest=out
-          cache-from: type=gha,scope=wpo-app
-          cache-to: type=gha,scope=wpo-app,mode=max
-      - name: Smoke test subscription response headers
-        run: |
-          docker pull nginx:1.28-alpine
-          python3 deploy/wpo/tests/smoke_subscription_proxy.py
-      - name: Smoke test fresh runtime databases
-        run: |
-          docker pull ghcr.io/tonymaster14/wpo:wpo-0.4.29
-          docker save ghcr.io/tonymaster14/wpo:wpo-0.4.29 | gzip -1 > wpo-runtime-amd64.tar.gz
-          sha256sum wpo-runtime-amd64.tar.gz > wpo-runtime-amd64.tar.gz.sha256
-          docker image rm ghcr.io/tonymaster14/wpo:wpo-0.4.29
-          docker load -i wpo-runtime-amd64.tar.gz
-          python3 deploy/wpo/tests/smoke_runtime.py out/x-ui
-      - name: Preview binary (no release)
-        if: github.ref != 'refs/heads/main'
-        uses: actions/upload-artifact@v4
-        with:
-          name: wpo-build-93-preview
-          path: out/x-ui
-      - name: Release
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gzip -n -9 -c out/x-ui > wpo-amd64.gz
-          sha256sum wpo-amd64.gz > wpo-amd64.gz.sha256
-          title="WPO · ${GITHUB_SHA:0:7}"
-          if [[ "$(git log -1 --format=%s)" == "Build 93:"* ]]; then title="WPO v1.0.0 — build 93 (промежуточная)"; fi
-          gh release create "wpo-app-${GITHUB_SHA}" wpo-amd64.gz wpo-amd64.gz.sha256 wpo-runtime-amd64.tar.gz wpo-runtime-amd64.tar.gz.sha256 --target "$GITHUB_SHA" --title "$title" --notes "Промежуточная сборка 93 для Ubuntu 24.04 LTS (amd64). Выбор протоколов хоста, исправление лишних подключений, выключенная маршрутизация Happ при чистой установке, управление WARP, Firefox для новых VLESS Reality и возврат стандартной цели WPO в редакторе. Индивидуальные JSON-профили, библиотека конфигураций, RU-FIN + WARP с обязательным защищённым выходом и автоматический откат смены цели Reality НЕ завершены. При отключении WARP обычная маршрутизация может раскрывать IP VPS; не используйте эту сборку как гарантию защиты от утечки. Тесты сборки обязательны перед публикацией. Реальная установка с DNS, ACME и WARP проверяется отдельно." --latest
+      - run: echo "Release held until complete Build 93 is ready; Build 92 remains stable."

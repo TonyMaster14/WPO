@@ -329,33 +329,3 @@ func TestSub_DeletedManagedHostDoesNotReappear(t *testing.T) {
 		}
 	}
 }
-
-func TestSub_WPOHostProtocolSelection(t *testing.T) {
- seedSubDB(t)
- db:=database.GetDB()
- node:=&model.Node{Name:"Finland",Address:"node.example.com",Enable:true}
- if err:=db.Create(node).Error;err!=nil{t.Fatal(err)}
- a:=seedSubInbound(t,"order-sub",fmt.Sprintf("n%d-in-443-tcp",node.Id),443,0,wsTLSStream)
- b:=seedSubInbound(t,"order-sub",fmt.Sprintf("n%d-in-443-udp",node.Id),444,1,wsTLSStream)
- if err:=db.Model(a).Update("node_id",node.Id).Error;err!=nil{t.Fatal(err)}
- if err:=db.Model(b).Updates(map[string]any{"node_id":node.Id,"protocol":model.Hysteria}).Error;err!=nil{t.Fatal(err)}
- a.NodeID=&node.Id;b.NodeID=&node.Id;b.Protocol=model.Hysteria
- h:=seedHost(t,&model.Host{InboundId:a.Id,Remark:"Finland",Address:"vless.example.com"})
- for _,format:=range []string{"raw","json","clash"}{
-  s:=NewSubService("")
-  s.PrepareForRequest("sub.example.com")
-  if err:=s.loadSubscriptionHosts([]*model.Inbound{a,b});err!=nil{t.Fatal(err)}
-  eps,closed:=s.clientHostEndpoints(b,model.Client{},format,nil)
-  if !closed||len(eps)!=0{t.Fatalf("%s: unselected Hysteria fallback leaked",format)}
-  variants,closed:=s.clientHostVariants(b,model.Client{},format)
-  if !closed||len(variants)!=0{t.Fatalf("%s: hosts-first fallback leaked",format)}
-  if got:=s.hostEndpoints(a,format);len(got)!=1{t.Fatalf("%s: selected VLESS lost",format)}
- }
- seedHost(t,&model.Host{InboundId:b.Id,Remark:"Finland",Address:"hy.example.com",GroupId:h.GroupId})
- s:=NewSubService("");s.PrepareForRequest("sub.example.com")
- if err:=s.loadSubscriptionHosts([]*model.Inbound{a,b});err!=nil{t.Fatal(err)}
- for _,format:=range []string{"raw","json","clash"}{
-  eps,closed:=s.clientHostEndpoints(b,model.Client{},format,s.hostEndpoints(b,format))
-  if closed||len(eps)!=1{t.Fatalf("%s: explicitly selected Hysteria lost",format)}
- }
-}
